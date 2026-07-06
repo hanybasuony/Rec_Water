@@ -1,0 +1,99 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+export interface Station {
+  id: string;
+  name: string;
+  operator: string;
+  createdAt: number;
+}
+
+export interface Pump {
+  id: string;
+  name: string;
+  status: 'running' | 'stopped';
+  currentStart: number | null;
+  totalSeconds: number;
+  order?: number;
+  discharge?: number | null;
+  pressure?: number | null;
+  amperage?: number | null;
+}
+
+export interface ChlorineInjector {
+  id: string;
+  name: string;
+  status: 'running' | 'stopped';
+  currentStart: number | null;
+  totalSeconds: number;
+  dose: number | null; // dosage in kg/hour
+  order?: number;
+}
+
+export interface PumpEvent {
+  id: string;
+  pumpId: string;
+  pumpName: string;
+  type: 'start' | 'stop' | 'add' | 'delete';
+  timestamp: number;
+  operator: string;
+  note: string;
+  isInjector?: boolean;
+}
+
+export interface HourlyLog {
+  [dateStr: string]: {
+    [pumpId: string]: boolean[];
+  };
+}
+
+export interface DailySheetRow {
+  hourLabel: string;
+  totalFlow: string;
+  voltage: string;
+  ampPhase1: string;
+  ampPhase2: string;
+  ampPhase3: string;
+  pump1Flow: string;
+  pump1Amps: string;
+  pump2Flow: string;
+  pump2Amps: string;
+  pump3Flow: string;
+  pump3Amps: string;
+  pumpsData?: {
+    [pumpId: string]: {
+      flow: string;
+      amps: string;
+    };
+  };
+  injectorsData?: {
+    [injectorId: string]: {
+      dose: string;
+    };
+  };
+  notes: string;
+}
+
+export interface DailySheet {
+  dateStr: string;
+  rows: DailySheetRow[];
+}
+
+export interface MonthlyShift {
+  yearMonth: string;
+  days: {
+    [day: string]: {
+      morning: string;
+      afternoon: string;
+      night: string;
+      note?: string;
+    };
+  };
+  operators: string[];
+  operators1?: string[];
+  operators2?: string[];
+  operators3?: string[];
+}
+

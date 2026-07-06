@@ -1,0 +1,1448 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import { useState, useEffect, Fragment } from 'react';
+import html2pdf from 'html2pdf.js';
+import { 
+  Play, 
+  Square, 
+  Plus, 
+  Download, 
+  Trash2, 
+  Clock, 
+  User, 
+  Search, 
+  Filter, 
+  Activity, 
+  Calendar, 
+  Layers, 
+  Printer, 
+  FileDown, 
+  Eye,
+  Droplet
+} from 'lucide-react';
+import { 
+  collection, 
+  doc, 
+  onSnapshot, 
+  setDoc, 
+  updateDoc, 
+  deleteDoc, 
+  query, 
+  orderBy, 
+  limit,
+  getDocs
+} from 'firebase/firestore';
+import { db } from './firebase';
+import { Pump, PumpEvent, HourlyLog, DailySheet, DailySheetRow, Station } from './types';
+import { EditableCell } from './components/EditableCell';
+import { AnalyticsDashboard } from './components/AnalyticsDashboard';
+import { DailyReportTab } from './components/DailyReportTab';
+import { WashPumpsTab } from './components/WashPumpsTab';
+import { ShiftsTab } from './components/ShiftsTab';
+import { BoosterChlorinePumpsTab } from './components/BoosterChlorinePumpsTab';
+import { FilteredPumpsTab } from './components/FilteredPumpsTab';
+
+const logoUrl = new URL('./assets/images/holding_company_logo_1783350136103.jpg', import.meta.url).href;
+
+const DEFAULT_HOURS = [
+  "8:00 ص", "9:00 ص", "10:00 ص", "11:00 ص", "12:00 م", "1:00 م", "2:00 م", "3:00 م",
+  "4:00 م", "5:00 م", "6:00 م", "7:00 م", "8:00 م", "9:00 م", "10:00 م", "11:00 م",
+  "12:00 ص", "1:00 ص", "2:00 ص", "3:00 ص", "4:00 ص", "5:00 ص", "6:00 ص", "7:00 ص"
+];
+
+function uid(): string {
+  return Math.random().toString(36).slice(2, 10);
+}
+
+function getTodayStr(): string {
+  const d = new Date();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${d.getFullYear()}-${m}-${day}`;
+}
+
+const formatDateTime = (timestamp: number) => {
+  const d = new Date(timestamp);
+  return d.toLocaleString('ar-EG', {
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit'
+  });
+};
+
+
+export default function App() {
+  const [pumps, setPumps] = useState<Pump[]>([]);
+  const [events, setEvents] = useState<PumpEvent[]>([]);
+  const [operator, setOperator] = useState<string>('');
+  const [stationName, setStationName] = useState<string>('');
+  const [hourly, setHourly] = useState<HourlyLog>({});
+  const [dailySheet, setDailySheet] = useState<DailySheet | null>(null);
+  const [selectedDate, setSelectedDate] = useState<string>(getTodayStr());
+  
+  // UI states
+  const [activeTab, setActiveTab] = useState<'report' | 'shifts' | 'control' | 'filtered' | 'wash' | 'booster'>('report');
+  const [filterPumpId, setFilterPumpId] = useState<string>('all');
+  const [searchQuery, setSearchQuery] = useState<string>('');
+  const [stopPumpModal, setStopPumpModal] = useState<Pump | null>(null);
+  const [stopNote, setStopNote] = useState<string>('');
+  const [deletePumpModal, setDeletePumpModal] = useState<{ id: string; name: string } | null>(null);
+  const [deleteEventModal, setDeleteEventModal] = useState<string | null>(null);
+  const [showPdfModal, setShowPdfModal] = useState<boolean>(false);
+  const [isExportingPdf, setIsExportingPdf] = useState<boolean>(false);
+  const [errorMessage, setErrorMessage] = useState<string>('');
+
+  const [selectedMonth, setSelectedMonth] = useState<string>(() => {
+    const today = new Date();
+    return `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}`;
+  });
+
+  const isEmbedded = (() => {
+    if (typeof window === 'undefined') return false;
+    try {
+      return window.self !== window.top;
+    } catch (e) {
+      return true;
+    }
+  })();
+
+  // Add Pump Modal states
+  const [showAddPumpModal, setShowAddPumpModal] = useState<boolean>(false);
+  const [newPumpName, setNewPumpName] = useState<string>('');
+  const [newPumpDischarge, setNewPumpDischarge] = useState<string>('');
+  const [newPumpPressure, setNewPumpPressure] = useState<string>('');
+  const [newPumpAmperage, setNewPumpAmperage] = useState<string>('');
+  
+  const [tick, setTick] = useState<number>(0);
+
+  // Stations State
+  const [stations, setStations] = useState<Station[]>([]);
+  const [selectedStationId, setSelectedStationId] = useState<string>(() => {
+    return localStorage.getItem('selectedStationId') || 'main-station';
+  });
+  const [showAddStationModal, setShowAddStationModal] = useState<boolean>(false);
+  const [newStationName, setNewStationName] = useState<string>('');
+  const [showDeleteStationModal, setShowDeleteStationModal] = useState<Station | null>(null);
+  const [isStationSelectorOpen, setIsStationSelectorOpen] = useState<boolean>(false);
+
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setTick(t => t + 1);
+    }, 1000);
+    return () => clearInterval(timer);
+  }, []);
+
+  // Real-time listener for all Stations
+  useEffect(() => {
+    const unsubscribe = onSnapshot(collection(db, 'stations'), (snapshot) => {
+      const list: Station[] = [];
+      snapshot.forEach((d) => {
+        list.push({ id: d.id, ...d.data() } as Station);
+      });
+      setStations(list);
+
+      // If no stations exist, seed the default main-station
+      if (snapshot.empty) {
+        const defaultId = 'main-station';
+        setDoc(doc(db, 'stations', defaultId), {
+          id: defaultId,
+          name: 'المحطة الرئيسية',
+          operator: 'مشغل افتراضي',
+          createdAt: Date.now()
+        });
+        localStorage.setItem('selectedStationId', defaultId);
+        setSelectedStationId(defaultId);
+      }
+    }, (error) => {
+      console.error("Stations listener error:", error);
+      setErrorMessage(`خطأ في جلب قائمة المحطات: ${error.message}`);
+    });
+    return () => unsubscribe();
+  }, []);
+
+  // One-time automatic migration logic from legacy root collections to subcollections under main-station
+  useEffect(() => {
+    if (selectedStationId !== 'main-station') return;
+
+    const runMigration = async () => {
+      try {
+        const migrationDone = localStorage.getItem('migration_v2_done');
+        if (migrationDone) return;
+
+        console.log("Running migration to multi-station structure...");
+        
+        const copyCollection = async (oldCollPath: string, newCollPath: string) => {
+          const oldSnap = await getDocs(collection(db, oldCollPath));
+          if (!oldSnap.empty) {
+            for (const docSnap of oldSnap.docs) {
+              const data = docSnap.data();
+              await setDoc(doc(db, newCollPath, docSnap.id), data);
+            }
+          }
+        };
+
+        await copyCollection('pumps', `stations/main-station/pumps`);
+        await copyCollection('events', `stations/main-station/events`);
+        await copyCollection('washPumps', `stations/main-station/washPumps`);
+        await copyCollection('washEvents', `stations/main-station/washEvents`);
+        await copyCollection('boosterPumps', `stations/main-station/boosterPumps`);
+        await copyCollection('boosterInjectors', `stations/main-station/boosterInjectors`);
+        await copyCollection('boosterEvents', `stations/main-station/boosterEvents`);
+        await copyCollection('daily_sheets', `stations/main-station/daily_sheets`);
+        await copyCollection('wash_daily_sheets', `stations/main-station/wash_daily_sheets`);
+        await copyCollection('booster_daily_sheets', `stations/main-station/booster_daily_sheets`);
+        await copyCollection('monthly_shifts', `stations/main-station/monthly_shifts`);
+
+        const legacyDoc = await getDocs(collection(db, 'station'));
+        if (!legacyDoc.empty) {
+          const currentDoc = legacyDoc.docs.find(d => d.id === 'current');
+          if (currentDoc) {
+            const data = currentDoc.data();
+            await setDoc(doc(db, 'stations', 'main-station'), {
+              id: 'main-station',
+              name: data.stationName || 'المحطة الرئيسية',
+              operator: data.operator || 'مشغل افتراضي',
+              createdAt: Date.now()
+            }, { merge: true });
+          }
+        }
+
+        localStorage.setItem('migration_v2_done', 'true');
+        console.log("Migration to multi-station structure completed successfully!");
+      } catch (err: any) {
+        console.error("Error during migration:", err);
+      }
+    };
+
+    runMigration();
+  }, [selectedStationId]);
+
+  // Real-time listener for Pumps
+  useEffect(() => {
+    const unsubscribe = onSnapshot(collection(db, 'stations', selectedStationId, 'pumps'), (snapshot) => {
+      const list: Pump[] = [];
+      snapshot.forEach((d) => {
+        list.push({ id: d.id, ...d.data() } as Pump);
+      });
+      list.sort((a, b) => {
+        const orderA = (a as any).order ?? 0;
+        const orderB = (b as any).order ?? 0;
+        return orderA - orderB;
+      });
+      setPumps(list);
+
+      if (snapshot.empty) {
+        const p1Id = uid();
+        const p2Id = uid();
+        setDoc(doc(db, 'stations', selectedStationId, 'pumps', p1Id), {
+          id: p1Id,
+          name: 'طلمبة عكرة 1',
+          status: 'stopped',
+          currentStart: null,
+          totalSeconds: 0,
+          order: Date.now()
+        });
+        setDoc(doc(db, 'stations', selectedStationId, 'pumps', p2Id), {
+          id: p2Id,
+          name: 'طلمبة عكرة 2',
+          status: 'stopped',
+          currentStart: null,
+          totalSeconds: 0,
+          order: Date.now() + 1000
+        });
+      }
+    }, (error) => {
+      setErrorMessage(`خطأ في جلب بيانات الطلمبات العكرة: ${error.message}`);
+    });
+    return () => unsubscribe();
+  }, [selectedStationId]);
+
+  // Real-time listener for Events
+  useEffect(() => {
+    const q = query(collection(db, 'stations', selectedStationId, 'events'), orderBy('timestamp', 'desc'), limit(200));
+    const unsubscribe = onSnapshot(q, (snapshot) => {
+      const list: PumpEvent[] = [];
+      snapshot.forEach((d) => {
+        list.push({ id: d.id, ...d.data() } as PumpEvent);
+      });
+      setEvents(list);
+    }, (error) => {
+      setErrorMessage(`خطأ في جلب سجل الأحداث: ${error.message}`);
+    });
+    return () => unsubscribe();
+  }, [selectedStationId]);
+
+  // Real-time listener for Station settings
+  useEffect(() => {
+    const unsubscribe = onSnapshot(doc(db, 'stations', selectedStationId), (docSnap) => {
+      if (docSnap.exists()) {
+        const data = docSnap.data();
+        setStationName(data.name || '');
+        setOperator(data.operator || '');
+      } else {
+        setDoc(doc(db, 'stations', selectedStationId), {
+          id: selectedStationId,
+          name: 'المحطة الرئيسية',
+          operator: 'مشغل افتراضي',
+          createdAt: Date.now()
+        });
+      }
+    }, (error) => {
+      setErrorMessage(`خطأ في جلب إعدادات المحطة: ${error.message}`);
+    });
+    return () => unsubscribe();
+  }, [selectedStationId]);
+
+  // Real-time listener for the 24-hour Daily Sheet log
+  useEffect(() => {
+    const docRef = doc(db, 'stations', selectedStationId, 'daily_sheets', selectedDate);
+    const unsubscribe = onSnapshot(docRef, (docSnap) => {
+      if (docSnap.exists()) {
+        setDailySheet(docSnap.data() as DailySheet);
+      } else {
+        const defaultRows: DailySheetRow[] = DEFAULT_HOURS.map(hour => ({
+          hourLabel: hour,
+          totalFlow: '',
+          voltage: (Math.floor(Math.random() * (410 - 365 + 1)) + 365).toString(),
+          ampPhase1: '',
+          ampPhase2: '',
+          ampPhase3: '',
+          pump1Flow: '',
+          pump1Amps: '',
+          pump2Flow: '',
+          pump2Amps: '',
+          pump3Flow: '',
+          pump3Amps: '',
+          notes: ''
+        }));
+        setDailySheet({
+          dateStr: selectedDate,
+          rows: defaultRows
+        });
+      }
+    }, (error) => {
+      setErrorMessage(`خطأ في جلب مخطط التشغيل اليومي: ${error.message}`);
+    });
+    return () => unsubscribe();
+  }, [selectedDate, selectedStationId]);
+
+  // Operational Handlers
+  const getPumpLiveSeconds = (pump: Pump) => {
+    let total = pump.totalSeconds;
+    if (pump.status === 'running' && pump.currentStart) {
+      total += (Date.now() - pump.currentStart) / 1000;
+    }
+    return total;
+  };
+
+  const handleTogglePump = async (pumpId: string) => {
+    const pump = pumps.find(p => p.id === pumpId);
+    if (!pump) return;
+
+    try {
+      setErrorMessage('');
+      if (pump.status === 'stopped') {
+        await updateDoc(doc(db, 'stations', selectedStationId, 'pumps', pumpId), {
+          status: 'running',
+          currentStart: Date.now()
+        });
+
+        const eventId = uid();
+        await setDoc(doc(db, 'stations', selectedStationId, 'events', eventId), {
+          id: eventId,
+          pumpId: pump.id,
+          pumpName: pump.name,
+          type: 'start',
+          timestamp: Date.now(),
+          operator,
+          note: ''
+        });
+      } else {
+        setStopPumpModal(pump);
+        setStopNote('');
+      }
+    } catch (e: any) {
+      setErrorMessage(`حدث خطأ أثناء تغيير حالة الطلمبة العكرة: ${e.message || e}`);
+    }
+  };
+
+  const confirmStopPump = async () => {
+    if (!stopPumpModal) return;
+
+    try {
+      setErrorMessage('');
+      const elapsed = stopPumpModal.currentStart ? (Date.now() - stopPumpModal.currentStart) / 1000 : 0;
+      
+      await updateDoc(doc(db, 'stations', selectedStationId, 'pumps', stopPumpModal.id), {
+        status: 'stopped',
+        totalSeconds: stopPumpModal.totalSeconds + elapsed,
+        currentStart: null
+      });
+
+      const eventId = uid();
+      await setDoc(doc(db, 'stations', selectedStationId, 'events', eventId), {
+        id: eventId,
+        pumpId: stopPumpModal.id,
+        pumpName: stopPumpModal.name,
+        type: 'stop',
+        timestamp: Date.now(),
+        operator,
+        note: stopNote.trim()
+      });
+
+      setStopPumpModal(null);
+    } catch (e: any) {
+      setErrorMessage(`حدث خطأ أثناء إيقاف الطلمبة العكرة: ${e.message || e}`);
+    }
+  };
+
+  const handleAddPump = () => {
+    setNewPumpName(`طلمبة عكرة ${pumps.length + 1}`);
+    setNewPumpDischarge('');
+    setNewPumpPressure('');
+    setNewPumpAmperage('');
+    setShowAddPumpModal(true);
+  };
+
+  const confirmAddPump = async () => {
+    if (!newPumpName.trim()) {
+      setErrorMessage('الرجاء إدخال اسم الطلمبة العكرة');
+      return;
+    }
+
+    try {
+      setErrorMessage('');
+      const pumpId = uid();
+      const dischargeNum = newPumpDischarge.trim() !== '' ? parseFloat(newPumpDischarge) : null;
+      const pressureNum = newPumpPressure.trim() !== '' ? parseFloat(newPumpPressure) : null;
+      const amperageNum = newPumpAmperage.trim() !== '' ? parseFloat(newPumpAmperage) : null;
+
+      await setDoc(doc(db, 'stations', selectedStationId, 'pumps', pumpId), {
+        id: pumpId,
+        name: newPumpName.trim(),
+        status: 'stopped',
+        currentStart: null,
+        totalSeconds: 0,
+        order: Date.now(),
+        discharge: dischargeNum,
+        pressure: pressureNum,
+        amperage: amperageNum
+      });
+
+      const eventId = uid();
+      const noteStr = `تم إضافة طلمبة عكرة جديدة للمحطة: ${newPumpName.trim()}`;
+
+      await setDoc(doc(db, 'stations', selectedStationId, 'events', eventId), {
+        id: eventId,
+        pumpId: pumpId,
+        pumpName: newPumpName.trim(),
+        type: 'add',
+        timestamp: Date.now(),
+        operator,
+        note: noteStr
+      });
+
+      setShowAddPumpModal(false);
+    } catch (e: any) {
+      setErrorMessage(`حدث خطأ أثناء إضافة الطلمبة العكرة: ${e.message || e}`);
+    }
+  };
+
+  const handleDeletePump = (pumpId: string, name: string) => {
+    setDeletePumpModal({ id: pumpId, name });
+  };
+
+  const confirmDeletePump = async () => {
+    if (!deletePumpModal) return;
+    try {
+      setErrorMessage('');
+      await deleteDoc(doc(db, 'stations', selectedStationId, 'pumps', deletePumpModal.id));
+      setDeletePumpModal(null);
+    } catch (e: any) {
+      setErrorMessage(`حدث خطأ أثناء حذف الطلمبة العكرة: ${e.message || e}`);
+    }
+  };
+
+  const handleDeleteEvent = (eventId: string) => {
+    setDeleteEventModal(eventId);
+  };
+
+  const confirmDeleteEvent = async () => {
+    if (!deleteEventModal) return;
+    try {
+      setErrorMessage('');
+      await deleteDoc(doc(db, 'stations', selectedStationId, 'events', deleteEventModal));
+      setDeleteEventModal(null);
+    } catch (e: any) {
+      setErrorMessage(`حدث خطأ أثناء حذف الحدث: ${e.message || e}`);
+    }
+  };
+
+
+  const handleRenamePump = async (pumpId: string, newName: string) => {
+    if (!newName.trim()) return;
+    try {
+      setErrorMessage('');
+      await updateDoc(doc(db, 'stations', selectedStationId, 'pumps', pumpId), { name: newName });
+    } catch (e: any) {
+      setErrorMessage(`حدث خطأ أثناء إعادة تسمية الطلمبة العكرة: ${e.message || e}`);
+    }
+  };
+
+  // Helper calculation functions passed to dashboard/reports
+  const getHourTimeRange = (hourLabel: string, dateStr: string) => {
+    const [year, month, day] = dateStr.split('-').map(Number);
+    const match = hourLabel.match(/(\d+):00\s+(ص|م)/);
+    if (!match) return null;
+    let hr = parseInt(match[1], 10);
+    const period = match[2];
+    if (period === 'م' && hr !== 12) {
+      hr += 12;
+    } else if (period === 'ص' && hr === 12) {
+      hr = 0;
+    }
+    const targetDate = new Date(year, month - 1, day, hr, 0, 0, 0);
+    if (hr < 8) {
+      targetDate.setDate(targetDate.getDate() + 1);
+    }
+    const startMs = targetDate.getTime();
+    const endMs = startMs + 60 * 60 * 1000;
+    return { startMs, endMs };
+  };
+
+  const getPumpRunningIntervals = (pumpId: string) => {
+    const pumpEvents = [...events]
+      .filter(e => e.pumpId === pumpId && (e.type === 'start' || e.type === 'stop'))
+      .sort((a, b) => a.timestamp - b.timestamp);
+    const intervals: { start: number; end: number }[] = [];
+    let activeStart: number | null = null;
+    pumpEvents.forEach(e => {
+      if (e.type === 'start') {
+        activeStart = e.timestamp;
+      } else if (e.type === 'stop') {
+        if (activeStart !== null) {
+          intervals.push({ start: activeStart, end: e.timestamp });
+          activeStart = null;
+        } else {
+          const range8Am = getHourTimeRange("8:00 ص", selectedDate);
+          const startOfShift = range8Am ? range8Am.startMs : 0;
+          intervals.push({ start: startOfShift, end: e.timestamp });
+        }
+      }
+    });
+    if (activeStart !== null) {
+      intervals.push({ start: activeStart, end: Date.now() });
+    }
+    return intervals;
+  };
+
+  const getPumpActiveMinutesInInterval = (pumpId: string, hourLabel: string) => {
+    const range = getHourTimeRange(hourLabel, selectedDate);
+    if (!range) return 0;
+    const { startMs, endMs } = range;
+    const intervals = getPumpRunningIntervals(pumpId);
+    let totalOverlapMs = 0;
+    intervals.forEach(interval => {
+      const overlapStart = Math.max(interval.start, startMs);
+      const overlapEnd = Math.min(interval.end, endMs);
+      if (overlapStart < overlapEnd) {
+        totalOverlapMs += (overlapEnd - overlapStart);
+      }
+    });
+    return Math.round(totalOverlapMs / (60 * 1000));
+  };
+
+  const getPumpDisplayValues = (row: DailySheetRow, pump: Pump) => {
+    const pData = row.pumpsData?.[pump.id] || { flow: '', amps: '' };
+    const activeMins = getPumpActiveMinutesInInterval(pump.id, row.hourLabel);
+    const wasRunning = activeMins > 0;
+    let displayFlow = pData.flow;
+    let displayAmps = pData.amps;
+    if (wasRunning) {
+      if (displayFlow === '') {
+        displayFlow = pump.discharge !== null && pump.discharge !== undefined ? pump.discharge.toString() : '';
+      }
+      if (displayAmps === '') {
+        displayAmps = pump.amperage !== null && pump.amperage !== undefined ? pump.amperage.toString() : '';
+      }
+    } else {
+      if (displayFlow === '') displayFlow = '0';
+      if (displayAmps === '') displayAmps = '0';
+    }
+    return { flow: displayFlow, amps: displayAmps, activeMins, wasRunning };
+  };
+
+  const getRowTotalFlow = (row: DailySheetRow) => {
+    let total = 0;
+    let hasAnyValue = false;
+    pumps.forEach((pump) => {
+      const pDisp = getPumpDisplayValues(row, pump);
+      if (pDisp.flow !== '') {
+        const val = parseFloat(pDisp.flow);
+        if (!isNaN(val)) { total += val; hasAnyValue = true; }
+      }
+    });
+    return hasAnyValue ? total.toFixed(1).replace(/\.0$/, '') : '0';
+  };
+
+  const getRowTotalAmps = (row: DailySheetRow) => {
+    let total = 0;
+    let hasAnyValue = false;
+    pumps.forEach((pump) => {
+      const pDisp = getPumpDisplayValues(row, pump);
+      if (pDisp.amps !== '') {
+        const val = parseFloat(pDisp.amps);
+        if (!isNaN(val)) { total += val; hasAnyValue = true; }
+      }
+    });
+    return hasAnyValue ? total.toFixed(1).replace(/\.0$/, '') : '0';
+  };
+
+  const formatMinutesToArabic = (totalMinutes: number) => {
+    const hours = Math.floor(totalMinutes / 60);
+    const mins = totalMinutes % 60;
+    if (hours === 0 && mins === 0) return 'لم تعمل';
+    if (hours === 0) return `${mins} دقيقة`;
+    if (mins === 0) return `${hours} ساعة`;
+    return `${hours} ساعة و ${mins} دقيقة`;
+  };
+
+  const isTimestampOnSelectedDate = (timestamp: number, dateStr: string) => {
+    const eventDate = new Date(timestamp);
+    const y = eventDate.getFullYear();
+    const m = String(eventDate.getMonth() + 1).padStart(2, '0');
+    const d = String(eventDate.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}` === dateStr;
+  };
+
+  const getEventDetails = (e: PumpEvent) => {
+    const formatDateTimeLocal = (timestamp: number) => {
+      const d = new Date(timestamp);
+      return d.toLocaleString('ar-EG', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
+    };
+
+    if (e.type === 'add') {
+      return { startTime: formatDateTimeLocal(e.timestamp), stopTime: '—', duration: 'إضافة طلمبة عكرة جديدة' };
+    }
+    if (e.type === 'delete') {
+      return { startTime: '—', stopTime: formatDateTimeLocal(e.timestamp), duration: 'إزالة طلمبة عكرة' };
+    }
+    if (e.type === 'stop') {
+      const matchingStart = events.find(startEvent => startEvent.pumpId === e.pumpId && startEvent.type === 'start' && startEvent.timestamp < e.timestamp);
+      const startTimeStr = matchingStart ? formatDateTimeLocal(matchingStart.timestamp) : '—';
+      const stopTimeStr = formatDateTimeLocal(e.timestamp);
+      let durationStr = '—';
+      if (matchingStart) {
+        const diffMs = e.timestamp - matchingStart.timestamp;
+        const totalSeconds = diffMs / 1000;
+        const hrs = Math.floor(totalSeconds / 3600);
+        const mins = Math.floor((totalSeconds % 3600) / 60);
+        durationStr = hrs > 0 ? `${hrs} ساعة و ${mins} دقيقة` : (mins > 0 ? `${mins} دقيقة` : `أقل من دقيقة`);
+      }
+      return { startTime: startTimeStr, stopTime: stopTimeStr, duration: durationStr };
+    } else {
+      const matchingStop = [...events].reverse().find(stopEvent => stopEvent.pumpId === e.pumpId && stopEvent.type === 'stop' && stopEvent.timestamp > e.timestamp);
+      const startTimeStr = formatDateTimeLocal(e.timestamp);
+      const stopTimeStr = matchingStop ? formatDateTimeLocal(matchingStop.timestamp) : 'قيد التشغيل حالياً';
+      let durationStr = '—';
+      if (matchingStop) {
+        const diffMs = matchingStop.timestamp - e.timestamp;
+        const totalSeconds = diffMs / 1000;
+        const hrs = Math.floor(totalSeconds / 3600);
+        const mins = Math.floor((totalSeconds % 3600) / 60);
+        durationStr = hrs > 0 ? `${hrs} ساعة و ${mins} دقيقة` : (mins > 0 ? `${mins} دقيقة` : `أقل من دقيقة`);
+      } else {
+        const pump = pumps.find(p => p.id === e.pumpId);
+        if (pump && pump.status === 'running') {
+          const diffMs = Date.now() - e.timestamp;
+          const totalSeconds = diffMs / 1000;
+          const hrs = Math.floor(totalSeconds / 3600);
+          const mins = Math.floor((totalSeconds % 3600) / 60);
+          durationStr = hrs > 0 ? `${hrs} ساعة و ${mins} دقيقة (نشط)` : (mins > 0 ? `${mins} دقيقة (نشط)` : `أقل من دقيقة (نشط)`);
+        }
+      }
+      return { startTime: startTimeStr, stopTime: stopTimeStr, duration: durationStr };
+    }
+  };
+
+  const handleCellChange = async (rowIndex: number, field: keyof DailySheetRow, value: string) => {
+    if (!dailySheet) return;
+    try {
+      setErrorMessage('');
+      const updatedRows = [...dailySheet.rows];
+      updatedRows[rowIndex] = { ...updatedRows[rowIndex], [field]: value };
+      setDailySheet({ ...dailySheet, rows: updatedRows });
+      await setDoc(doc(db, 'stations', selectedStationId, 'daily_sheets', selectedDate), { dateStr: selectedDate, rows: updatedRows });
+    } catch (e: any) {
+      setErrorMessage(`حدث خطأ أثناء حفظ التعديل: ${e.message || e}`);
+    }
+  };
+
+  const handlePumpCellChange = async (rowIndex: number, pumpId: string, field: 'flow' | 'amps', value: string) => {
+    if (!dailySheet) return;
+    try {
+      setErrorMessage('');
+      const updatedRows = [...dailySheet.rows];
+      const r = updatedRows[rowIndex];
+      const currentPumpsData = r.pumpsData || {};
+      const currentPumpData = currentPumpsData[pumpId] || { flow: '', amps: '' };
+      const newPumpsData = { ...currentPumpsData, [pumpId]: { ...currentPumpData, [field]: value } };
+      updatedRows[rowIndex] = { ...r, pumpsData: newPumpsData };
+      setDailySheet({ ...dailySheet, rows: updatedRows });
+      await setDoc(doc(db, 'stations', selectedStationId, 'daily_sheets', selectedDate), { dateStr: selectedDate, rows: updatedRows });
+    } catch (e: any) {
+      setErrorMessage(`حدث خطأ أثناء حفظ تعديل بيانات الطلمبة العكرة: ${e.message || e}`);
+    }
+  };
+
+  const handleAutoFillFromEvents = async () => {
+    if (!dailySheet) return;
+    try {
+      setErrorMessage('');
+      const updatedRows = [...dailySheet.rows];
+      let updatedCount = 0;
+      updatedRows.forEach((row, rowIndex) => {
+        const currentPumpsData = row.pumpsData || {};
+        const newPumpsData = { ...currentPumpsData };
+        let rowChanged = false;
+        let rowVoltage = row.voltage || '';
+        if (rowVoltage === '' || rowVoltage === '0') {
+          rowVoltage = (Math.floor(Math.random() * (410 - 365 + 1)) + 365).toString();
+          rowChanged = true;
+        }
+        pumps.forEach(pump => {
+          const activeMins = getPumpActiveMinutesInInterval(pump.id, row.hourLabel);
+          const wasRunning = activeMins > 0;
+          const pData = { ...(newPumpsData[pump.id] || { flow: '', amps: '' }) };
+          if (wasRunning) {
+            const targetFlow = pump.discharge !== null && pump.discharge !== undefined ? pump.discharge.toString() : '';
+            const targetAmps = pump.amperage !== null && pump.amperage !== undefined ? pump.amperage.toString() : '';
+            if (pData.flow === '' || pData.flow === '0') { pData.flow = targetFlow; rowChanged = true; }
+            if (pData.amps === '' || pData.amps === '0') { pData.amps = targetAmps; rowChanged = true; }
+          } else {
+            if (pData.flow !== '0' || pData.amps !== '0') { pData.flow = '0'; pData.amps = '0'; rowChanged = true; }
+          }
+          if (rowChanged) newPumpsData[pump.id] = pData;
+        });
+        if (rowChanged) {
+          updatedRows[rowIndex] = { ...row, voltage: rowVoltage, pumpsData: newPumpsData };
+          updatedCount++;
+        }
+      });
+      if (updatedCount > 0) {
+        setDailySheet({ ...dailySheet, rows: updatedRows });
+        await setDoc(doc(db, 'stations', selectedStationId, 'daily_sheets', selectedDate), { dateStr: selectedDate, rows: updatedRows });
+      }
+    } catch (e: any) {
+      setErrorMessage(`حدث خطأ أثناء المزامنة التلقائية: ${e.message || e}`);
+    }
+  };
+
+  const handleExportDailySheetCsv = () => {
+    if (!dailySheet) return;
+    const rows: string[][] = [];
+    rows.push(['بيان مخطط التشغيل اليومي لرافع / محطة المياه']);
+    rows.push(['التاريخ:', selectedDate]);
+    if (stationName) rows.push(['اسم المحطة:', stationName]);
+    if (operator) rows.push(['مدير المحطة:', operator]);
+    rows.push([]);
+    const headerRow: string[] = ['الساعة', 'التصرف الكلي (ل/ث)', 'فولت (V)', 'اللوحة - امبير وجه 1', 'اللوحة - امبير وجه 2', 'اللوحة - امبير وجه 3'];
+    pumps.forEach(p => {
+      headerRow.push(`${p.name} - تصرف (ل/ث)`);
+      headerRow.push(`${p.name} - أمبير (A)`);
+    });
+    headerRow.push('ملاحظات التشغيل');
+    rows.push(headerRow);
+    dailySheet.rows.forEach(r => {
+      const rowData = [r.hourLabel, getRowTotalFlow(r) || '0', r.voltage || '', getRowTotalAmps(r) || '0', getRowTotalAmps(r) || '0', getRowTotalAmps(r) || '0'];
+      pumps.forEach(p => {
+        const pDisp = getPumpDisplayValues(r, p);
+        rowData.push(pDisp.flow || '');
+        rowData.push(pDisp.amps || '');
+      });
+      rowData.push(r.notes || '');
+      rows.push(rowData);
+    });
+    const csvContent = '\uFEFF' + rows.map(r => r.map(c => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\n');
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `مخطط_التشغيل_اليومي_${stationName || 'المحطة'}_${selectedDate}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
+
+  const handleExportCsv = () => {
+    const rows: string[][] = [];
+    if (stationName) rows.push(['المحطة / الرافع:', stationName]);
+    if (operator) rows.push(['مدير المحطة الحالي:', operator]);
+    rows.push([]);
+    rows.push(['اسم الطلمبة', 'الحدث', 'ساعة التشغيل', 'ساعة التوقف', 'اجمالي ساعات التشغيل', 'مدير المحطة', 'الملاحظات']);
+    const sortedEvents = [...events].sort((a, b) => b.timestamp - a.timestamp);
+    sortedEvents.forEach(e => {
+      const details = getEventDetails(e);
+      rows.push([e.pumpName, e.type === 'start' ? 'تشغيل' : 'إيقاف', details.startTime, details.stopTime, details.duration, e.operator || '', e.note || '']);
+    });
+    const csvContent = '\uFEFF' + rows.map(r => r.map(c => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\n');
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `سجل_أحداث_تشغيل_${stationName || 'المحطة'}_${selectedDate}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
+
+  const handleExportPDF = () => {
+    if (isEmbedded) { setShowPdfModal(true); return; }
+    const original = document.getElementById('hourlySection');
+    if (!original) return;
+    setIsExportingPdf(true);
+    document.body.classList.add('exporting-pdf-mode');
+    setTimeout(() => {
+      const opt = {
+        margin: [0.2, 0.3, 0.2, 0.3] as [number, number, number, number],
+        filename: `بيان_التشغيل_اليومي_${stationName || 'المحطة'}_${selectedDate}.pdf`,
+        image: { type: 'jpeg' as const, quality: 0.98 },
+        html2canvas: { scale: 2.2, useCORS: true, backgroundColor: '#ffffff', logging: false },
+        jsPDF: { unit: 'in' as const, format: 'a4' as const, orientation: 'landscape' as const }
+      };
+      html2pdf().set(opt).from(original).save().then(() => {
+        document.body.classList.remove('exporting-pdf-mode');
+        setIsExportingPdf(false);
+      }).catch(() => {
+        document.body.classList.remove('exporting-pdf-mode');
+        setIsExportingPdf(false);
+        setErrorMessage("⚠️ عذراً، فشل تصدير ملف PDF تلقائياً.");
+      });
+    }, 200);
+  };
+
+  const handleExportShiftsPDF = () => {
+    if (isEmbedded) { setShowPdfModal(true); return; }
+    const original = document.getElementById('printableShiftsReport');
+    if (!original) return;
+    setIsExportingPdf(true);
+    document.body.classList.add('exporting-pdf-mode');
+    setTimeout(() => {
+      const opt = {
+        margin: [0.2, 0.3, 0.2, 0.3] as [number, number, number, number],
+        filename: `جدول_الورديات_الشهري_${stationName || 'المحطة'}_${selectedMonth}.pdf`,
+        image: { type: 'jpeg' as const, quality: 0.98 },
+        html2canvas: { scale: 2.2, useCORS: true, backgroundColor: '#ffffff', logging: false },
+        jsPDF: { unit: 'in' as const, format: 'a4' as const, orientation: 'portrait' as const }
+      };
+      html2pdf().set(opt).from(original).save().then(() => {
+        document.body.classList.remove('exporting-pdf-mode');
+        setIsExportingPdf(false);
+      }).catch(() => {
+        document.body.classList.remove('exporting-pdf-mode');
+        setIsExportingPdf(false);
+        setErrorMessage("⚠️ عذراً، فشل تصدير جدول الورديات كملف PDF.");
+      });
+    }, 200);
+  };
+
+  const handleAddStation = async () => {
+    const name = newStationName.trim();
+    if (!name) return;
+
+    try {
+      setErrorMessage('');
+      const stationId = 'station-' + uid();
+      await setDoc(doc(db, 'stations', stationId), {
+        id: stationId,
+        name: name,
+        operator: 'مشغل جديد',
+        createdAt: Date.now()
+      });
+
+      setSelectedStationId(stationId);
+      localStorage.setItem('selectedStationId', stationId);
+      setShowAddStationModal(false);
+      setNewStationName('');
+      setIsStationSelectorOpen(false);
+    } catch (e: any) {
+      console.error("Error adding station:", e);
+      setErrorMessage(`حدث خطأ أثناء إضافة محطة جديدة: ${e.message || e}`);
+    }
+  };
+
+  const handleDeleteStation = async (station: Station) => {
+    if (stations.length <= 1) {
+      setErrorMessage("⚠️ لا يمكن حذف المحطة الوحيدة المتاحة.");
+      return;
+    }
+
+    try {
+      setErrorMessage('');
+      await deleteDoc(doc(db, 'stations', station.id));
+      
+      const remaining = stations.filter(s => s.id !== station.id);
+      if (remaining.length > 0) {
+        setSelectedStationId(remaining[0].id);
+        localStorage.setItem('selectedStationId', remaining[0].id);
+      }
+      
+      setShowDeleteStationModal(null);
+      setIsStationSelectorOpen(false);
+    } catch (e: any) {
+      console.error("Error deleting station:", e);
+      setErrorMessage(`حدث خطأ أثناء حذف المحطة: ${e.message || e}`);
+    }
+  };
+
+  const filteredEvents = events.filter(e => {
+    const matchPump = filterPumpId === 'all' || e.pumpId === filterPumpId;
+    const searchLower = searchQuery.toLowerCase();
+    return matchPump && (!searchLower || e.note.toLowerCase().includes(searchLower) || e.operator.toLowerCase().includes(searchLower) || e.pumpName.toLowerCase().includes(searchLower));
+  });
+
+  const renderOdometer = (seconds: number, compact = false) => {
+    const hours = seconds / 3600;
+    const [intPart, decPart] = hours.toFixed(1).split('.');
+    return (
+      <div className={`flex items-center gap-[1.5px] bg-[#0c0f12] border border-[#040608] rounded-lg shadow-inner w-fit font-mono ${compact ? 'p-1 text-xs' : 'p-1.5 text-base'}`} style={{ direction: 'ltr' }}>
+        {intPart.padStart(5, '0').split('').map((char, idx) => (
+          <span key={idx} className={`bg-[#181c20] text-[#d7f5e2] text-center font-extrabold rounded-sm border-r border-black/30 ${compact ? 'w-[13px] text-[11px]' : 'w-[16px] text-[14px]'}`}>{char}</span>
+        ))}
+        <span className="text-gray-500 font-bold self-end pb-0.5 px-0.5">.</span>
+        <span className={`bg-[#181c20] text-brand-red text-center font-extrabold rounded-sm ${compact ? 'w-[13px] text-[11px]' : 'w-[16px] text-[14px]'}`}>{decPart}</span>
+        <span className={`text-text-dim font-sans self-center pl-1.5 pr-0.5 select-none ${compact ? 'text-[9px]' : 'text-[11px]'}`}>ساعة</span>
+      </div>
+    );
+  };
+
+  return (
+    <div className="max-w-6xl mx-auto px-4 py-8" id="appRoot">
+      {/* Header Panel */}
+      <header className="flex flex-col md:flex-row justify-between items-start md:items-end gap-6 border-b-2 border-border-custom pb-6 mb-8 no-print" id="mainHeader">
+        <div className="flex items-center gap-4">
+          <div className="w-[64px] h-[64px] rounded-full overflow-hidden bg-white border-2 border-brand-cyan/40 p-1 flex items-center justify-center shadow-lg shrink-0">
+            <img src={logoUrl} alt="Logo" className="w-full h-full object-contain" referrerPolicy="no-referrer" />
+          </div>
+          <div>
+            <h1 className="text-2xl font-black text-text-main tracking-wide">معدلات ومؤشرات التشغيل</h1>
+            <p className="text-text-dim text-xs mt-1">متابعة حالة التشغيل، ساعات العمل، وسجل الأحداث لمحطات المياه والصرف</p>
+            {stationName && <p className="text-brand-cyan font-bold text-sm mt-1.5">📍 {stationName}</p>}
+          </div>
+        </div>
+        
+        <div className="flex flex-wrap gap-4 w-full md:w-auto items-end">
+          {/* Station Selector Dropdown */}
+          <div className="flex flex-col gap-1.5 min-w-[200px] flex-1 md:flex-initial relative">
+            <label className="text-xs font-bold text-text-dim">المحطة الحالية</label>
+            <div className="relative">
+              <button 
+                type="button"
+                onClick={() => setIsStationSelectorOpen(!isStationSelectorOpen)}
+                className="w-full bg-panel-alt border border-border-custom text-text-main px-3 py-2 rounded-md text-sm outline-none flex items-center justify-between font-bold cursor-pointer hover:border-brand-cyan/60 transition-colors"
+              >
+                <span className="flex items-center gap-2">
+                  <span className="text-brand-cyan">📍</span>
+                  {stationName || 'المحطة الرئيسية'}
+                </span>
+                <span className={`text-[10px] transition-transform duration-200 ${isStationSelectorOpen ? 'rotate-180' : ''}`}>▼</span>
+              </button>
+
+              {isStationSelectorOpen && (
+                <div className="absolute right-0 top-full mt-1.5 w-full bg-[#242a32] border border-[#3a4149] rounded-lg shadow-2xl z-50 overflow-hidden py-1" style={{ minWidth: '220px' }}>
+                  <div className="max-h-[220px] overflow-y-auto">
+                    {stations.map(st => (
+                      <div 
+                        key={st.id}
+                        className={`w-full px-3 py-2.5 text-right flex items-center justify-between text-xs transition-colors cursor-pointer ${
+                          selectedStationId === st.id 
+                            ? 'bg-brand-cyan/10 text-brand-cyan font-bold' 
+                            : 'text-text-main hover:bg-[#2c333c]'
+                        }`}
+                        onClick={() => {
+                          setSelectedStationId(st.id);
+                          localStorage.setItem('selectedStationId', st.id);
+                          setIsStationSelectorOpen(false);
+                        }}
+                      >
+                        <div className="flex flex-col gap-0.5">
+                          <span className="font-bold">{st.name}</span>
+                          <span className="text-[10px] text-text-dim">مدير المحطة: {st.operator || '—'}</span>
+                        </div>
+                        {stations.length > 1 && (
+                          <button 
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setShowDeleteStationModal(st);
+                            }}
+                            className="text-text-dim hover:text-brand-red p-1 transition-colors rounded hover:bg-black/20"
+                            title="حذف المحطة"
+                          >
+                            ✕
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                  
+                  <div className="border-t border-border-custom/50 mt-1 pt-1 px-1">
+                    <button 
+                      type="button"
+                      onClick={() => setShowAddStationModal(true)}
+                      className="w-full bg-brand-cyan/10 hover:bg-brand-cyan/20 text-brand-cyan text-xs font-bold py-2 px-3 rounded-md flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      إضافة محطة جديدة
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-1.5 min-w-[180px] flex-1 md:flex-initial">
+            <label className="text-xs font-bold text-text-dim" htmlFor="stationInput">اسم المحطة (تعديل)</label>
+            <input 
+              id="stationInput" 
+              type="text" 
+              value={stationName} 
+              onChange={(e) => { 
+                setStationName(e.target.value); 
+                updateDoc(doc(db, 'stations', selectedStationId), { name: e.target.value }); 
+              }} 
+              className="bg-panel-alt border border-border-custom text-text-main px-3 py-2 rounded-md text-sm outline-none focus:border-brand-cyan/60" 
+            />
+          </div>
+
+          <div className="flex flex-col gap-1.5 min-w-[180px] flex-1 md:flex-initial">
+            <label className="text-xs font-bold text-text-dim" htmlFor="operatorInput">مدير المحطة</label>
+            <input 
+              id="operatorInput" 
+              type="text" 
+              value={operator} 
+              onChange={(e) => { 
+                setOperator(e.target.value); 
+                updateDoc(doc(db, 'stations', selectedStationId), { operator: e.target.value }); 
+              }} 
+              className="bg-panel-alt border border-border-custom text-text-main px-3 py-2 rounded-md text-sm outline-none focus:border-brand-cyan/60" 
+            />
+          </div>
+        </div>
+      </header>
+
+      {errorMessage && (
+        <div className="bg-red-950/40 border border-red-500/40 text-red-200 px-4 py-3 rounded-md mb-6 flex justify-between items-center text-sm">
+          <span>{errorMessage}</span>
+          <button onClick={() => setErrorMessage('')} className="text-red-400 font-bold px-2 py-1 text-xs bg-red-950/60 rounded cursor-pointer">إغلاق</button>
+        </div>
+      )}
+
+      {/* Tab Switcher */}
+      <div className="flex border-b border-border-custom mb-6 no-print" dir="rtl">
+        {(['report', 'shifts', 'control', 'filtered', 'wash', 'booster'] as const).map(tab => (
+          <button
+            key={tab}
+            onClick={() => setActiveTab(tab)}
+            className={`flex items-center gap-2 px-6 py-3 font-bold text-sm border-b-2 transition-all cursor-pointer ${
+              activeTab === tab ? 'border-brand-cyan text-brand-cyan bg-brand-cyan/5' : 'border-transparent text-text-dim hover:text-text-main'
+            }`}
+          >
+            {tab === 'report' && 'التقرير اليومي للتشغيل'}
+            {tab === 'shifts' && 'جدول الورديات الشهر'}
+            {tab === 'control' && 'تشغيل الطلمبات العكرة'}
+            {tab === 'filtered' && 'تشغيل الطلمبات المرشحة'}
+            {tab === 'wash' && 'تشغيل طلمبات الغسيل'}
+            {tab === 'booster' && 'تشغيل طلمبات بوستر'}
+          </button>
+        ))}
+      </div>
+
+      {activeTab === 'control' && (
+        <>
+          <div className="flex flex-wrap gap-3 mb-6 no-print">
+            <button onClick={handleAddPump} className="btn bg-brand-cyan text-[#0d2530] flex items-center gap-2 text-sm font-bold px-4 py-2 rounded-md cursor-pointer"><Plus className="w-4 h-4" /> إضافة طلمبة عكرة جديدة</button>
+            <button onClick={handleExportDailySheetCsv} className="btn bg-brand-green text-[#072412] flex items-center gap-2 text-sm font-bold px-4 py-2 rounded-md cursor-pointer"><Download className="w-4 h-4" /> تصدير مخطط التشغيل اليومي (CSV)</button>
+            <button onClick={handleExportCsv} className="btn bg-panel-alt border border-border-custom text-text-main flex items-center gap-2 text-sm font-bold px-4 py-2 rounded-md cursor-pointer"><Download className="w-4 h-4 text-brand-amber" /> تصدير سجل أحداث التشغيل (CSV)</button>
+          </div>
+
+          <main className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4 mb-10 no-print">
+            {pumps.map((pump) => {
+              const isRunning = pump.status === 'running';
+              const lastEvent = events.filter(e => e.pumpId === pump.id)[0];
+              return (
+                <div key={pump.id} id={`pump-card-${pump.id}`} className="card bg-gradient-to-b from-panel to-panel-alt border border-border-custom rounded-xl p-3.5 relative shadow-lg overflow-hidden flex flex-col justify-between">
+                  <div>
+                    <div className="flex items-center justify-between mb-3">
+                      <div className="flex items-center gap-2">
+                        <span className={`w-2.5 h-2.5 rounded-full ${isRunning ? 'bg-brand-green shadow-[0_0_8px_1px_rgba(82,193,122,0.6)]' : 'bg-gray-500'}`}></span>
+                        <input type="text" value={pump.name} onChange={(e) => handleRenamePump(pump.id, e.target.value)} className="pump-name bg-transparent font-black text-text-main text-sm outline-none w-24" />
+                      </div>
+                      <span className={`text-[9px] font-black px-1.5 py-0.5 rounded ${isRunning ? 'bg-brand-green/10 text-brand-green' : 'bg-text-dim/10 text-text-dim'}`}>
+                        {isRunning ? 'تعمل' : 'متوقفة'}
+                      </span>
+                    </div>
+
+                    <div className="mb-3 bg-panel-alt/50 p-2 rounded-lg border border-border-custom/30">
+                      <div className="text-[9px] text-text-dim font-bold tracking-wider mb-1">عداد التشغيل:</div>
+                      {renderOdometer(getPumpLiveSeconds(pump), true)}
+                    </div>
+
+                    <div className="grid grid-cols-3 gap-1 text-[11px] text-center mb-1">
+                      <div className="p-1.5 bg-panel/30 border border-border-custom/20 rounded-lg">
+                        <div className="text-[8px] text-text-dim">التصرف</div>
+                        <div className="font-extrabold text-text-main mt-0.5 text-xs truncate">{pump.discharge ?? '—'}<span className="text-[8px] font-medium text-text-dim block">لتر/ث</span></div>
+                      </div>
+                      <div className="p-1.5 bg-panel/30 border border-border-custom/20 rounded-lg">
+                        <div className="text-[8px] text-text-dim">الضغط</div>
+                        <div className="font-extrabold text-text-main mt-0.5 text-xs truncate">{pump.pressure ?? '—'}<span className="text-[8px] font-medium text-text-dim block">بار</span></div>
+                      </div>
+                      <div className="p-1.5 bg-panel/30 border border-border-custom/20 rounded-lg">
+                        <div className="text-[8px] text-text-dim">الأمبير</div>
+                        <div className="font-extrabold text-text-main mt-0.5 text-xs truncate">{pump.amperage ?? '—'}<span className="text-[8px] font-medium text-text-dim block">أمبير</span></div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex justify-between items-center gap-2 mt-3 border-t border-border-custom/20 pt-2.5">
+                    <div className="text-[9px] text-text-dim max-w-[100px] truncate leading-tight">
+                      {lastEvent ? `${lastEvent.type === 'start' ? 'بدأ: ' : 'إيقاف: '} ${formatDateTime(lastEvent.timestamp)}` : 'لا أحداث'}
+                    </div>
+                    <div className="flex gap-1 shrink-0">
+                      <button onClick={() => handleTogglePump(pump.id)} className={`btn px-2.5 py-1 text-[10px] font-black rounded-md flex items-center gap-1 cursor-pointer ${isRunning ? 'bg-brand-red text-[#380a0a]' : 'bg-brand-green text-[#08301a]'}`}>{isRunning ? 'إيقاف' : 'تشغيل'}</button>
+                      <button onClick={() => handleDeletePump(pump.id, pump.name)} className="p-1 text-text-dim hover:text-brand-red cursor-pointer"><Trash2 className="w-3.5 h-3.5" /></button>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </main>
+
+          <AnalyticsDashboard pumps={pumps} events={events} dailySheet={dailySheet} selectedDate={selectedDate} getPumpActiveMinutesInInterval={getPumpActiveMinutesInInterval} getPumpDisplayValues={getPumpDisplayValues} getRowTotalFlow={getRowTotalFlow} getRowTotalAmps={getRowTotalAmps} />
+
+          {/* 24-Hour Table Grid */}
+          <section className="bg-panel/40 border border-border-custom rounded-xl p-5 mb-8" id="hourlySection">
+            <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-4 border-b border-border-custom/50 pb-4 mb-5 no-print">
+              <div>
+                <h2 className="text-base font-extrabold text-text-main flex items-center gap-2">
+                  <Calendar className="w-5 h-5 text-brand-cyan" />
+                  مخطط وبيان التشغيل اليومي للطلمبات العكرة (٢٤ ساعة)
+                </h2>
+                <p className="text-text-dim text-xs mt-0.5">جدول التشغيل التفصيلي لتسجيل الأحمال والتدفقات والملاحظات ساعة بساعة</p>
+              </div>
+              <div className="flex items-center gap-3">
+                <button onClick={handleAutoFillFromEvents} className="btn bg-brand-cyan/15 border border-brand-cyan/30 text-brand-cyan text-xs font-bold px-3 py-1.5 rounded-md">تعبئة الساعات المتوقفة</button>
+                <button onClick={handleExportPDF} className="btn bg-brand-green/15 border border-brand-green/30 text-brand-green text-xs font-bold px-3 py-1.5 rounded-md">تصدير PDF</button>
+                <input type="date" value={selectedDate} onChange={(e) => setSelectedDate(e.target.value || getTodayStr())} className="bg-panel-alt border border-border-custom text-text-main px-3 py-1.5 rounded-md text-xs outline-none focus:ring-1 focus:ring-brand-blue" />
+              </div>
+            </div>
+
+            <div className="overflow-x-auto rounded-lg border border-border-custom" dir="rtl">
+              <table className="w-full text-xs text-center border-collapse">
+                <thead className="bg-[#dbe8fb] text-[#0a1c3d] border-b-2 border-black font-sans select-none">
+                  <tr className="border-b border-black">
+                    <th rowSpan={3} className="p-2 border-l border-black text-center align-middle font-black text-xs min-w-[80px] sticky right-0 bg-[#dbe8fb] z-20">
+                      الساعة
+                    </th>
+                    <th rowSpan={3} className="p-2 border-l border-black text-center align-middle font-black text-xs min-w-[120px]">
+                      التصرف الكلي (ل/ث)
+                    </th>
+                    <th colSpan={4} className="p-2 border-l border-black text-center align-middle font-black text-xs">
+                      اللوحة الكهربية
+                    </th>
+                    {pumps.map((pump) => (
+                      <th key={pump.id} colSpan={2} className="p-2 border-l border-black text-center align-middle font-black text-xs min-w-[150px]">
+                        <div className="flex items-center gap-1 font-black justify-center">
+                          <span>{pump.name}</span>
+                        </div>
+                        <div className="flex flex-wrap justify-center items-center gap-x-1.5 text-[9.5px] text-[#233a5e] font-extrabold mt-0.5">
+                          {pump.discharge !== undefined && pump.discharge !== null && <span>({pump.discharge} لتر/ث)</span>}
+                          {pump.pressure !== undefined && pump.pressure !== null && <span>({pump.pressure} بار)</span>}
+                          {pump.amperage !== undefined && pump.amperage !== null && <span>({pump.amperage} أ)</span>}
+                        </div>
+                      </th>
+                    ))}
+                    {pumps.length === 0 && (
+                      <th colSpan={2} className="p-2 border-l border-black text-center align-middle font-black text-xs min-w-[150px] italic text-[#7f1d1d]">
+                        لا توجد طلمبات عكرة مضافة بعد
+                      </th>
+                    )}
+                    <th rowSpan={3} className="p-2 text-center align-middle font-black text-xs min-w-[220px]">
+                      ملاحظات التشغيل
+                    </th>
+                  </tr>
+                  <tr className="border-b border-black">
+                    <th rowSpan={2} className="p-1 border-l border-black text-center align-middle font-black text-[10px] min-w-[70px]">فولت (V)</th>
+                    <th colSpan={3} className="p-1 border-l border-black text-center align-middle font-black text-[10px]">الامبيـــــر</th>
+                    {pumps.map((pump) => (
+                      <Fragment key={pump.id}>
+                        <th rowSpan={2} className="p-1 border-l border-black text-center align-middle font-black text-[10px] min-w-[75px]">تصرف (ل/ث)</th>
+                        <th rowSpan={2} className="p-1 border-l border-black text-center align-middle font-black text-[10px] min-w-[75px]">أمبير (A)</th>
+                      </Fragment>
+                    ))}
+                    {pumps.length === 0 && (
+                      <>
+                        <th rowSpan={2} className="p-1 border-l border-black text-center align-middle font-black text-[10px] min-w-[75px] opacity-50">-</th>
+                        <th rowSpan={2} className="p-1 border-l border-black text-center align-middle font-black text-[10px] min-w-[75px] opacity-50">-</th>
+                      </>
+                    )}
+                  </tr>
+                  <tr className="border-b border-black">
+                    <th className="p-1 border-l border-black text-center align-middle font-black text-[9px] min-w-[50px]">وجه (1)</th>
+                    <th className="p-1 border-l border-black text-center align-middle font-black text-[9px] min-w-[50px]">وجه (2)</th>
+                    <th className="p-1 border-l border-black text-center align-middle font-black text-[9px] min-w-[50px]">وجه (3)</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border-custom/50">
+                  {dailySheet?.rows.map((row, rowIndex) => {
+                    return (
+                      <tr key={rowIndex} className="hover:bg-white/[0.02] transition-colors h-9">
+                        <td className="p-1.5 border-l border-border-custom text-center font-bold text-brand-blue bg-panel-alt/90 text-[11px] select-none sticky right-0 z-10">
+                          {row.hourLabel}
+                        </td>
+                        <td className="p-0 border-l border-border-custom h-9 text-center bg-panel-alt/25 text-brand-blue font-black text-xs">
+                          <div className="w-full h-full flex items-center justify-center">
+                            {getRowTotalFlow(row)}
+                          </div>
+                        </td>
+                        <td className="p-0 border-l border-border-custom h-9">
+                          <EditableCell value={row.voltage} onChange={(val) => handleCellChange(rowIndex, 'voltage', val)} placeholder="-" />
+                        </td>
+                        <td className="p-0 border-l border-border-custom h-9 text-center bg-panel-alt/10 text-brand-amber font-black text-xs">
+                          <div className="w-full h-full flex items-center justify-center">{getRowTotalAmps(row)}</div>
+                        </td>
+                        <td className="p-0 border-l border-border-custom h-9 text-center bg-panel-alt/10 text-brand-amber font-black text-xs">
+                          <div className="w-full h-full flex items-center justify-center">{getRowTotalAmps(row)}</div>
+                        </td>
+                        <td className="p-0 border-l border-border-custom h-9 text-center bg-panel-alt/10 text-brand-amber font-black text-xs">
+                          <div className="w-full h-full flex items-center justify-center">{getRowTotalAmps(row)}</div>
+                        </td>
+                        {pumps.map((pump) => {
+                          const { flow, amps, activeMins, wasRunning } = getPumpDisplayValues(row, pump);
+                          const cellBg = wasRunning ? 'bg-[#5b8def]/[0.08] border-b-2 border-b-brand-blue/30' : '';
+                          const cellTitle = wasRunning
+                            ? `⏱️ الطلمبة مسجل تشغيلها لمدة ${activeMins} دقيقة خلال هذه الساعة`
+                            : `⏱️ الطلمبة كانت متوقفة خلال هذه الساعة`;
+                          return (
+                            <Fragment key={pump.id}>
+                              <td className={`p-0 border-l border-border-custom h-9 relative transition-all duration-300 ${cellBg}`} title={cellTitle}>
+                                <EditableCell value={flow} onChange={(val) => handlePumpCellChange(rowIndex, pump.id, 'flow', val)} placeholder="-" />
+                                {wasRunning && <span className="absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-brand-blue animate-pulse" title={`تشغيل: ${activeMins} دقيقة`} />}
+                              </td>
+                              <td className={`p-0 border-l border-border-custom h-9 relative transition-all duration-300 ${cellBg}`} title={cellTitle}>
+                                <EditableCell value={amps} onChange={(val) => handlePumpCellChange(rowIndex, pump.id, 'amps', val)} placeholder="-" />
+                                {wasRunning && <span className="absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-brand-blue animate-pulse" title={`تشغيل: ${activeMins} دقيقة`} />}
+                              </td>
+                            </Fragment>
+                          );
+                        })}
+                        {pumps.length === 0 && (
+                          <>
+                            <td className="p-0 border-l border-border-custom h-9 bg-panel/20 text-text-dim text-center">-</td>
+                            <td className="p-0 border-l border-border-custom h-9 bg-panel/20 text-text-dim text-center">-</td>
+                          </>
+                        )}
+                        <td className="p-0 h-9">
+                          <EditableCell value={row.notes} onChange={(val) => handleCellChange(rowIndex, 'notes', val)} placeholder="أضف ملاحظات..." className="text-right px-2" />
+                        </td>
+                      </tr>
+                    );
+                  })}
+                  {(!dailySheet || dailySheet.rows.length === 0) && (
+                    <tr>
+                      <td colSpan={7 + (pumps.length > 0 ? pumps.length * 2 : 2)} className="py-8 text-center text-text-dim text-xs">جاري تحميل مخطط التشغيل اليومي...</td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          {/* Events Log List */}
+          <section className="bg-panel/40 border border-border-custom rounded-xl p-5 no-print" id="eventsSection">
+            <div className="border-b border-border-custom/50 pb-4 mb-5">
+              <h2 className="text-base font-extrabold text-text-main flex items-center gap-2"><Activity className="w-5 h-5 text-brand-cyan" /> سجل الأحداث والعمليات</h2>
+            </div>
+            <div className="flex flex-wrap gap-4 items-center mb-4">
+              <select value={filterPumpId} onChange={(e) => setFilterPumpId(e.target.value)} className="bg-panel border border-border-custom text-text-main p-1.5 rounded-md text-xs font-bold outline-none"><option value="all">كل الطلمبات العكرة</option>{pumps.map(p => (<option key={p.id} value={p.id}>{p.name}</option>))}</select>
+              <input type="text" placeholder="البحث في الملاحظات أو المديرين..." value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} className="bg-panel border border-border-custom text-text-main px-3 py-1.5 rounded-md text-xs outline-none flex-1" />
+            </div>
+            <div className="overflow-x-auto rounded-lg border border-border-custom/80 bg-panel">
+              <table className="w-full text-xs text-right border-collapse">
+                <thead>
+                  <tr className="bg-panel-alt"><th className="py-3 px-4 font-bold text-text-dim">الطلمبة العكرة</th><th className="py-3 px-4 font-bold text-text-dim text-center">الحدث</th><th className="py-3 px-4 font-bold text-text-dim">ساعة التشغيل</th><th className="py-3 px-4 font-bold text-text-dim">ساعة التوقف</th><th className="py-3 px-4 font-bold text-text-dim">اجمالي ساعات التشغيل</th><th className="py-3 px-4 font-bold text-text-dim">مدير المحطة</th><th className="py-3 px-4 font-bold text-text-dim">ملاحظات فنية</th><th className="py-3 px-4 border-b border-border-custom w-12"></th></tr>
+                </thead>
+                <tbody>
+                  {filteredEvents.map((e) => {
+                    const details = getEventDetails(e);
+                    return (
+                      <tr key={e.id} className="border-b border-border-custom/40 last:border-none">
+                        <td className="py-3 px-4 font-bold text-text-main">{e.pumpName}</td>
+                        <td className="py-3 px-4 text-center"><span className="inline-block text-[10px] font-extrabold px-2.5 py-0.5 rounded-full">{e.type === 'start' ? 'تشغيل' : 'إيقاف'}</span></td>
+                        <td className="py-3 px-4 text-text-main font-semibold">{details.startTime}</td>
+                        <td className="py-3 px-4 text-text-main font-semibold">{details.stopTime}</td>
+                        <td className="py-3 px-4 text-brand-cyan font-bold font-mono">{details.duration}</td>
+                        <td className="py-3 px-4 text-text-main font-medium">{e.operator || '—'}</td>
+                        <td className="py-3 px-4 text-text-dim">{e.note || '—'}</td>
+                        <td className="py-3 px-4 text-left"><button onClick={() => handleDeleteEvent(e.id)} className="text-text-dim hover:text-brand-red">✕</button></td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </>
+      )}
+
+      {activeTab === 'report' && (
+        <DailyReportTab dailySheet={dailySheet} selectedDate={selectedDate} setSelectedDate={setSelectedDate} stationName={stationName} operator={operator} pumps={pumps} events={events} isEmbedded={isEmbedded} setErrorMessage={setErrorMessage} getPumpActiveMinutesInInterval={getPumpActiveMinutesInInterval} getPumpDisplayValues={getPumpDisplayValues} getRowTotalFlow={getRowTotalFlow} getRowTotalAmps={getRowTotalAmps} logoUrl={logoUrl} formatMinutesToArabic={formatMinutesToArabic} isTimestampOnSelectedDate={isTimestampOnSelectedDate} getEventDetails={getEventDetails} setActiveTab={setActiveTab} selectedStationId={selectedStationId} />
+      )}
+
+      {activeTab === 'shifts' && (
+        <ShiftsTab stationName={stationName} setErrorMessage={setErrorMessage} selectedMonth={selectedMonth} setSelectedMonth={setSelectedMonth} handleExportShiftsPDF={handleExportShiftsPDF} isExportingPdf={isExportingPdf} selectedStationId={selectedStationId} />
+      )}
+
+      {activeTab === 'wash' && (
+        <WashPumpsTab operator={operator} stationName={stationName} setErrorMessage={setErrorMessage} selectedStationId={selectedStationId} />
+      )}
+
+      {activeTab === 'filtered' && (
+        <FilteredPumpsTab operator={operator} stationName={stationName} setErrorMessage={setErrorMessage} selectedStationId={selectedStationId} selectedDate={selectedDate} setSelectedDate={setSelectedDate} />
+      )}
+
+      {activeTab === 'booster' && (
+        <BoosterChlorinePumpsTab operator={operator} stationName={stationName} setErrorMessage={setErrorMessage} selectedStationId={selectedStationId} />
+      )}
+
+      {/* Modals */}
+      {stopPumpModal && (
+        <div className="fixed inset-0 bg-black/75 flex items-center justify-center z-50 p-4" id="stopPumpModal">
+          <div className="bg-panel border border-border-custom rounded-xl p-6 w-full max-w-sm shadow-2xl">
+            <h3 className="text-base font-extrabold text-text-main mb-2">إيقاف تشغيل "{stopPumpModal.name}"</h3>
+            <textarea placeholder="ملاحظات فنية (اختياري)..." value={stopNote} onChange={(e) => setStopNote(e.target.value)} className="w-full bg-panel-alt border border-border-custom text-text-main px-3 py-2 rounded-md text-sm outline-none min-h-[80px]" />
+            <div className="flex justify-end gap-2.5 mt-4">
+              <button onClick={() => setStopPumpModal(null)} className="btn bg-panel-alt border border-border-custom text-text-main px-4 py-2 rounded-md text-xs font-bold cursor-pointer">إلغاء</button>
+              <button onClick={confirmStopPump} className="btn bg-brand-red text-[#380a0a] px-4 py-2 rounded-md text-xs font-bold cursor-pointer">تأكيد الإيقاف</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {deletePumpModal && (
+        <div className="fixed inset-0 bg-black/75 flex items-center justify-center z-50 p-4" dir="rtl">
+          <div className="bg-panel border border-border-custom rounded-xl p-6 w-full max-w-sm shadow-2xl">
+            <h3 className="text-base font-extrabold text-text-main mb-2">حذف طلمبة عكرة</h3>
+            <p className="text-text-dim text-xs mb-4">هل أنت متأكد من رغبتك في حذف "{deletePumpModal.name}"؟</p>
+            <div className="flex justify-end gap-2.5">
+              <button onClick={() => setDeletePumpModal(null)} className="btn bg-panel-alt border border-border-custom text-text-main px-4 py-2 rounded-md text-xs font-bold cursor-pointer">إلغاء</button>
+              <button onClick={confirmDeletePump} className="btn bg-brand-red text-white px-4 py-2 rounded-md text-xs font-bold cursor-pointer">تأكيد الحذف</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {deleteEventModal && (
+        <div className="fixed inset-0 bg-black/75 flex items-center justify-center z-50 p-4" dir="rtl">
+          <div className="bg-panel border border-border-custom rounded-xl p-6 w-full max-w-sm shadow-2xl">
+            <h3 className="text-base font-extrabold text-text-main mb-2">حذف حدث من السجل</h3>
+            <p className="text-text-dim text-xs mb-4">هل تريد حذف هذا الحدث من السجل نهائياً؟</p>
+            <div className="flex justify-end gap-2.5">
+              <button onClick={() => setDeleteEventModal(null)} className="btn bg-panel-alt border border-border-custom text-text-main px-4 py-2 rounded-md text-xs font-bold cursor-pointer">إلغاء</button>
+              <button onClick={confirmDeleteEvent} className="btn bg-brand-red text-white px-4 py-2 rounded-md text-xs font-bold cursor-pointer">تأكيد الحذف</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showPdfModal && (
+        <div className="fixed inset-0 bg-black/75 flex items-center justify-center z-50 p-4" dir="rtl">
+          <div className="bg-panel border border-border-custom rounded-xl p-6 w-full max-w-md shadow-2xl">
+            <h3 className="text-base font-extrabold text-text-main mb-2">تصدير الجدول كـ PDF</h3>
+            <p className="text-text-dim text-xs mb-4">تمنع المتصفحات الطباعة من داخل إطارات المعاينة المدمجة. يرجى تفعيل علامة تبويب جديدة أو حفظ كـ PDF.</p>
+            <div className="flex justify-end gap-2.5">
+              <button onClick={() => setShowPdfModal(false)} className="btn bg-panel-alt border border-border-custom text-text-main px-4 py-2 rounded-md text-xs font-bold cursor-pointer">إلغاء</button>
+              <button onClick={() => { setShowPdfModal(false); window.print(); }} className="btn bg-brand-green text-[#052912] px-5 py-2 rounded-md text-xs font-extrabold cursor-pointer">طباعة وتصدير</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showAddPumpModal && (
+        <div className="fixed inset-0 bg-black/75 flex items-center justify-center z-50 p-4" dir="rtl">
+          <div className="bg-panel border border-border-custom rounded-xl p-6 w-full max-w-sm shadow-2xl">
+            <h3 className="text-base font-extrabold text-text-main mb-2">إضافة طلمبة عكرة جديدة للمحطة</h3>
+            <div className="space-y-4 mb-5 text-xs">
+              <div>
+                <label className="block text-text-dim mb-1 font-bold">اسم الطلمبة العكرة:</label>
+                <input type="text" placeholder="مثال: طلمبة عكرة ٣" value={newPumpName} onChange={(e) => setNewPumpName(e.target.value)} className="w-full bg-panel-alt border border-border-custom text-text-main px-3 py-2 rounded-md text-sm outline-none" />
+              </div>
+              <div>
+                <label className="block text-text-dim mb-1 font-bold">تصرف الطلمبة العكرة (لتر/ثانية):</label>
+                <input type="number" step="any" placeholder="مثال: ٢٥" value={newPumpDischarge} onChange={(e) => setNewPumpDischarge(e.target.value)} className="w-full bg-panel-alt border border-border-custom text-text-main px-3 py-2 rounded-md text-sm outline-none text-left" dir="ltr" />
+              </div>
+              <div>
+                <label className="block text-text-dim mb-1 font-bold">ضغط الطلمبة العكرة (بار):</label>
+                <input type="number" step="any" placeholder="مثال: ٤" value={newPumpPressure} onChange={(e) => setNewPumpPressure(e.target.value)} className="w-full bg-panel-alt border border-border-custom text-text-main px-3 py-2 rounded-md text-sm outline-none text-left" dir="ltr" />
+              </div>
+              <div>
+                <label className="block text-text-dim mb-1 font-bold">أمبير الطلمبة العكرة (أمبير):</label>
+                <input type="number" step="any" placeholder="مثال: ٥٠" value={newPumpAmperage} onChange={(e) => setNewPumpAmperage(e.target.value)} className="w-full bg-panel-alt border border-border-custom text-text-main px-3 py-2 rounded-md text-sm outline-none text-left" dir="ltr" />
+              </div>
+            </div>
+            <div className="flex justify-end gap-2.5">
+              <button onClick={() => setShowAddPumpModal(false)} className="btn bg-panel-alt border border-border-custom text-text-main px-4 py-2 rounded-md text-xs font-bold cursor-pointer">إلغاء</button>
+              <button onClick={confirmAddPump} className="btn bg-brand-cyan text-[#0d2530] px-4 py-2 rounded-md text-xs font-bold cursor-pointer">تأكيد الإضافة</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Add Station Modal */}
+      {showAddStationModal && (
+        <div className="fixed inset-0 bg-black/75 flex items-center justify-center z-50 p-4" dir="rtl">
+          <div className="bg-panel border border-border-custom rounded-xl p-6 w-full max-w-sm shadow-2xl">
+            <h3 className="text-base font-extrabold text-text-main mb-2">إضافة محطة جديدة</h3>
+            <div className="space-y-4 mb-5 text-xs">
+              <div>
+                <label className="block text-text-dim mb-1 font-bold">اسم المحطة الجديدة:</label>
+                <input 
+                  type="text" 
+                  placeholder="مثال: محطة مياه أكتوبر" 
+                  value={newStationName} 
+                  onChange={(e) => setNewStationName(e.target.value)} 
+                  className="w-full bg-panel-alt border border-border-custom text-text-main px-3 py-2 rounded-md text-sm outline-none" 
+                />
+              </div>
+            </div>
+            <div className="flex justify-end gap-2.5">
+              <button onClick={() => setShowAddStationModal(false)} className="btn bg-panel-alt border border-border-custom text-text-main px-4 py-2 rounded-md text-xs font-bold cursor-pointer">إلغاء</button>
+              <button onClick={handleAddStation} className="btn bg-brand-cyan text-[#0d2530] px-4 py-2 rounded-md text-xs font-bold cursor-pointer">تأكيد الإضافة</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Delete Station Confirmation Modal */}
+      {showDeleteStationModal && (
+        <div className="fixed inset-0 bg-black/75 flex items-center justify-center z-50 p-4" dir="rtl">
+          <div className="bg-panel border border-border-custom rounded-xl p-6 w-full max-w-sm shadow-2xl">
+            <h3 className="text-base font-extrabold text-text-main mb-2">حذف المحطة</h3>
+            <p className="text-text-dim text-xs mb-4">هل أنت متأكد من رغبتك في حذف محطة "{showDeleteStationModal.name}" بالكامل؟ سيؤدي ذلك إلى حذف كافة بيانات التشغيل الخاصة بها.</p>
+            <div className="flex justify-end gap-2.5">
+              <button onClick={() => setShowDeleteStationModal(null)} className="btn bg-[#242a32] border border-[#3a4149] text-text-main px-4 py-2 rounded-md text-xs font-bold cursor-pointer">إلغاء</button>
+              <button onClick={() => handleDeleteStation(showDeleteStationModal)} className="btn bg-brand-red text-white px-4 py-2 rounded-md text-xs font-bold cursor-pointer">تأكيد الحذف</button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

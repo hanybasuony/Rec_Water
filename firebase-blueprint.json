@@ -1,0 +1,160 @@
+{
+  "entities": {
+    "Pump": {
+      "title": "Pump",
+      "description": "Information and runtime state of a specific water/wastewater pump",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "status": { "type": "string", "enum": ["running", "stopped"] },
+        "currentStart": { "type": "number" },
+        "totalSeconds": { "type": "number" },
+        "order": { "type": "number" }
+      },
+      "required": ["id", "name", "status", "totalSeconds"]
+    },
+    "ChlorineInjector": {
+      "title": "ChlorineInjector",
+      "description": "Information and runtime state of a specific chlorine injector device",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "status": { "type": "string", "enum": ["running", "stopped"] },
+        "currentStart": { "type": "number" },
+        "totalSeconds": { "type": "number" },
+        "dose": { "type": "number" },
+        "order": { "type": "number" }
+      },
+      "required": ["id", "name", "status", "totalSeconds"]
+    },
+    "PumpEvent": {
+      "title": "PumpEvent",
+      "description": "A single event logging a starting or stopping action of a pump",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "pumpId": { "type": "string" },
+        "pumpName": { "type": "string" },
+        "type": { "type": "string", "enum": ["start", "stop"] },
+        "timestamp": { "type": "number" },
+        "operator": { "type": "string" },
+        "note": { "type": "string" }
+      },
+      "required": ["id", "pumpId", "pumpName", "type", "timestamp"]
+    },
+    "HourlyLog": {
+      "title": "HourlyLog",
+      "description": "Daily hourly tracking grid for a single pump",
+      "type": "object",
+      "properties": {
+        "dateStr": { "type": "string" },
+        "pumpId": { "type": "string" },
+        "hours": {
+          "type": "array"
+        }
+      },
+      "required": ["dateStr", "pumpId", "hours"]
+    },
+    "Station": {
+      "title": "Station",
+      "description": "General settings of the pump station",
+      "type": "object",
+      "properties": {
+        "stationName": { "type": "string" },
+        "operator": { "type": "string" }
+      }
+    },
+    "DailySheet": {
+      "title": "DailySheet",
+      "description": "Complete 24-hour log sheet of various parameters",
+      "type": "object",
+      "properties": {
+        "dateStr": { "type": "string" },
+        "rows": {
+          "type": "array"
+        }
+      },
+      "required": ["dateStr", "rows"]
+    },
+    "ShiftDay": {
+      "title": "ShiftDay",
+      "description": "Operators assigned to morning, afternoon, and night shifts of a specific day",
+      "type": "object",
+      "properties": {
+        "morning": { "type": "string" },
+        "afternoon": { "type": "string" },
+        "night": { "type": "string" },
+        "note": { "type": "string" }
+      }
+    },
+    "MonthlyShift": {
+      "title": "MonthlyShift",
+      "description": "Monthly shift schedules mapping day numbers to operators",
+      "type": "object",
+      "properties": {
+        "yearMonth": { "type": "string" },
+        "days": { "type": "object" },
+        "operators": {
+          "type": "array"
+        }
+      },
+      "required": ["yearMonth", "days", "operators"]
+    }
+  },
+  "firestore": {
+    "pumps/{pumpId}": {
+      "schema": "Pump",
+      "description": "Collection storing current pumps status and total runtimes"
+    },
+    "events/{eventId}": {
+      "schema": "PumpEvent",
+      "description": "Collection of pump start/stop log events"
+    },
+    "washPumps/{pumpId}": {
+      "schema": "Pump",
+      "description": "Collection storing current wash equipment status and total runtimes"
+    },
+    "washEvents/{eventId}": {
+      "schema": "PumpEvent",
+      "description": "Collection of wash equipment start/stop log events"
+    },
+    "wash_daily_sheets/{dateStr}": {
+      "schema": "DailySheet",
+      "description": "24-hour wash and blower spreadsheet records by date"
+    },
+    "boosterPumps/{pumpId}": {
+      "schema": "Pump",
+      "description": "Collection storing current booster chlorine pumps status and total runtimes"
+    },
+    "boosterInjectors/{injectorId}": {
+      "schema": "ChlorineInjector",
+      "description": "Collection storing current chlorine injection devices status and total runtimes"
+    },
+    "boosterEvents/{eventId}": {
+      "schema": "PumpEvent",
+      "description": "Collection of booster chlorine pumps start/stop log events"
+    },
+    "booster_daily_sheets/{dateStr}": {
+      "schema": "DailySheet",
+      "description": "24-hour booster chlorine pumps spreadsheet records by date"
+    },
+    "hourly/{dateStr}": {
+      "schema": "HourlyLog",
+      "description": "Schedules/hourly checkbox grids mapped by date string"
+    },
+    "daily_sheets/{dateStr}": {
+      "schema": "DailySheet",
+      "description": "24-hour spreadsheet records with physical parameters by date"
+    },
+    "station/current": {
+      "schema": "Station",
+      "description": "Global settings document for active station and operator"
+    },
+    "monthly_shifts/{yearMonth}": {
+      "schema": "MonthlyShift",
+      "description": "Collection of monthly operator shift schedule records"
+    }
+  }
+}

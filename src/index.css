@@ -1,0 +1,273 @@
+@import url('https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;900&family=IBM+Plex+Mono:wght@500;600;700&display=swap');
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Tajawal", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --color-bg: #1b1f24;
+  --color-bg-alt: #15181c;
+  --color-panel: #242a32;
+  --color-panel-alt: #2c333c;
+  --color-border-custom: #3a4149;
+  --color-text-main: #eef1f4;
+  --color-text-dim: #9aa5b1;
+  --color-brand-cyan: #4fb0d9;
+  --color-brand-green: #52c17a;
+  --color-brand-amber: #e3a13d;
+  --color-brand-red: #de5555;
+  --color-brand-blue: #5b8def;
+}
+
+body {
+  background: #1b1f24;
+  background-image:
+    radial-gradient(circle at 10% 0%, rgba(79, 176, 217, 0.06), transparent 40%),
+    radial-gradient(circle at 90% 100%, rgba(227, 161, 61, 0.05), transparent 40%);
+  color: #eef1f4;
+  min-height: 100vh;
+}
+
+/* Custom Webkit scrollbars for retro-industrial vibe */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: #15181c;
+}
+::-webkit-scrollbar-thumb {
+  background: #3a4149;
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #4fb0d9;
+}
+
+/* Printing and PDF Export Styles */
+@media print {
+  @page {
+    size: A4 landscape;
+    margin: 6mm 8mm;
+  }
+
+  html, body {
+    background: #ffffff !important;
+    background-image: none !important;
+    color: #000000 !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    width: 100% !important;
+    height: auto !important;
+    font-family: "Tajawal", "Arial", sans-serif !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  /* Hide everything marked as no-print, buttons, date inputs, and select elements */
+  .no-print,
+  button,
+  select,
+  input,
+  input[type="date"],
+  a.no-print {
+    display: none !important;
+  }
+
+  /* Expand containers for printing */
+  #appRoot {
+    max-width: 100% !important;
+    width: 100% !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+
+  #hourlySection {
+    background: transparent !important;
+    border: none !important;
+    border-radius: 0 !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    width: 100% !important;
+    box-shadow: none !important;
+  }
+
+  /* Force table wrapper to show fully without horizontal/vertical scrolls */
+  #hourlyTableWrapper {
+    overflow: visible !important;
+    max-height: none !important;
+    border: 2px solid #000000 !important;
+    border-radius: 0 !important;
+    background: #ffffff !important;
+    width: 100% !important;
+  }
+
+  /* Style table cells for official look */
+  table {
+    width: 100% !important;
+    border-collapse: collapse !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+
+  th, td {
+    border: 1px solid #000000 !important;
+    color: #000000 !important;
+    background: #ffffff;
+    font-size: 8.5px !important;
+    padding: 2.5px 2px !important;
+    height: 22px !important;
+    line-height: 1.15 !important;
+  }
+
+  /* Specific color override for the primary header row for neat presentation */
+  thead tr th {
+    background-color: #e6f4d0 !important;
+    color: #1e340a !important;
+    font-weight: 900 !important;
+    border-bottom: 2px solid #000000 !important;
+    font-size: 9px !important;
+  }
+
+  /* Sticky columns should not remain sticky or overlay on print */
+  .sticky {
+    position: static !important;
+    background: transparent !important;
+  }
+
+  /* Highlight running hours in PDF/Print */
+  .print-active-pump {
+    background-color: #dcfce7 !important; /* Soft high-contrast green */
+    border-bottom: 2px solid #16a34a !important;
+  }
+  
+  /* Text span inside cells should be perfectly centered and bold */
+  .print\:block {
+    display: block !important;
+    text-align: center !important;
+    font-weight: bold !important;
+    color: #000000 !important;
+  }
+
+  .print\:hidden {
+    display: none !important;
+  }
+
+  /* Ensure background graphics prints correctly */
+  * {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+}
+
+/* EXACT SAME STYLES FOR THE CLIENT-SIDE PDF EXPORT MODE ON SCREEN */
+body.exporting-pdf-mode {
+  background: #ffffff !important;
+  background-image: none !important;
+  color: #000000 !important;
+}
+
+body.exporting-pdf-mode #appRoot {
+  max-width: 100% !important;
+  width: 1024px !important; /* Perfect standard width for A4 Landscape render */
+  padding: 12px !important;
+  margin: 0 auto !important;
+  background: #ffffff !important;
+}
+
+/* Hide non-print containers during export */
+body.exporting-pdf-mode #mainHeader,
+body.exporting-pdf-mode #errorBanner,
+body.exporting-pdf-mode #actionRow,
+body.exporting-pdf-mode #pumpsGridSection,
+body.exporting-pdf-mode #eventLogSection,
+body.exporting-pdf-mode #mainFooter,
+body.exporting-pdf-mode .no-print,
+body.exporting-pdf-mode .no-pdf,
+body.exporting-pdf-mode button,
+body.exporting-pdf-mode select,
+body.exporting-pdf-mode input[type="date"],
+body.exporting-pdf-mode a.no-print {
+  display: none !important;
+}
+
+body.exporting-pdf-mode #hourlySection {
+  background: #ffffff !important;
+  border: none !important;
+  border-radius: 0 !important;
+  padding: 10px !important;
+  margin: 0 !important;
+  width: 100% !important;
+  box-shadow: none !important;
+}
+
+body.exporting-pdf-mode #hourlyTableWrapper {
+  overflow: visible !important;
+  max-height: none !important;
+  border: 2px solid #000000 !important;
+  border-radius: 0 !important;
+  background: #ffffff !important;
+  width: 100% !important;
+}
+
+body.exporting-pdf-mode table {
+  width: 100% !important;
+  border-collapse: collapse !important;
+  background: #ffffff !important;
+  color: #000000 !important;
+}
+
+body.exporting-pdf-mode th, 
+body.exporting-pdf-mode td {
+  border: 1px solid #000000 !important;
+  color: #000000 !important;
+  background: #ffffff !important;
+  font-size: 8.5px !important;
+  padding: 2.5px 2px !important;
+  height: 22px !important;
+  line-height: 1.15 !important;
+}
+
+body.exporting-pdf-mode thead tr th {
+  background-color: #e6f4d0 !important;
+  color: #1e340a !important;
+  font-weight: 900 !important;
+  border-bottom: 2px solid #000000 !important;
+  font-size: 9px !important;
+}
+
+body.exporting-pdf-mode .sticky {
+  position: static !important;
+  background: transparent !important;
+}
+
+body.exporting-pdf-mode .print-active-pump {
+  background-color: #dcfce7 !important;
+  border-bottom: 2px solid #16a34a !important;
+}
+
+body.exporting-pdf-mode .print\:block {
+  display: block !important;
+  text-align: center !important;
+  font-weight: bold !important;
+  color: #000000 !important;
+}
+
+body.exporting-pdf-mode .print\:hidden {
+  display: none !important;
+}
+
+body.exporting-pdf-mode * {
+  -webkit-print-color-adjust: exact !important;
+  print-color-adjust: exact !important;
+}
+
+body.exporting-pdf-mode #printableShiftsReport {
+  background: #ffffff !important;
+  border: none !important;
+  border-radius: 0 !important;
+  padding: 10px !important;
+  margin: 0 !important;
+  width: 100% !important;
+  box-shadow: none !important;
+}
