@@ -36,7 +36,7 @@ import {
   getDocs
 } from 'firebase/firestore';
 import { db } from './firebase';
-import { Pump, PumpEvent, HourlyLog, DailySheet, DailySheetRow, Station } from './types';
+import { Pump, PumpEvent, HourlyLog, DailySheet, DailySheetRow, Station, AppUser } from './types';
 import { EditableCell } from './components/EditableCell';
 import { AnalyticsDashboard } from './components/AnalyticsDashboard';
 import { DailyReportTab } from './components/DailyReportTab';
@@ -45,6 +45,8 @@ import { ShiftsTab } from './components/ShiftsTab';
 import { BoosterChlorinePumpsTab } from './components/BoosterChlorinePumpsTab';
 import { FilteredPumpsTab } from './components/FilteredPumpsTab';
 import { TreatmentUnitsTab } from './components/TreatmentUnitsTab';
+import { UsersTab } from './components/UsersTab';
+import { LoginScreen } from './components/LoginScreen';
 
 const logoUrl = new URL('./assets/images/hcww_logo_icon_1783489841266.jpg', import.meta.url).href;
 
@@ -78,6 +80,19 @@ const formatDateTime = (timestamp: number) => {
 
 
 export default function App() {
+  const [currentUser, setCurrentUser] = useState<AppUser | null>(() => {
+    const saved = localStorage.getItem('currentUser');
+    if (saved) {
+      try {
+        return JSON.parse(saved);
+      } catch (e) {
+        return null;
+      }
+    }
+    return null;
+  });
+  const [users, setUsers] = useState<AppUser[]>([]);
+
   const [pumps, setPumps] = useState<Pump[]>([]);
   const [events, setEvents] = useState<PumpEvent[]>([]);
   const [operator, setOperator] = useState<string>('');
@@ -87,7 +102,7 @@ export default function App() {
   const [selectedDate, setSelectedDate] = useState<string>(getTodayStr());
   
   // UI states
-  const [activeTab, setActiveTab] = useState<'report' | 'shifts' | 'control' | 'filtered' | 'wash' | 'booster' | 'treatment'>('report');
+  const [activeTab, setActiveTab] = useState<'report' | 'shifts' | 'control' | 'filtered' | 'wash' | 'booster' | 'treatment' | 'users'>('report');
   const [filterPumpId, setFilterPumpId] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [stopPumpModal, setStopPumpModal] = useState<Pump | null>(null);
@@ -284,7 +299,10 @@ export default function App() {
       if (docSnap.exists()) {
         const data = docSnap.data();
         setStationName(data.name || '');
-        setOperator(data.operator || '');
+        // Only set operator from DB if we don't have a logged-in user yet
+        if (!localStorage.getItem('currentUser')) {
+          setOperator(data.operator || '');
+        }
       } else {
         setDoc(doc(db, 'stations', selectedStationId), {
           id: selectedStationId,
@@ -298,6 +316,64 @@ export default function App() {
     });
     return () => unsubscribe();
   }, [selectedStationId]);
+
+  // Real-time listener for Users (seeding if empty)
+  useEffect(() => {
+    const unsubscribe = onSnapshot(collection(db, 'stations', selectedStationId, 'users'), (snapshot) => {
+      const list: AppUser[] = [];
+      snapshot.forEach((d) => {
+        list.push({ id: d.id, ...d.data() } as AppUser);
+      });
+      setUsers(list);
+
+      // If empty, auto-populate default admin and default operators
+      if (snapshot.empty) {
+        const adminId = 'default-admin';
+        const op1Id = 'default-op1';
+        const op2Id = 'default-op2';
+
+        setDoc(doc(db, 'stations', selectedStationId, 'users', adminId), {
+          id: adminId,
+          username: 'admin',
+          name: 'مدير عام المحطة',
+          password: 'admin',
+          role: 'admin',
+          createdAt: Date.now()
+        });
+
+        setDoc(doc(db, 'stations', selectedStationId, 'users', op1Id), {
+          id: op1Id,
+          username: 'operator1',
+          name: 'المناوب أسامة',
+          password: '1234',
+          role: 'operator',
+          createdAt: Date.now() + 1000
+        });
+
+        setDoc(doc(db, 'stations', selectedStationId, 'users', op2Id), {
+          id: op2Id,
+          username: 'operator2',
+          name: 'المناوب بلال',
+          password: '1234',
+          role: 'operator',
+          createdAt: Date.now() + 2000
+        });
+      }
+    }, (error) => {
+      console.error("Users listener error:", error);
+      setErrorMessage(`خطأ في جلب حسابات المستخدمين: ${error.message}`);
+    });
+    return () => unsubscribe();
+  }, [selectedStationId]);
+
+  // Automatically sync active operator with logged-in user
+  useEffect(() => {
+    if (currentUser) {
+      setOperator(currentUser.name);
+    } else {
+      setOperator('');
+    }
+  }, [currentUser]);
 
   // Real-time listener for the 24-hour Daily Sheet log
   useEffect(() => {
@@ -924,8 +1000,61 @@ export default function App() {
     );
   };
 
+  if (!currentUser) {
+    return (
+      <>
+        {errorMessage && (
+          <div className="fixed top-4 left-4 right-4 bg-red-950/90 border border-red-500/40 text-red-200 px-4 py-3 rounded-md z-50 flex justify-between items-center text-sm shadow-2xl max-w-md mx-auto no-print">
+            <span>{errorMessage}</span>
+            <button onClick={() => setErrorMessage('')} className="text-red-400 font-bold px-2 py-1 text-xs bg-red-950/60 rounded cursor-pointer">إغلاق</button>
+          </div>
+        )}
+        <LoginScreen
+          selectedStationId={selectedStationId}
+          setSelectedStationId={setSelectedStationId}
+          stations={stations}
+          users={users}
+          onLogin={setCurrentUser}
+          setErrorMessage={setErrorMessage}
+          logoUrl={logoUrl}
+        />
+      </>
+    );
+  }
+
   return (
     <div className="max-w-6xl mx-auto px-4 py-8" id="appRoot">
+      {/* User Session Bar */}
+      <div className="flex flex-col sm:flex-row justify-between items-center bg-[#151a21]/80 border border-border-custom/80 px-4 py-2.5 rounded-xl mb-6 gap-3 no-print" dir="rtl">
+        <div className="flex items-center gap-2">
+          <span className="text-[10px] uppercase font-black tracking-widest text-text-dim">المستخدم الحالي:</span>
+          <span className="text-xs font-black text-text-main flex items-center gap-1.5">
+            👤 {currentUser?.name}
+            <span className={`text-[9px] font-black px-2 py-0.5 rounded-full ${
+              currentUser?.role === 'admin' 
+                ? 'bg-brand-amber/15 text-brand-amber border border-brand-amber/20' 
+                : 'bg-brand-cyan/15 text-brand-cyan border border-brand-cyan/20'
+            }`}>
+              {currentUser?.role === 'admin' ? '🔑 مدير المحطة (الأدمن)' : '⚙️ مسؤول الوردية (المناوب)'}
+            </span>
+          </span>
+        </div>
+        
+        <div className="flex items-center gap-3 text-xs">
+          <span className="text-text-dim text-[10px] font-medium font-sans">المحطة النشطة: <span className="text-brand-cyan font-bold">{stationName || 'المحطة الرئيسية'}</span></span>
+          <span className="text-border-custom">|</span>
+          <button
+            onClick={() => {
+              setCurrentUser(null);
+              localStorage.removeItem('currentUser');
+            }}
+            className="text-red-400 font-extrabold hover:text-red-300 bg-red-950/20 hover:bg-red-950/40 px-3 py-1.5 rounded-lg border border-red-500/20 cursor-pointer flex items-center gap-1.5 transition-all text-[11px]"
+          >
+            🚪 تسجيل الخروج
+          </button>
+        </div>
+      </div>
+
       {/* Header Panel */}
       <header className="flex flex-col md:flex-row justify-between items-start md:items-end gap-6 border-b-2 border-border-custom pb-6 mb-8 no-print" id="mainHeader">
         <div className="flex items-center gap-4">
@@ -977,7 +1106,7 @@ export default function App() {
                           <span className="font-bold">{st.name}</span>
                           <span className="text-[10px] text-text-dim">مدير المحطة: {st.operator || '—'}</span>
                         </div>
-                        {stations.length > 1 && (
+                        {stations.length > 1 && currentUser?.role === 'admin' && (
                           <button 
                             type="button"
                             onClick={(e) => {
@@ -994,46 +1123,58 @@ export default function App() {
                     ))}
                   </div>
                   
-                  <div className="border-t border-border-custom/50 mt-1 pt-1 px-1">
-                    <button 
-                      type="button"
-                      onClick={() => setShowAddStationModal(true)}
-                      className="w-full bg-brand-cyan/10 hover:bg-brand-cyan/20 text-brand-cyan text-xs font-bold py-2 px-3 rounded-md flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
-                    >
-                      <Plus className="w-3.5 h-3.5" />
-                      إضافة محطة جديدة
-                    </button>
-                  </div>
+                  {currentUser?.role === 'admin' && (
+                    <div className="border-t border-border-custom/50 mt-1 pt-1 px-1">
+                      <button 
+                        type="button"
+                        onClick={() => setShowAddStationModal(true)}
+                        className="w-full bg-brand-cyan/10 hover:bg-brand-cyan/20 text-brand-cyan text-xs font-bold py-2 px-3 rounded-md flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        إضافة محطة جديدة
+                      </button>
+                    </div>
+                  )}
                 </div>
               )}
             </div>
           </div>
 
           <div className="flex flex-col gap-1.5 min-w-[180px] flex-1 md:flex-initial">
-            <label className="text-xs font-bold text-text-dim" htmlFor="stationInput">اسم المحطة (تعديل)</label>
+            <label className="text-xs font-bold text-text-dim" htmlFor="stationInput">
+              {currentUser?.role === 'admin' ? 'اسم المحطة (تعديل)' : 'اسم المحطة'}
+            </label>
             <input 
               id="stationInput" 
               type="text" 
               value={stationName} 
+              disabled={currentUser?.role !== 'admin'}
               onChange={(e) => { 
                 setStationName(e.target.value); 
                 updateDoc(doc(db, 'stations', selectedStationId), { name: e.target.value }); 
               }} 
-              className="bg-panel-alt border border-border-custom text-text-main px-3 py-2 rounded-md text-sm outline-none focus:border-brand-cyan/60" 
+              className={`bg-panel-alt border border-border-custom text-text-main px-3 py-2 rounded-md text-sm outline-none ${
+                currentUser?.role === 'admin' ? 'focus:border-brand-cyan/60' : 'opacity-60 cursor-not-allowed'
+              }`}
             />
           </div>
 
           <div className="flex flex-col gap-1.5 min-w-[180px] flex-1 md:flex-initial">
-            <label className="text-xs font-bold text-text-dim" htmlFor="operatorInput">مدير المحطة</label>
+            <label className="text-xs font-bold text-text-dim" htmlFor="operatorInput">
+              {currentUser?.role === 'admin' ? 'مدير المحطة (تعديل)' : 'مدير المحطة'}
+            </label>
             <input 
               id="operatorInput" 
               type="text" 
               value={operator} 
+              disabled={currentUser?.role !== 'admin'}
               onChange={(e) => { 
                 setOperator(e.target.value); 
                 updateDoc(doc(db, 'stations', selectedStationId), { operator: e.target.value }); 
               }} 
-              className="bg-panel-alt border border-border-custom text-text-main px-3 py-2 rounded-md text-sm outline-none focus:border-brand-cyan/60" 
+              className={`bg-panel-alt border border-border-custom text-text-main px-3 py-2 rounded-md text-sm outline-none ${
+                currentUser?.role === 'admin' ? 'focus:border-brand-cyan/60' : 'opacity-60 cursor-not-allowed'
+              }`}
             />
           </div>
         </div>
@@ -1047,16 +1188,16 @@ export default function App() {
       )}
 
       {/* Tab Switcher */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-7 gap-2 mb-6 no-print" dir="rtl">
-        {(['report', 'shifts', 'control', 'filtered', 'wash', 'booster', 'treatment'] as const).map((tab, idx) => {
-          const isLastOnMobile = idx === 6;
+      <div className="flex flex-wrap gap-2 mb-6 no-print" dir="rtl">
+        {(currentUser?.role === 'admin' 
+          ? ['report', 'shifts', 'control', 'filtered', 'wash', 'booster', 'treatment', 'users'] as const
+          : ['report', 'shifts', 'control', 'filtered', 'wash', 'booster', 'treatment'] as const
+        ).map((tab) => {
           return (
             <button
               key={tab}
               onClick={() => setActiveTab(tab)}
-              className={`flex items-center justify-center gap-1.5 px-3 py-3 rounded-xl font-bold text-[11px] sm:text-xs xl:text-sm border transition-all cursor-pointer text-center whitespace-normal leading-snug h-full ${
-                isLastOnMobile ? 'col-span-2 sm:col-span-1' : ''
-              } ${
+              className={`flex items-center justify-center gap-1.5 px-3.5 py-3 rounded-xl font-bold text-[11px] sm:text-xs xl:text-sm border transition-all cursor-pointer text-center whitespace-nowrap flex-1 min-w-[120px] md:flex-initial ${
                 activeTab === tab 
                   ? 'border-brand-cyan/60 text-brand-cyan bg-brand-cyan/10 shadow-[0_0_15px_rgba(6,182,212,0.12)] font-black' 
                   : 'border-border-custom/30 bg-panel-alt/30 text-text-dim hover:text-text-main hover:bg-panel-alt/75 hover:border-border-custom/80'
@@ -1102,6 +1243,12 @@ export default function App() {
                 <>
                   <Layers className="w-3.5 h-3.5 text-brand-cyan flex-shrink-0" />
                   <span>وحدات المعالجة (الفلاتر)</span>
+                </>
+              )}
+              {tab === 'users' && (
+                <>
+                  <User className="w-3.5 h-3.5 text-brand-amber flex-shrink-0" />
+                  <span>حسابات المستخدمين</span>
                 </>
               )}
             </button>
@@ -1413,6 +1560,22 @@ export default function App() {
       {activeTab === 'treatment' && (
         <TreatmentUnitsTab stationName={stationName} setErrorMessage={setErrorMessage} selectedStationId={selectedStationId} />
       )}
+
+      {activeTab === 'users' && currentUser?.role === 'admin' && (
+        <UsersTab 
+          selectedStationId={selectedStationId} 
+          users={users} 
+          currentUser={currentUser} 
+          setErrorMessage={setErrorMessage} 
+        />
+      )}
+
+      {/* Footer corporate logo and labels */}
+      <footer className="w-full text-center text-[10px] text-text-dim mt-8 pt-6 border-t border-border-custom/50 z-10 leading-loose no-print" dir="rtl">
+        <p>© ٢٠٢٦ الشركة القابضة لمياه الشرب والصرف الصحي - قطاع تكنولوجيا المعلومات</p>
+        <p>التطوير التقني والتشغيلي الموحد للمحطات والشبكات الرقمية</p>
+        <p className="font-bold text-brand-cyan mt-1">برمجة وتطوير مهندس هاني البسيوني</p>
+      </footer>
 
       {/* Modals */}
       {stopPumpModal && (

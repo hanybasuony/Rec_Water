@@ -10,6 +10,15 @@ export interface Station {
   createdAt: number;
 }
 
+export interface AppUser {
+  id: string;
+  username: string;
+  name: string;
+  password?: string;
+  role: 'admin' | 'operator';
+  createdAt: number;
+}
+
 export interface Pump {
   id: string;
   name: string;
