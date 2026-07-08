@@ -1047,24 +1047,66 @@ export default function App() {
       )}
 
       {/* Tab Switcher */}
-      <div className="flex overflow-x-auto whitespace-nowrap flex-nowrap border-b border-border-custom mb-6 no-print scrollbar-none [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden" dir="rtl">
-        {(['report', 'shifts', 'control', 'filtered', 'wash', 'booster', 'treatment'] as const).map(tab => (
-          <button
-            key={tab}
-            onClick={() => setActiveTab(tab)}
-            className={`flex items-center gap-2 px-5 py-3 font-bold text-sm border-b-2 transition-all cursor-pointer flex-shrink-0 whitespace-nowrap ${
-              activeTab === tab ? 'border-brand-cyan text-brand-cyan bg-brand-cyan/5' : 'border-transparent text-text-dim hover:text-text-main'
-            }`}
-          >
-            {tab === 'report' && 'التقرير اليومي للتشغيل'}
-            {tab === 'shifts' && 'جدول الورديات الشهر'}
-            {tab === 'control' && 'تشغيل الطلمبات العكرة'}
-            {tab === 'filtered' && 'تشغيل الطلمبات المرشحة'}
-            {tab === 'wash' && 'تشغيل طلمبات الغسيل'}
-            {tab === 'booster' && 'تشغيل طلمبات بوستر'}
-            {tab === 'treatment' && 'وحدات المعالجة (الفلاتر)'}
-          </button>
-        ))}
+      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-7 gap-2 mb-6 no-print" dir="rtl">
+        {(['report', 'shifts', 'control', 'filtered', 'wash', 'booster', 'treatment'] as const).map((tab, idx) => {
+          const isLastOnMobile = idx === 6;
+          return (
+            <button
+              key={tab}
+              onClick={() => setActiveTab(tab)}
+              className={`flex items-center justify-center gap-1.5 px-3 py-3 rounded-xl font-bold text-[11px] sm:text-xs xl:text-sm border transition-all cursor-pointer text-center whitespace-normal leading-snug h-full ${
+                isLastOnMobile ? 'col-span-2 sm:col-span-1' : ''
+              } ${
+                activeTab === tab 
+                  ? 'border-brand-cyan/60 text-brand-cyan bg-brand-cyan/10 shadow-[0_0_15px_rgba(6,182,212,0.12)] font-black' 
+                  : 'border-border-custom/30 bg-panel-alt/30 text-text-dim hover:text-text-main hover:bg-panel-alt/75 hover:border-border-custom/80'
+              }`}
+            >
+              {tab === 'report' && (
+                <>
+                  <Activity className="w-3.5 h-3.5 text-brand-cyan flex-shrink-0" />
+                  <span>التقرير اليومي للتشغيل</span>
+                </>
+              )}
+              {tab === 'shifts' && (
+                <>
+                  <Calendar className="w-3.5 h-3.5 text-brand-amber flex-shrink-0" />
+                  <span>جدول الورديات الشهر</span>
+                </>
+              )}
+              {tab === 'control' && (
+                <>
+                  <Droplet className="w-3.5 h-3.5 text-blue-400 flex-shrink-0" />
+                  <span>تشغيل الطلمبات العكرة</span>
+                </>
+              )}
+              {tab === 'filtered' && (
+                <>
+                  <Filter className="w-3.5 h-3.5 text-emerald-400 flex-shrink-0" />
+                  <span>تشغيل الطلمبات المرشحة</span>
+                </>
+              )}
+              {tab === 'wash' && (
+                <>
+                  <Layers className="w-3.5 h-3.5 text-teal-400 flex-shrink-0" />
+                  <span>تشغيل طلمبات الغسيل</span>
+                </>
+              )}
+              {tab === 'booster' && (
+                <>
+                  <Activity className="w-3.5 h-3.5 text-indigo-400 flex-shrink-0" />
+                  <span>تشغيل طلمبات بوستر</span>
+                </>
+              )}
+              {tab === 'treatment' && (
+                <>
+                  <Layers className="w-3.5 h-3.5 text-brand-cyan flex-shrink-0" />
+                  <span>وحدات المعالجة (الفلاتر)</span>
+                </>
+              )}
+            </button>
+          );
+        })}
       </div>
 
       {activeTab === 'control' && (
