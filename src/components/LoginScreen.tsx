@@ -259,20 +259,7 @@ export function LoginScreen({
           </form>
         </div>
 
-        {/* Demo Credentials Alert Helper */}
-        <div className="mt-4 bg-[#1e2315]/40 border border-[#4d6a1b]/40 rounded-xl p-3 text-xs leading-loose text-center text-brand-green">
-          <p className="font-extrabold">⚠️ حسابات الدخول الافتراضية للتجربة:</p>
-          <div className="grid grid-cols-2 gap-2 mt-1.5 text-[10px] font-sans">
-            <div className="bg-[#1e2315]/80 p-1.5 rounded">
-              <span className="font-bold">المناوب:</span> اختر من القائمة <br /> 
-              <span className="font-bold">الباسورد:</span> <code className="bg-black/30 px-1 py-0.5 rounded">1234</code>
-            </div>
-            <div className="bg-[#1e2315]/80 p-1.5 rounded">
-              <span className="font-bold">المدير:</span> <code className="bg-black/30 px-1 py-0.5 rounded">admin</code> <br /> 
-              <span className="font-bold">الباسورد:</span> <code className="bg-black/30 px-1 py-0.5 rounded">admin</code>
-            </div>
-          </div>
-        </div>
+        {/* Demo credentials hidden as per user request */}
       </main>
 
       {/* Footer corporate logo and labels */}
