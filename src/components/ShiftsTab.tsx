@@ -101,6 +101,93 @@ export function ShiftsTab({
   const [customShiftOperator, setCustomShiftOperator] = useState<string>('');
   const [showClearConfirm, setShowClearConfirm] = useState<boolean>(false);
 
+  // Calculates shift quantities and statistics for all operators
+  const calculateOperatorStats = () => {
+    if (!monthlyShift) return [];
+
+    const statsMap: {
+      [name: string]: {
+        name: string;
+        morning: number;
+        afternoon: number;
+        night: number;
+        rest: number;
+        vacation: number;
+        sick: number;
+        mission: number;
+        totalWork: number;
+      }
+    } = {};
+
+    const allOps = new Set<string>();
+    if (monthlyShift.operators) monthlyShift.operators.forEach(op => { if (op.trim()) allOps.add(op.trim()); });
+    if (monthlyShift.operators1) monthlyShift.operators1.forEach(op => { if (op.trim()) allOps.add(op.trim()); });
+    if (monthlyShift.operators2) monthlyShift.operators2.forEach(op => { if (op.trim()) allOps.add(op.trim()); });
+    if (monthlyShift.operators3) monthlyShift.operators3.forEach(op => { if (op.trim()) allOps.add(op.trim()); });
+
+    allOps.forEach(name => {
+      statsMap[name] = {
+        name,
+        morning: 0,
+        afternoon: 0,
+        night: 0,
+        rest: 0,
+        vacation: 0,
+        sick: 0,
+        mission: 0,
+        totalWork: 0
+      };
+    });
+
+    Object.keys(monthlyShift.days).forEach(dayKey => {
+      const dayData = monthlyShift.days[dayKey];
+      
+      const processShift = (shiftVal: string, shiftType: 'morning' | 'afternoon' | 'night') => {
+        const entries = parseShiftString(shiftVal);
+        entries.forEach(entry => {
+          const name = entry.operatorName.trim();
+          if (!name) return;
+
+          if (!statsMap[name]) {
+            statsMap[name] = {
+              name,
+              morning: 0,
+              afternoon: 0,
+              night: 0,
+              rest: 0,
+              vacation: 0,
+              sick: 0,
+              mission: 0,
+              totalWork: 0
+            };
+          }
+
+          const status = entry.status ? entry.status.trim() : 'عمل';
+          if (status === 'عمل') {
+            statsMap[name][shiftType]++;
+            statsMap[name].totalWork++;
+          } else if (status === 'راحة') {
+            statsMap[name].rest++;
+          } else if (status === 'إجازة') {
+            statsMap[name].vacation++;
+          } else if (status === 'مرضي') {
+            statsMap[name].sick++;
+          } else if (status === 'مأمورية') {
+            statsMap[name].mission++;
+          } else {
+            statsMap[name].vacation++;
+          }
+        });
+      };
+
+      processShift(dayData.morning || '', 'morning');
+      processShift(dayData.afternoon || '', 'afternoon');
+      processShift(dayData.night || '', 'night');
+    });
+
+    return Object.values(statsMap).sort((a, b) => b.totalWork - a.totalWork);
+  };
+
   // Real-time listener for Monthly Shifts Schedule
   useEffect(() => {
     const docRef = doc(db, 'stations', selectedStationId, 'monthly_shifts', selectedMonth);
@@ -379,7 +466,7 @@ export function ShiftsTab({
     const prevMonthStr = `${prevYear}-${String(prevMonth).padStart(2, '0')}`;
     
     try {
-      const prevDocRef = doc(db, 'monthly_shifts', prevMonthStr);
+      const prevDocRef = doc(db, 'stations', selectedStationId, 'monthly_shifts', prevMonthStr);
       const prevSnap = await getDocFromServer(prevDocRef);
       if (prevSnap.exists()) {
         const prevData = prevSnap.data();
@@ -706,9 +793,9 @@ export function ShiftsTab({
                   <thead>
                     <tr className="bg-panel-alt text-text-dim border-b border-border-custom/60 font-bold font-sans">
                       <th className="py-2.5 px-3 text-right w-32 font-sans">التاريخ واليوم</th>
-                      <th className="py-2.5 px-3 border-r border-border-custom/40 text-brand-cyan font-sans w-48">الوردية الأولى (٢٤ ساعة)</th>
-                      <th className="py-2.5 px-3 border-r border-border-custom/40 text-brand-amber font-sans w-48">الوردية الثانية (٢٤ ساعة)</th>
-                      <th className="py-2.5 px-3 border-r border-border-custom/40 text-indigo-400 font-sans w-48">الوردية الثالثة (٢٤ ساعة)</th>
+                      <th className="py-2.5 px-3 border-r border-border-custom/40 text-brand-cyan font-sans w-48">الوردية الأولى (٢٤ ساعة تبدأ ٨ ص)</th>
+                      <th className="py-2.5 px-3 border-r border-border-custom/40 text-brand-amber font-sans w-48">الوردية الثانية (٢٤ ساعة تبدأ ٨ ص)</th>
+                      <th className="py-2.5 px-3 border-r border-border-custom/40 text-indigo-400 font-sans w-48">الوردية الثالثة (٢٤ ساعة تبدأ ٨ ص)</th>
                       <th className="py-2.5 px-3 border-r border-border-custom/40 w-64 font-sans">ملاحظات ومهام خاصة باليوم</th>
                     </tr>
                   </thead>
@@ -786,6 +873,54 @@ export function ShiftsTab({
               </div>
             </div>
 
+            {/* Shift Statistics & Quantities Card */}
+            <div className="bg-panel border border-border-custom rounded-xl p-6 shadow-xl text-text-main mt-6 no-print">
+              <div className="border-b border-border-custom/40 pb-3 mb-4 flex justify-between items-center">
+                <div>
+                  <h3 className="text-base font-extrabold text-text-main flex items-center gap-2">
+                    <Users className="text-brand-cyan w-5 h-5" />
+                    جدول كميات وإحصائيات نوبجيات المشغلين لشهر {selectedMonth}
+                  </h3>
+                  <p className="text-text-dim text-[11px] font-bold mt-0.5">حساب تلقائي لعدد أيام العمل والراحات والإجازات لكل مشغل بناءً على جدول الورديات المعتمد</p>
+                </div>
+              </div>
+              
+              <div className="overflow-x-auto rounded-lg border border-border-custom/60">
+                <table className="w-full text-xs text-center border-collapse">
+                  <thead>
+                    <tr className="bg-panel-alt text-text-dim border-b border-border-custom/60 font-bold font-sans">
+                      <th className="py-2.5 px-3 text-right font-sans">اسم المشغل</th>
+                      <th className="py-2.5 px-3 border-r border-border-custom/40 text-brand-cyan font-sans">الوردية الأولى (٢٤ ساعة)</th>
+                      <th className="py-2.5 px-3 border-r border-border-custom/40 text-brand-amber font-sans">الوردية الثانية (٢٤ ساعة)</th>
+                      <th className="py-2.5 px-3 border-r border-border-custom/40 text-indigo-400 font-sans">الوردية الثالثة (٢٤ ساعة)</th>
+                      <th className="py-2.5 px-3 border-r border-border-custom/40 text-brand-green font-sans">إجمالي أيام العمل</th>
+                      <th className="py-2.5 px-3 border-r border-border-custom/40 text-text-dim font-sans">أيام الراحة</th>
+                      <th className="py-2.5 px-3 border-r border-border-custom/40 text-brand-red/80 font-sans">الغياب والإجازات</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border-custom/40 font-mono">
+                    {calculateOperatorStats().length === 0 ? (
+                      <tr>
+                        <td colSpan={7} className="py-6 text-center text-text-dim italic">لا يوجد مشغلون أو بيانات لحساب إحصائياتهم حالياً.</td>
+                      </tr>
+                    ) : (
+                      calculateOperatorStats().map((row) => (
+                        <tr key={row.name} className="hover:bg-white/[0.01] text-text-main border-b border-border-custom/40">
+                          <td className="py-2.5 px-3 text-right font-black font-sans text-xs">{row.name}</td>
+                          <td className="py-2.5 px-3 border-r border-border-custom/30 text-brand-cyan font-bold">{row.morning.toLocaleString('ar-EG')}</td>
+                          <td className="py-2.5 px-3 border-r border-border-custom/30 text-brand-amber font-bold">{row.afternoon.toLocaleString('ar-EG')}</td>
+                          <td className="py-2.5 px-3 border-r border-border-custom/30 text-indigo-400 font-bold">{row.night.toLocaleString('ar-EG')}</td>
+                          <td className="py-2.5 px-3 border-r border-border-custom/30 bg-brand-green/5 text-brand-green font-extrabold text-xs">{row.totalWork.toLocaleString('ar-EG')} أيام</td>
+                          <td className="py-2.5 px-3 border-r border-border-custom/30 text-text-dim font-bold">{row.rest.toLocaleString('ar-EG')}</td>
+                          <td className="py-2.5 px-3 border-r border-border-custom/30 text-brand-red font-bold">{(row.vacation + row.sick + row.mission).toLocaleString('ar-EG')}</td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
         </div>
       </div>
 
@@ -805,9 +940,9 @@ export function ShiftsTab({
           <thead>
             <tr className="bg-gray-100 font-bold border-b border-black">
               <th className="py-2 px-2 border-l border-black text-right w-32">التاريخ واليوم</th>
-              <th className="py-2 px-2 border-l border-black w-48">الوردية الأولى (٢٤ ساعة)</th>
-              <th className="py-2 px-2 border-l border-black w-48">الوردية الثانية (٢٤ ساعة)</th>
-              <th className="py-2 px-2 border-l border-black w-48">الوردية الثالثة (٢٤ ساعة)</th>
+              <th className="py-2 px-2 border-l border-black w-48">الوردية الأولى (٢٤ ساعة تبدأ ٨ ص)</th>
+              <th className="py-2 px-2 border-l border-black w-48">الوردية الثانية (٢٤ ساعة تبدأ ٨ ص)</th>
+              <th className="py-2 px-2 border-l border-black w-48">الوردية الثالثة (٢٤ ساعة تبدأ ٨ ص)</th>
               <th className="py-2 px-2 border-l border-black text-right">ملاحظات ومهام خاصة باليوم</th>
             </tr>
           </thead>
@@ -842,6 +977,43 @@ export function ShiftsTab({
             )}
           </tbody>
         </table>
+
+        {/* Printable Operator Stats Table */}
+        <div className="mt-8 border-t-2 border-black pt-4 page-break-before">
+          <h3 className="text-sm font-black mb-3">جدول كميات وإحصائيات نوبجيات المشغلين لشهر {selectedMonth}</h3>
+          <table className="w-full text-xs text-center border-collapse border border-black">
+            <thead>
+              <tr className="bg-gray-100 font-bold border-b border-black">
+                <th className="py-2 px-2 border-l border-black text-right">اسم المشغل</th>
+                <th className="py-2 px-2 border-l border-black">الوردية الأولى (٢٤ ساعة)</th>
+                <th className="py-2 px-2 border-l border-black">الوردية الثانية (٢٤ ساعة)</th>
+                <th className="py-2 px-2 border-l border-black">الوردية الثالثة (٢٤ ساعة)</th>
+                <th className="py-2 px-2 border-l border-black bg-gray-200 font-sans">إجمالي أيام العمل</th>
+                <th className="py-2 px-2 border-l border-black">أيام الراحة</th>
+                <th className="py-2 px-2">الغياب والإجازات</th>
+              </tr>
+            </thead>
+            <tbody>
+              {calculateOperatorStats().length === 0 ? (
+                <tr>
+                  <td colSpan={7} className="py-4 text-center">لا توجد بيانات حالياً.</td>
+                </tr>
+              ) : (
+                calculateOperatorStats().map((row) => (
+                  <tr key={row.name} className="border-b border-black">
+                    <td className="py-2 px-2 text-right font-bold border-l border-black">{row.name}</td>
+                    <td className="py-2 px-2 border-l border-black">{row.morning}</td>
+                    <td className="py-2 px-2 border-l border-black">{row.afternoon}</td>
+                    <td className="py-2 px-2 border-l border-black">{row.night}</td>
+                    <td className="py-2 px-2 border-l border-black font-black bg-gray-100">{row.totalWork} يوم</td>
+                    <td className="py-2 px-2 border-l border-black">{row.rest}</td>
+                    <td className="py-2 px-2">{row.vacation + row.sick + row.mission}</td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
       </div>
 
       {/* Multi-Person and Multi-Status Edit Modal */}

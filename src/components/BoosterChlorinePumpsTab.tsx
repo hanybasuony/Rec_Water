@@ -1018,7 +1018,7 @@ export function BoosterChlorinePumpsTab({ operator, stationName, setErrorMessage
                         title="انقر لتعديل التصرف"
                         onChange={async (e) => {
                           const val = e.target.value === '' ? null : parseFloat(e.target.value);
-                          await updateDoc(doc(db, 'boosterPumps', pump.id), { discharge: val });
+                          await updateDoc(doc(db, 'stations', selectedStationId, 'boosterPumps', pump.id), { discharge: val });
                         }}
                         className="w-10 bg-transparent text-text-main text-center text-[11px] font-black outline-none border-b border-border-custom/30 focus:border-brand-blue"
                       />
@@ -1037,7 +1037,7 @@ export function BoosterChlorinePumpsTab({ operator, stationName, setErrorMessage
                         title="انقر لتعديل الضغط"
                         onChange={async (e) => {
                           const val = e.target.value === '' ? null : parseFloat(e.target.value);
-                          await updateDoc(doc(db, 'boosterPumps', pump.id), { pressure: val });
+                          await updateDoc(doc(db, 'stations', selectedStationId, 'boosterPumps', pump.id), { pressure: val });
                         }}
                         className="w-10 bg-transparent text-text-main text-center text-[11px] font-black outline-none border-b border-border-custom/30 focus:border-brand-blue"
                       />
@@ -1056,7 +1056,7 @@ export function BoosterChlorinePumpsTab({ operator, stationName, setErrorMessage
                         title="انقر لتعديل الأمبير"
                         onChange={async (e) => {
                           const val = e.target.value === '' ? null : parseFloat(e.target.value);
-                          await updateDoc(doc(db, 'boosterPumps', pump.id), { amperage: val });
+                          await updateDoc(doc(db, 'stations', selectedStationId, 'boosterPumps', pump.id), { amperage: val });
                         }}
                         className="w-10 bg-transparent text-text-main text-center text-[11px] font-black outline-none border-b border-border-custom/30 focus:border-brand-blue"
                       />

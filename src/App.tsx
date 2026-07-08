@@ -44,6 +44,7 @@ import { WashPumpsTab } from './components/WashPumpsTab';
 import { ShiftsTab } from './components/ShiftsTab';
 import { BoosterChlorinePumpsTab } from './components/BoosterChlorinePumpsTab';
 import { FilteredPumpsTab } from './components/FilteredPumpsTab';
+import { TreatmentUnitsTab } from './components/TreatmentUnitsTab';
 
 const logoUrl = new URL('./assets/images/hcww_logo_icon_1783489841266.jpg', import.meta.url).href;
 
@@ -86,7 +87,7 @@ export default function App() {
   const [selectedDate, setSelectedDate] = useState<string>(getTodayStr());
   
   // UI states
-  const [activeTab, setActiveTab] = useState<'report' | 'shifts' | 'control' | 'filtered' | 'wash' | 'booster'>('report');
+  const [activeTab, setActiveTab] = useState<'report' | 'shifts' | 'control' | 'filtered' | 'wash' | 'booster' | 'treatment'>('report');
   const [filterPumpId, setFilterPumpId] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [stopPumpModal, setStopPumpModal] = useState<Pump | null>(null);
@@ -1046,12 +1047,12 @@ export default function App() {
       )}
 
       {/* Tab Switcher */}
-      <div className="flex border-b border-border-custom mb-6 no-print" dir="rtl">
-        {(['report', 'shifts', 'control', 'filtered', 'wash', 'booster'] as const).map(tab => (
+      <div className="flex overflow-x-auto whitespace-nowrap flex-nowrap border-b border-border-custom mb-6 no-print scrollbar-none [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden" dir="rtl">
+        {(['report', 'shifts', 'control', 'filtered', 'wash', 'booster', 'treatment'] as const).map(tab => (
           <button
             key={tab}
             onClick={() => setActiveTab(tab)}
-            className={`flex items-center gap-2 px-6 py-3 font-bold text-sm border-b-2 transition-all cursor-pointer ${
+            className={`flex items-center gap-2 px-5 py-3 font-bold text-sm border-b-2 transition-all cursor-pointer flex-shrink-0 whitespace-nowrap ${
               activeTab === tab ? 'border-brand-cyan text-brand-cyan bg-brand-cyan/5' : 'border-transparent text-text-dim hover:text-text-main'
             }`}
           >
@@ -1061,6 +1062,7 @@ export default function App() {
             {tab === 'filtered' && 'تشغيل الطلمبات المرشحة'}
             {tab === 'wash' && 'تشغيل طلمبات الغسيل'}
             {tab === 'booster' && 'تشغيل طلمبات بوستر'}
+            {tab === 'treatment' && 'وحدات المعالجة (الفلاتر)'}
           </button>
         ))}
       </div>
@@ -1096,17 +1098,61 @@ export default function App() {
                     </div>
 
                     <div className="grid grid-cols-3 gap-1 text-[11px] text-center mb-1">
-                      <div className="p-1.5 bg-panel/30 border border-border-custom/20 rounded-lg">
-                        <div className="text-[8px] text-text-dim">التصرف</div>
-                        <div className="font-extrabold text-text-main mt-0.5 text-xs truncate">{pump.discharge ?? '—'}<span className="text-[8px] font-medium text-text-dim block">لتر/ث</span></div>
+                      <div className="p-1 bg-panel/30 border border-border-custom/20 rounded-lg flex flex-col justify-between">
+                        <span className="text-[8px] text-text-dim block">التصرف</span>
+                        <div className="flex items-center justify-center gap-0.5 mt-0.5">
+                          <input
+                            type="number"
+                            step="any"
+                            value={pump.discharge ?? ''}
+                            placeholder="-"
+                            title="انقر لتعديل التصرف"
+                            onChange={async (e) => {
+                              const val = e.target.value === '' ? null : parseFloat(e.target.value);
+                              await updateDoc(doc(db, 'stations', selectedStationId, 'pumps', pump.id), { discharge: val });
+                            }}
+                            className="w-10 bg-transparent text-text-main text-center text-[11px] font-black outline-none border-b border-border-custom/30 focus:border-brand-blue"
+                          />
+                          <span className="text-text-dim text-[8px] block">ل/ث</span>
+                        </div>
                       </div>
-                      <div className="p-1.5 bg-panel/30 border border-border-custom/20 rounded-lg">
-                        <div className="text-[8px] text-text-dim">الضغط</div>
-                        <div className="font-extrabold text-text-main mt-0.5 text-xs truncate">{pump.pressure ?? '—'}<span className="text-[8px] font-medium text-text-dim block">بار</span></div>
+
+                      <div className="p-1 bg-panel/30 border border-border-custom/20 rounded-lg flex flex-col justify-between">
+                        <span className="text-[8px] text-text-dim block">الضغط</span>
+                        <div className="flex items-center justify-center gap-0.5 mt-0.5">
+                          <input
+                            type="number"
+                            step="any"
+                            value={pump.pressure ?? ''}
+                            placeholder="-"
+                            title="انقر لتعديل الضغط"
+                            onChange={async (e) => {
+                              const val = e.target.value === '' ? null : parseFloat(e.target.value);
+                              await updateDoc(doc(db, 'stations', selectedStationId, 'pumps', pump.id), { pressure: val });
+                            }}
+                            className="w-10 bg-transparent text-text-main text-center text-[11px] font-black outline-none border-b border-border-custom/30 focus:border-brand-blue"
+                          />
+                          <span className="text-text-dim text-[8px] block">بار</span>
+                        </div>
                       </div>
-                      <div className="p-1.5 bg-panel/30 border border-border-custom/20 rounded-lg">
-                        <div className="text-[8px] text-text-dim">الأمبير</div>
-                        <div className="font-extrabold text-text-main mt-0.5 text-xs truncate">{pump.amperage ?? '—'}<span className="text-[8px] font-medium text-text-dim block">أمبير</span></div>
+
+                      <div className="p-1 bg-panel/30 border border-border-custom/20 rounded-lg flex flex-col justify-between">
+                        <span className="text-[8px] text-text-dim block">الأمبير</span>
+                        <div className="flex items-center justify-center gap-0.5 mt-0.5">
+                          <input
+                            type="number"
+                            step="any"
+                            value={pump.amperage ?? ''}
+                            placeholder="-"
+                            title="انقر لتعديل الأمبير"
+                            onChange={async (e) => {
+                              const val = e.target.value === '' ? null : parseFloat(e.target.value);
+                              await updateDoc(doc(db, 'stations', selectedStationId, 'pumps', pump.id), { amperage: val });
+                            }}
+                            className="w-10 bg-transparent text-text-main text-center text-[11px] font-black outline-none border-b border-border-custom/30 focus:border-brand-blue"
+                          />
+                          <span className="text-text-dim text-[8px] block">أمبير</span>
+                        </div>
                       </div>
                     </div>
                   </div>
@@ -1320,6 +1366,10 @@ export default function App() {
 
       {activeTab === 'booster' && (
         <BoosterChlorinePumpsTab operator={operator} stationName={stationName} setErrorMessage={setErrorMessage} selectedStationId={selectedStationId} />
+      )}
+
+      {activeTab === 'treatment' && (
+        <TreatmentUnitsTab stationName={stationName} setErrorMessage={setErrorMessage} selectedStationId={selectedStationId} />
       )}
 
       {/* Modals */}

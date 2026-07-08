@@ -81,6 +81,32 @@ export interface DailySheet {
   rows: DailySheetRow[];
 }
 
+export interface TreatmentUnit {
+  id: string;
+  name: string;
+  type: 'sand_filter' | 'gravel_filter' | 'clarifier' | 'clarifier_rect';
+  status: 'active' | 'backwashing' | 'maintenance' | 'out_of_service';
+  turbidityIn?: number | null;
+  turbidityOut?: number | null;
+  lossOfHead?: number | null;
+  filtrationRate?: number | null;
+  alumDose?: number | null;
+  sludgeBlowdown?: boolean;
+  lastMaintenance?: string;
+  notes?: string;
+  order?: number;
+  backwashStartTime?: string | null;
+  backwashEndTime?: string | null;
+  backwashNotes?: string | null;
+  maintenanceNotes?: string | null;
+  stopNotes?: string | null;
+  clarifierFlow?: number | null;
+  operatingHours?: number | null;
+  sludgeSolidsPercent?: number | null;
+  calculatedSludgeDry?: number | null;
+  calculatedSludgeWet?: number | null;
+}
+
 export interface MonthlyShift {
   yearMonth: string;
   days: {
