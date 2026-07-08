@@ -982,11 +982,11 @@ export function DailyReportTab({
           <div className="border-b-2 border-border-custom/40 pb-6 mb-6 print:border-black print:pb-4 print:mb-4">
             <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
               <div className="flex items-center gap-4">
-                <div className="w-[60px] h-[60px] rounded-full overflow-hidden bg-white flex items-center justify-center shrink-0 print:border print:border-black">
+                <div className="w-[60px] h-[60px] rounded-full overflow-hidden bg-panel/30 flex items-center justify-center shrink-0 border border-border-custom/40 print:bg-white print:border-black p-0.5">
                   <img 
                     src={logoUrl} 
                     alt="شعار الشركة القابضة لمياه الشرب" 
-                    className="w-full h-full object-cover p-1"
+                    className="w-full h-full object-cover rounded-full"
                     referrerPolicy="no-referrer"
                   />
                 </div>

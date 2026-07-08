@@ -45,7 +45,7 @@ import { ShiftsTab } from './components/ShiftsTab';
 import { BoosterChlorinePumpsTab } from './components/BoosterChlorinePumpsTab';
 import { FilteredPumpsTab } from './components/FilteredPumpsTab';
 
-const logoUrl = new URL('./assets/images/holding_company_logo_1783350136103.jpg', import.meta.url).href;
+const logoUrl = new URL('./assets/images/hcww_logo_icon_1783489841266.jpg', import.meta.url).href;
 
 const DEFAULT_HOURS = [
   "8:00 ص", "9:00 ص", "10:00 ص", "11:00 ص", "12:00 م", "1:00 م", "2:00 م", "3:00 م",
@@ -928,8 +928,8 @@ export default function App() {
       {/* Header Panel */}
       <header className="flex flex-col md:flex-row justify-between items-start md:items-end gap-6 border-b-2 border-border-custom pb-6 mb-8 no-print" id="mainHeader">
         <div className="flex items-center gap-4">
-          <div className="w-[64px] h-[64px] rounded-full overflow-hidden bg-white border-2 border-brand-cyan/40 p-1 flex items-center justify-center shadow-lg shrink-0">
-            <img src={logoUrl} alt="Logo" className="w-full h-full object-contain" referrerPolicy="no-referrer" />
+          <div className="w-[64px] h-[64px] rounded-full overflow-hidden bg-panel/30 border-2 border-brand-cyan/40 p-0.5 flex items-center justify-center shadow-lg shrink-0">
+            <img src={logoUrl} alt="Logo" className="w-full h-full object-cover rounded-full" referrerPolicy="no-referrer" />
           </div>
           <div>
             <h1 className="text-2xl font-black text-text-main tracking-wide">معدلات ومؤشرات التشغيل</h1>
