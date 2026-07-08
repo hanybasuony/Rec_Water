@@ -48,18 +48,18 @@ body {
 @media print {
   @page {
     size: A4 landscape;
-    margin: 6mm 8mm;
+    margin: 8mm 10mm;
   }
 
   html, body {
     background: #ffffff !important;
     background-image: none !important;
-    color: #000000 !important;
+    color: #0f172a !important;
     padding: 0 !important;
     margin: 0 !important;
     width: 100% !important;
     height: auto !important;
-    font-family: "Tajawal", "Arial", sans-serif !important;
+    font-family: "Rubik", "Tajawal", "Arial", sans-serif !important;
     -webkit-print-color-adjust: exact !important;
     print-color-adjust: exact !important;
   }
@@ -70,7 +70,8 @@ body {
   select,
   input,
   input[type="date"],
-  a.no-print {
+  a.no-print,
+  .no-pdf {
     display: none !important;
   }
 
@@ -82,8 +83,10 @@ body {
     margin: 0 !important;
   }
 
-  #hourlySection {
-    background: transparent !important;
+  #hourlySection,
+  #printableDailyReport,
+  #printableShiftsReport {
+    background: #ffffff !important;
     border: none !important;
     border-radius: 0 !important;
     padding: 0 !important;
@@ -92,40 +95,54 @@ body {
     box-shadow: none !important;
   }
 
-  /* Force table wrapper to show fully without horizontal/vertical scrolls */
-  #hourlyTableWrapper {
+  /* Force table wrappers to show fully without scrolls or height constraints */
+  #hourlyTableWrapper,
+  .overflow-x-auto,
+  .overflow-y-auto,
+  [class*="max-h-"],
+  div[class*="max-h-"] {
     overflow: visible !important;
     max-height: none !important;
-    border: 2px solid #000000 !important;
-    border-radius: 0 !important;
-    background: #ffffff !important;
-    width: 100% !important;
+    height: auto !important;
+    border: none !important;
   }
 
-  /* Style table cells for official look */
+  /* Style tables for clean, official corporate presentation */
   table {
     width: 100% !important;
     border-collapse: collapse !important;
     background: #ffffff !important;
-    color: #000000 !important;
+    color: #0f172a !important;
+    page-break-inside: auto !important;
+  }
+
+  tr {
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
+    page-break-after: auto !important;
+  }
+
+  thead {
+    display: table-header-group !important; /* Repeats table header row on new pages! */
   }
 
   th, td {
-    border: 1px solid #000000 !important;
-    color: #000000 !important;
-    background: #ffffff;
+    border: 1px solid #cbd5e1 !important; /* Elegant soft grey border instead of crude black borders */
+    color: #0f172a !important;
+    background: #ffffff !important;
     font-size: 8.5px !important;
-    padding: 2.5px 2px !important;
-    height: 22px !important;
-    line-height: 1.15 !important;
+    padding: 4.5px 4px !important;
+    height: auto !important;
+    line-height: 1.25 !important;
   }
 
-  /* Specific color override for the primary header row for neat presentation */
-  thead tr th {
-    background-color: #e6f4d0 !important;
-    color: #1e340a !important;
-    font-weight: 900 !important;
-    border-bottom: 2px solid #000000 !important;
+  /* Header row style for neat presentation */
+  thead tr th,
+  thead th {
+    background-color: #f1f5f9 !important; /* Soft slate gray */
+    color: #0f172a !important;
+    font-weight: 800 !important;
+    border: 1px solid #94a3b8 !important;
     font-size: 9px !important;
   }
 
@@ -137,8 +154,8 @@ body {
 
   /* Highlight running hours in PDF/Print */
   .print-active-pump {
-    background-color: #dcfce7 !important; /* Soft high-contrast green */
-    border-bottom: 2px solid #16a34a !important;
+    background-color: #f0fdf4 !important; /* Soft light green */
+    border: 1px solid #bbf7d0 !important;
   }
   
   /* Text span inside cells should be perfectly centered and bold */
@@ -146,14 +163,90 @@ body {
     display: block !important;
     text-align: center !important;
     font-weight: bold !important;
-    color: #000000 !important;
+    color: #0f172a !important;
   }
 
   .print\:hidden {
     display: none !important;
   }
 
-  /* Ensure background graphics prints correctly */
+  /* Page break utilities */
+  .page-break {
+    page-break-before: always !important;
+    break-before: page !important;
+  }
+
+  .avoid-break {
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
+  }
+
+  /* Force grid layouts and flex direction on print (fixes mobile-responsive fallback bugs) */
+  .print-flex-row {
+    display: flex !important;
+    flex-direction: row !important;
+    justify-content: space-between !important;
+    align-items: center !important;
+    width: 100% !important;
+  }
+
+  .print-grid-cols-5 {
+    display: grid !important;
+    grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
+    gap: 10px !important;
+    width: 100% !important;
+  }
+
+  .print-grid-cols-4 {
+    display: grid !important;
+    grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+    gap: 15px !important;
+    width: 100% !important;
+  }
+
+  .print-grid-cols-3 {
+    display: grid !important;
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    gap: 15px !important;
+    width: 100% !important;
+  }
+
+  .print-grid-cols-2 {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 12px !important;
+    width: 100% !important;
+  }
+
+  /* Overrides for panel cards to be crisp white-slate on printed media */
+  .bg-panel, 
+  .bg-panel-alt, 
+  .bg-panel-alt\/20,
+  .bg-panel-alt\/30,
+  .bg-panel-alt\/50,
+  .bg-gradient-to-br {
+    background: #f8fafc !important; /* Soft Slate-50 background */
+    background-image: none !important;
+    box-shadow: none !important;
+    border: 1px solid #cbd5e1 !important;
+  }
+
+  /* High-contrast and elegant slate text */
+  .text-text-main, h1, h2, h3, h4, h5, h6, p, span, strong, div, td, th {
+    color: #0f172a !important;
+  }
+
+  .text-text-dim {
+    color: #475569 !important;
+  }
+
+  /* Custom high-contrast brand colors for printable texts */
+  .text-brand-cyan, .print-text-cyan { color: #0284c7 !important; }
+  .text-brand-green, .print-text-green { color: #15803d !important; }
+  .text-brand-amber, .print-text-amber { color: #b45309 !important; }
+  .text-brand-red, .print-text-red { color: #b91c1c !important; }
+
+  /* Ensure background graphics print correctly */
   * {
     -webkit-print-color-adjust: exact !important;
     print-color-adjust: exact !important;
@@ -164,18 +257,17 @@ body {
 body.exporting-pdf-mode {
   background: #ffffff !important;
   background-image: none !important;
-  color: #000000 !important;
+  color: #0f172a !important;
 }
 
 body.exporting-pdf-mode #appRoot {
   max-width: 100% !important;
-  width: 1024px !important; /* Perfect standard width for A4 Landscape render */
-  padding: 12px !important;
+  width: 1120px !important; /* Perfect standard width for A4 Landscape render */
+  padding: 16px !important;
   margin: 0 auto !important;
   background: #ffffff !important;
 }
 
-/* Hide non-print containers during export */
 body.exporting-pdf-mode #mainHeader,
 body.exporting-pdf-mode #errorBanner,
 body.exporting-pdf-mode #actionRow,
@@ -191,7 +283,9 @@ body.exporting-pdf-mode a.no-print {
   display: none !important;
 }
 
-body.exporting-pdf-mode #hourlySection {
+body.exporting-pdf-mode #hourlySection,
+body.exporting-pdf-mode #printableDailyReport,
+body.exporting-pdf-mode #printableShiftsReport {
   background: #ffffff !important;
   border: none !important;
   border-radius: 0 !important;
@@ -201,38 +295,41 @@ body.exporting-pdf-mode #hourlySection {
   box-shadow: none !important;
 }
 
-body.exporting-pdf-mode #hourlyTableWrapper {
+body.exporting-pdf-mode #hourlyTableWrapper,
+body.exporting-pdf-mode .overflow-x-auto,
+body.exporting-pdf-mode .overflow-y-auto,
+body.exporting-pdf-mode [class*="max-h-"],
+body.exporting-pdf-mode div[class*="max-h-"] {
   overflow: visible !important;
   max-height: none !important;
-  border: 2px solid #000000 !important;
-  border-radius: 0 !important;
-  background: #ffffff !important;
-  width: 100% !important;
+  height: auto !important;
+  border: none !important;
 }
 
 body.exporting-pdf-mode table {
   width: 100% !important;
   border-collapse: collapse !important;
   background: #ffffff !important;
-  color: #000000 !important;
+  color: #0f172a !important;
 }
 
 body.exporting-pdf-mode th, 
 body.exporting-pdf-mode td {
-  border: 1px solid #000000 !important;
-  color: #000000 !important;
+  border: 1px solid #cbd5e1 !important;
+  color: #0f172a !important;
   background: #ffffff !important;
   font-size: 8.5px !important;
-  padding: 2.5px 2px !important;
-  height: 22px !important;
-  line-height: 1.15 !important;
+  padding: 4.5px 4px !important;
+  height: auto !important;
+  line-height: 1.25 !important;
 }
 
-body.exporting-pdf-mode thead tr th {
-  background-color: #e6f4d0 !important;
-  color: #1e340a !important;
-  font-weight: 900 !important;
-  border-bottom: 2px solid #000000 !important;
+body.exporting-pdf-mode thead tr th,
+body.exporting-pdf-mode thead th {
+  background-color: #f1f5f9 !important;
+  color: #0f172a !important;
+  font-weight: 800 !important;
+  border: 1px solid #94a3b8 !important;
   font-size: 9px !important;
 }
 
@@ -242,32 +339,110 @@ body.exporting-pdf-mode .sticky {
 }
 
 body.exporting-pdf-mode .print-active-pump {
-  background-color: #dcfce7 !important;
-  border-bottom: 2px solid #16a34a !important;
+  background-color: #f0fdf4 !important;
+  border: 1px solid #bbf7d0 !important;
 }
 
 body.exporting-pdf-mode .print\:block {
   display: block !important;
   text-align: center !important;
   font-weight: bold !important;
-  color: #000000 !important;
+  color: #0f172a !important;
 }
 
 body.exporting-pdf-mode .print\:hidden {
   display: none !important;
 }
 
+/* Force layouts on export mode */
+body.exporting-pdf-mode .print-flex-row {
+  display: flex !important;
+  flex-direction: row !important;
+  justify-content: space-between !important;
+  align-items: center !important;
+  width: 100% !important;
+}
+
+body.exporting-pdf-mode .print-grid-cols-5 {
+  display: grid !important;
+  grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
+  gap: 10px !important;
+  width: 100% !important;
+}
+
+body.exporting-pdf-mode .print-grid-cols-4 {
+  display: grid !important;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  gap: 15px !important;
+  width: 100% !important;
+}
+
+body.exporting-pdf-mode .print-grid-cols-3 {
+  display: grid !important;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  gap: 15px !important;
+  width: 100% !important;
+}
+
+body.exporting-pdf-mode .print-grid-cols-2 {
+  display: grid !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  gap: 12px !important;
+  width: 100% !important;
+}
+
+body.exporting-pdf-mode .bg-panel, 
+body.exporting-pdf-mode .bg-panel-alt, 
+body.exporting-pdf-mode .bg-panel-alt\/20,
+body.exporting-pdf-mode .bg-panel-alt\/30,
+body.exporting-pdf-mode .bg-panel-alt\/50,
+body.exporting-pdf-mode .bg-gradient-to-br {
+  background: #f8fafc !important;
+  box-shadow: none !important;
+  border: 1px solid #cbd5e1 !important;
+}
+
+body.exporting-pdf-mode .text-text-main,
+body.exporting-pdf-mode h1,
+body.exporting-pdf-mode h2,
+body.exporting-pdf-mode h3,
+body.exporting-pdf-mode h4,
+body.exporting-pdf-mode h5,
+body.exporting-pdf-mode h6,
+body.exporting-pdf-mode p,
+body.exporting-pdf-mode span,
+body.exporting-pdf-mode strong,
+body.exporting-pdf-mode div,
+body.exporting-pdf-mode td,
+body.exporting-pdf-mode th {
+  color: #0f172a !important;
+}
+
+body.exporting-pdf-mode .text-text-dim {
+  color: #475569 !important;
+}
+
+body.exporting-pdf-mode .text-brand-cyan, 
+body.exporting-pdf-mode .print-text-cyan { 
+  color: #0284c7 !important; 
+}
+
+body.exporting-pdf-mode .text-brand-green, 
+body.exporting-pdf-mode .print-text-green { 
+  color: #15803d !important; 
+}
+
+body.exporting-pdf-mode .text-brand-amber, 
+body.exporting-pdf-mode .print-text-amber { 
+  color: #b45309 !important; 
+}
+
+body.exporting-pdf-mode .text-brand-red, 
+body.exporting-pdf-mode .print-text-red { 
+  color: #b91c1c !important; 
+}
+
 body.exporting-pdf-mode * {
   -webkit-print-color-adjust: exact !important;
   print-color-adjust: exact !important;
-}
-
-body.exporting-pdf-mode #printableShiftsReport {
-  background: #ffffff !important;
-  border: none !important;
-  border-radius: 0 !important;
-  padding: 10px !important;
-  margin: 0 !important;
-  width: 100% !important;
-  box-shadow: none !important;
 }

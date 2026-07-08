@@ -1056,7 +1056,7 @@ export function DailyReportTab({
           
           {/* Official Logo & Header */}
           <div className="border-b-2 border-border-custom/40 pb-6 mb-6 print:border-black print:pb-4 print:mb-4">
-            <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+            <div className="flex flex-col md:flex-row print-flex-row justify-between items-start md:items-center gap-4">
               <div className="flex items-center gap-4">
                 <div className="w-[60px] h-[60px] rounded-full overflow-hidden bg-panel/30 flex items-center justify-center shrink-0 border border-border-custom/40 print:bg-white print:border-black p-0.5">
                   <img 
@@ -1082,7 +1082,7 @@ export function DailyReportTab({
           </div>
 
           {/* KPI Cards across ALL services */}
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4 mb-8 print:grid-cols-5 print:gap-2">
+          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4 mb-8 print-grid-cols-5 print:gap-2">
             {/* Produced raw water */}
             <div className="bg-gradient-to-br from-panel-alt/60 to-[#0e2d3b]/20 border border-brand-cyan/20 rounded-2xl p-4 flex items-center gap-3.5 shadow-lg shadow-brand-cyan/5 hover:border-brand-cyan/40 hover:shadow-brand-cyan/10 transition-all duration-300 relative overflow-hidden group print:border-black print:bg-transparent print:p-2">
               <div className="bg-brand-cyan/15 ring-4 ring-brand-cyan/5 text-brand-cyan p-2.5 rounded-xl print:hidden shrink-0 transition-transform group-hover:scale-105 duration-300">
@@ -1157,7 +1157,7 @@ export function DailyReportTab({
               👥 طاقم التشغيل والورديات المعين لليوم
             </h3>
             {dayShift ? (
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4 print:grid-cols-3 text-center">
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4 print-grid-cols-3 text-center">
                 <div className="bg-panel border border-border-custom/40 rounded-lg p-2.5 print:border-black">
                   <div className="flex justify-center items-center gap-1.5 text-xs font-black text-brand-cyan mb-1">
                     <Sun className="w-3.5 h-3.5" />
@@ -1635,7 +1635,7 @@ export function DailyReportTab({
             </div>
 
             {/* Treatment Units KPI Summary */}
-            <div className="grid grid-cols-4 gap-4 mb-4 print:grid-cols-4 print:gap-2">
+            <div className="grid grid-cols-4 gap-4 mb-4 print-grid-cols-4 print:gap-2">
               <div className="bg-panel-alt/30 border border-border-custom/20 rounded-xl p-2.5 text-center print:border-black print:bg-white">
                 <p className="text-[10px] font-bold text-text-dim print:text-black mb-1">إجمالي الوحدات</p>
                 <p className="text-sm font-black text-brand-cyan print:text-black">{treatmentUnits.length}</p>
@@ -1763,9 +1763,9 @@ export function DailyReportTab({
             {getUnifiedNotesByHour().length === 0 ? (
               <p className="text-text-dim print:text-gray-700 text-xs py-4 text-center italic font-sans">لم يتم تدوين أي ملاحظات فنية في أي قسم خلال هذا اليوم.</p>
             ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 print:grid-cols-2">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 print-grid-cols-2">
                 {getUnifiedNotesByHour().map((item, idx) => (
-                  <div key={idx} className="bg-panel-alt/40 border border-border-custom/30 rounded-lg p-3 print:border-black print:p-2">
+                  <div key={idx} className="bg-panel-alt/40 border border-border-custom/30 rounded-lg p-3 print:border-black print:p-2 avoid-break">
                     <span className="text-[10px] font-black text-brand-cyan print:text-black bg-brand-cyan/15 px-2 py-0.5 rounded-full inline-block mb-2 font-mono">
                       الساعة: {item.hour}
                     </span>
@@ -1791,8 +1791,8 @@ export function DailyReportTab({
 
 
           {/* 5. PRINTABLE OFFICIAL SIGNATURES BLOCK */}
-          <div className="mt-12 pt-6 border-t border-border-custom/50 print:border-black print:mt-16">
-            <div className="grid grid-cols-4 text-center text-[11px] font-black leading-loose text-text-dim print:text-black font-sans">
+          <div className="mt-12 pt-6 border-t border-border-custom/50 print:border-black print:mt-16 avoid-break">
+            <div className="grid grid-cols-4 print-grid-cols-4 text-center text-[11px] font-black leading-loose text-text-dim print:text-black font-sans">
               <div>
                 <p className="mb-10 text-text-main print:text-black font-black">توقيع مسؤول الوردية (المناوب):</p>
                 <p className="border-b border-dashed border-border-custom print:border-black w-36 mx-auto h-5 font-bold text-text-main print:text-black">{operator || '.......................'}</p>
