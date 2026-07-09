@@ -52,6 +52,7 @@ export function TreatmentUnitsTab({ stationName, setErrorMessage, selectedStatio
   const [newAlumDose, setNewAlumDose] = useState('');
   const [draggedIndex, setDraggedIndex] = useState<number | null>(null);
   const [openSludgeCalcId, setOpenSludgeCalcId] = useState<string | null>(null);
+  const [deleteConfirmUnit, setDeleteConfirmUnit] = useState<{ id: string; name: string } | null>(null);
 
   // Drag and drop handlers
   const handleDragStart = (e: DragEvent, index: number) => {
@@ -200,14 +201,18 @@ export function TreatmentUnitsTab({ stationName, setErrorMessage, selectedStatio
     }
   };
 
-  const handleDeleteUnit = async (id: string, name: string) => {
-    if (window.confirm(`هل أنت متأكد من رغبتك في حذف وحدة: "${name}"؟`)) {
-      try {
-        await deleteDoc(doc(db, 'stations', selectedStationId, 'treatmentUnits', id));
-      } catch (err: any) {
-        console.error("Error deleting unit:", err);
-        setErrorMessage(`فشل حذف الوحدة: ${err.message || err}`);
-      }
+  const handleDeleteUnit = (id: string, name: string) => {
+    setDeleteConfirmUnit({ id, name });
+  };
+
+  const confirmDeleteUnit = async () => {
+    if (!deleteConfirmUnit) return;
+    try {
+      await deleteDoc(doc(db, 'stations', selectedStationId, 'treatmentUnits', deleteConfirmUnit.id));
+      setDeleteConfirmUnit(null);
+    } catch (err: any) {
+      console.error("Error deleting unit:", err);
+      setErrorMessage(`فشل حذف الوحدة: ${err.message || err}`);
     }
   };
 
@@ -938,6 +943,32 @@ export function TreatmentUnitsTab({ stationName, setErrorMessage, selectedStatio
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Delete Unit Confirmation Modal */}
+      {deleteConfirmUnit && (
+        <div className="fixed inset-0 bg-black/75 flex items-center justify-center z-50 p-4" dir="rtl">
+          <div className="bg-panel border border-border-custom rounded-xl p-6 w-full max-w-sm shadow-2xl">
+            <h3 className="text-base font-extrabold text-text-main mb-2">حذف وحدة المعالجة</h3>
+            <p className="text-text-dim text-xs mb-5 leading-relaxed font-bold">
+              هل أنت متأكد من رغبتك في حذف وحدة: <span className="text-brand-red font-bold">"{deleteConfirmUnit.name}"</span> نهائياً؟ لا يمكن التراجع عن هذا الإجراء.
+            </p>
+            <div className="flex justify-end gap-2.5">
+              <button 
+                onClick={() => setDeleteConfirmUnit(null)} 
+                className="bg-panel-alt border border-border-custom text-text-main px-4 py-2 rounded-md text-xs font-bold cursor-pointer hover:bg-panel-alt/80 transition-colors"
+              >
+                إلغاء
+              </button>
+              <button 
+                onClick={confirmDeleteUnit} 
+                className="bg-brand-red text-white px-4 py-2 rounded-md text-xs font-bold cursor-pointer hover:bg-brand-red/80 transition-colors"
+              >
+                تأكيد الحذف
+              </button>
+            </div>
           </div>
         </div>
       )}

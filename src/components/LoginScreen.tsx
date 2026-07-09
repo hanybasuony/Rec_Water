@@ -30,58 +30,52 @@ export function LoginScreen({
   setErrorMessage,
   logoUrl
 }: LoginScreenProps) {
-  const [role, setRole] = useState<'admin' | 'operator'>('operator');
-  const [selectedUserId, setSelectedUserId] = useState<string>('');
   const [adminUsername, setAdminUsername] = useState<string>('admin');
   const [password, setPassword] = useState<string>('');
   const [showStationDropdown, setShowStationDropdown] = useState<boolean>(false);
+  const [showUserDropdown, setShowUserDropdown] = useState<boolean>(false);
+  const [selectedUser, setSelectedUser] = useState<AppUser | null>(null);
+  const [manualMode, setManualMode] = useState<boolean>(false);
 
-  // Filter users based on selected role
-  const filteredUsers = users.filter(u => u.role === role);
-
-  // Set default selected user when users list or role changes
+  // Automatically select the default admin or first user when station or users update
   useEffect(() => {
-    if (role === 'operator' && filteredUsers.length > 0) {
-      // Find default or first operator
-      setSelectedUserId(filteredUsers[0].id);
+    const defAdmin = users.find(u => u.id === 'default-admin');
+    if (defAdmin) {
+      setSelectedUser(defAdmin);
+      setAdminUsername(defAdmin.username);
+    } else if (users.length > 0) {
+      setSelectedUser(users[0]);
+      setAdminUsername(users[0].username);
     } else {
-      setSelectedUserId('');
+      setSelectedUser(null);
+      setAdminUsername('');
     }
     setPassword('');
-  }, [role, selectedStationId, users.length]);
+  }, [selectedStationId, users]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage('');
 
-    if (role === 'operator') {
-      const selectedUser = users.find(u => u.id === selectedUserId);
-      if (!selectedUser) {
-        setErrorMessage('الرجاء اختيار اسم المناوب.');
-        return;
-      }
-      if (selectedUser.password === password) {
-        onLogin(selectedUser);
+    const cleanUsername = adminUsername.trim().toLowerCase();
+    const foundUser = users.find(u => 
+      u.username.toLowerCase() === cleanUsername &&
+      (u.role === 'admin' || u.stationId === selectedStationId)
+    );
+
+    if (foundUser) {
+      if (foundUser.password === password) {
+        const loggedInUser: AppUser = {
+          ...foundUser,
+          stationId: foundUser.stationId || selectedStationId,
+          stationName: foundUser.stationName || activeStation?.name || 'المحطة الحالية'
+        };
+        onLogin(loggedInUser);
       } else {
-        setErrorMessage('كلمة المرور غير صحيحة. يرجى المحاولة مرة أخرى.');
+        setErrorMessage('كلمة المرور غير صحيحة.');
       }
     } else {
-      // Admin login
-      const cleanUsername = adminUsername.trim().toLowerCase();
-      const adminUser = users.find(u => 
-        u.role === 'admin' && 
-        u.username.toLowerCase() === cleanUsername
-      );
-
-      if (adminUser) {
-        if (adminUser.password === password) {
-          onLogin(adminUser);
-        } else {
-          setErrorMessage('كلمة مرور المدير غير صحيحة.');
-        }
-      } else {
-        setErrorMessage('اسم مستخدم المدير غير موجود.');
-      }
+      setErrorMessage('اسم المستخدم غير موجود أو لا ينتمي لهذه المحطة.');
     }
   };
 
@@ -164,74 +158,98 @@ export function LoginScreen({
               )}
             </div>
 
-            {/* 2. Role Selector Tab */}
-            <div className="p-1 bg-[#161c22] border border-border-custom/50 rounded-xl grid grid-cols-2 gap-1">
-              <button
-                type="button"
-                onClick={() => setRole('operator')}
-                className={`py-2 px-3 rounded-lg text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer transition-all ${
-                  role === 'operator'
-                    ? 'bg-panel border border-border-custom text-brand-cyan shadow-sm font-black'
-                    : 'text-text-dim hover:text-text-main'
-                }`}
-              >
-                <span>⚙️ مسؤول وردية</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setRole('admin')}
-                className={`py-2 px-3 rounded-lg text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer transition-all ${
-                  role === 'admin'
-                    ? 'bg-panel border border-border-custom text-brand-amber shadow-sm font-black'
-                    : 'text-text-dim hover:text-text-main'
-                }`}
-              >
-                <span>🔑 مدير المحطة</span>
-              </button>
-            </div>
-
-            {/* 3. Credentials Input */}
-            {role === 'operator' ? (
-              /* Dropdown of operators list for that station */
-              <div className="space-y-1.5">
+            {/* 2. Credentials / User Selector */}
+            <div className="space-y-1.5 relative">
+              <div className="flex justify-between items-center">
                 <label className="text-xs font-bold text-text-dim flex items-center gap-1.5">
-                  <User className="w-3.5 h-3.5 text-brand-cyan" /> اختر اسم المناوب / مسؤول الوردية
+                  <User className="w-3.5 h-3.5 text-brand-amber" /> {manualMode ? 'اسم المستخدم (كتابة يدوية)' : 'اسم المستخدم (اختر من القائمة)'}
                 </label>
-                {filteredUsers.length > 0 ? (
-                  <select
-                    value={selectedUserId}
-                    onChange={(e) => setSelectedUserId(e.target.value)}
-                    className="w-full bg-panel-alt border border-border-custom text-text-main px-4 py-3 rounded-xl text-sm outline-none focus:border-brand-cyan/60 font-bold cursor-pointer"
-                  >
-                    {filteredUsers.map(user => (
-                      <option key={user.id} value={user.id}>
-                        {user.name} ({user.username})
-                      </option>
-                    ))}
-                  </select>
-                ) : (
-                  <div className="bg-panel-alt border border-border-custom/40 text-text-dim px-3 py-2.5 rounded-xl text-xs text-center italic">
-                    جاري تعيين حسابات المناوبين الافتراضية...
-                  </div>
-                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setManualMode(!manualMode);
+                    setShowUserDropdown(false);
+                    if (!manualMode) {
+                      setAdminUsername('');
+                    } else {
+                      const defAdmin = users.find(u => u.id === 'default-admin');
+                      if (defAdmin) {
+                        setSelectedUser(defAdmin);
+                        setAdminUsername(defAdmin.username);
+                      } else if (users.length > 0) {
+                        setSelectedUser(users[0]);
+                        setAdminUsername(users[0].username);
+                      }
+                    }
+                  }}
+                  className="text-[10px] text-brand-cyan hover:underline font-bold transition-colors cursor-pointer"
+                >
+                  {manualMode ? '⚙️ اختيار من القائمة' : '✏️ إدخال يدوي'}
+                </button>
               </div>
-            ) : (
-              /* Admin input text field */
-              <div className="space-y-1.5">
-                <label className="text-xs font-bold text-text-dim flex items-center gap-1.5">
-                  <User className="w-3.5 h-3.5 text-brand-amber" /> اسم مستخدم مدير النظام
-                </label>
+
+              {!manualMode ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setShowUserDropdown(!showUserDropdown)}
+                    className="w-full bg-panel-alt border border-border-custom text-text-main px-4 py-3 rounded-xl text-sm outline-none flex items-center justify-between font-bold cursor-pointer hover:border-brand-cyan/60 transition-colors"
+                  >
+                    <span className="flex items-center gap-2">
+                      <span className="text-brand-amber">
+                        {selectedUser?.role === 'admin' ? '🔑' : '👤'}
+                      </span>
+                      <span>
+                        {selectedUser 
+                          ? `${selectedUser.name} (${selectedUser.username})` 
+                          : 'اختر الحساب المستهدف...'}
+                      </span>
+                    </span>
+                    <ChevronDown className={`w-4 h-4 text-text-dim transition-transform duration-200 ${showUserDropdown ? 'rotate-180' : ''}`} />
+                  </button>
+
+                  {showUserDropdown && (
+                    <div className="absolute left-0 right-0 top-full mt-1.5 bg-[#1a2027] border border-border-custom rounded-xl shadow-2xl z-50 overflow-hidden py-1 max-h-[180px] overflow-y-auto">
+                      {users.map(u => (
+                        <button
+                          key={u.id}
+                          type="button"
+                          onClick={() => {
+                            setSelectedUser(u);
+                            setAdminUsername(u.username);
+                            setShowUserDropdown(false);
+                          }}
+                          className={`w-full px-4 py-3 text-right flex items-center justify-between text-xs transition-colors cursor-pointer ${
+                            selectedUser?.id === u.id 
+                              ? 'bg-brand-amber/10 text-brand-amber font-bold' 
+                              : 'text-text-main hover:bg-[#232a33]'
+                          }`}
+                        >
+                          <span className="flex items-center gap-2">
+                            <span>{u.role === 'admin' ? '🔑' : '👤'}</span>
+                            <span className="font-bold">{u.name} ({u.username})</span>
+                          </span>
+                          {selectedUser?.id === u.id && <Check className="w-4 h-4 text-brand-amber" />}
+                        </button>
+                      ))}
+                      {users.length === 0 && (
+                        <div className="px-4 py-3 text-text-dim text-xs text-center">لا توجد حسابات مسجلة للمحطة الحالية</div>
+                      )}
+                    </div>
+                  )}
+                </>
+              ) : (
                 <input
                   type="text"
                   value={adminUsername}
                   onChange={(e) => setAdminUsername(e.target.value)}
-                  placeholder="مثال: admin"
+                  placeholder="مثال: admin أو operator_station"
                   required
                   className="w-full bg-panel-alt border border-border-custom text-text-main px-4 py-3 rounded-xl text-sm outline-none focus:border-brand-cyan/60 font-mono text-left font-bold"
                   dir="ltr"
                 />
-              </div>
-            )}
+              )}
+            </div>
 
             {/* Password input */}
             <div className="space-y-1.5">

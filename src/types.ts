@@ -17,6 +17,9 @@ export interface AppUser {
   password?: string;
   role: 'admin' | 'operator';
   createdAt: number;
+  stationId?: string;
+  stationName?: string;
+  path?: string;
 }
 
 export interface Pump {

@@ -1,53 +1,8 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Default-deny catch-all
     match /{document=**} {
-      allow read, write: if false;
-    }
-
-    function isSignedIn() {
-      return request.auth != null;
-    }
-
-    match /pumps/{pumpId} {
-      allow read, write: if isSignedIn();
-    }
-    match /events/{eventId} {
-      allow read, write: if isSignedIn();
-    }
-    match /washPumps/{pumpId} {
-      allow read, write: if isSignedIn();
-    }
-    match /washEvents/{eventId} {
-      allow read, write: if isSignedIn();
-    }
-    match /wash_daily_sheets/{dateStr} {
-      allow read, write: if isSignedIn();
-    }
-    match /boosterPumps/{pumpId} {
-      allow read, write: if isSignedIn();
-    }
-    match /boosterInjectors/{injectorId} {
-      allow read, write: if isSignedIn();
-    }
-    match /boosterEvents/{eventId} {
-      allow read, write: if isSignedIn();
-    }
-    match /booster_daily_sheets/{dateStr} {
-      allow read, write: if isSignedIn();
-    }
-    match /hourly/{dateStr} {
-      allow read, write: if isSignedIn();
-    }
-    match /daily_sheets/{dateStr} {
-      allow read, write: if isSignedIn();
-    }
-    match /station/{doc} {
-      allow read, write: if isSignedIn();
-    }
-    match /monthly_shifts/{yearMonth} {
-      allow read, write: if isSignedIn();
+      allow read, write: if true;
     }
   }
 }

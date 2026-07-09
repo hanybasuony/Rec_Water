@@ -20,29 +20,45 @@ import {
   deleteDoc 
 } from 'firebase/firestore';
 import { db } from '../firebase';
-import { AppUser } from '../types';
+import { AppUser, Station } from '../types';
 
 interface UsersTabProps {
   selectedStationId: string;
   users: AppUser[];
   currentUser: AppUser | null;
   setErrorMessage: (msg: string) => void;
+  stations: Station[];
 }
 
 export function UsersTab({ 
   selectedStationId, 
   users, 
   currentUser, 
-  setErrorMessage 
+  setErrorMessage,
+  stations
 }: UsersTabProps) {
   // Form state
   const [name, setName] = useState('');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [role, setRole] = useState<'admin' | 'operator'>('operator');
+  const [assignedStationId, setAssignedStationId] = useState(selectedStationId);
   
   // Editing state
   const [editingUserId, setEditingUserId] = useState<string | null>(null);
+
+  // Success message state
+  const [successMessage, setSuccessMessage] = useState('');
+
+  // Custom delete confirmation modal state
+  const [deleteConfirmUser, setDeleteConfirmUser] = useState<AppUser | null>(null);
+
+  // Sync assigned station if the selected station in header changes
+  React.useEffect(() => {
+    if (!editingUserId) {
+      setAssignedStationId(selectedStationId);
+    }
+  }, [selectedStationId, editingUserId]);
   
   // Show/hide passwords
   const [showPasswords, setShowPasswords] = useState<{ [userId: string]: boolean }>({});
@@ -73,50 +89,123 @@ export function UsersTab({
         return;
       }
 
+      // Ensure only one admin account is allowed for the ENTIRE application
+      if (role === 'admin') {
+        const adminExists = users.some(u => 
+          u.role === 'admin' && 
+          u.id !== editingUserId
+        );
+        if (adminExists) {
+          setErrorMessage('يُسمح بوجود حساب مدير (أدمن) واحد فقط للتطبيق بالكامل.');
+          return;
+        }
+      }
+
+      // Ensure each station has only one user account total (regardless of role)
+      const stationUserExists = users.some(u => 
+        u.stationId === assignedStationId && 
+        u.id !== editingUserId
+      );
+      if (stationUserExists) {
+        setErrorMessage('يُسمح بحساب مستخدم واحد فقط لكل محطة.');
+        return;
+      }
+
+      const assignedStation = stations.find(s => s.id === assignedStationId) || stations.find(s => s.id === selectedStationId) || { name: 'المحطة الحالية' };
+      const stName = (assignedStation as any).name || 'المحطة الحالية';
+
+      const isEditing = !!editingUserId;
       if (editingUserId) {
         // Edit existing user
-        const userRef = doc(db, 'stations', selectedStationId, 'users', editingUserId);
-        await updateDoc(userRef, {
-          name: name.trim(),
-          username: cleanUsername,
-          password: password.trim(),
-          role: role
-        });
+        const oldUser = users.find(u => u.id === editingUserId);
+        const oldStationId = oldUser?.stationId || selectedStationId;
+
+        // If the station was changed, delete from old subcollection and save in new subcollection!
+        if (oldStationId !== assignedStationId) {
+          // Delete from old subcollection
+          await deleteDoc(doc(db, 'stations', oldStationId, 'users', editingUserId));
+          
+          // Set in new subcollection
+          const newUserRef = doc(db, 'stations', assignedStationId, 'users', editingUserId);
+          await setDoc(newUserRef, {
+            id: editingUserId,
+            name: name.trim(),
+            username: cleanUsername,
+            password: password.trim(),
+            role: role,
+            stationId: assignedStationId,
+            stationName: stName,
+            createdAt: oldUser?.createdAt || Date.now()
+          });
+        } else {
+          // Stay in the same station
+          const userRef = doc(db, 'stations', assignedStationId, 'users', editingUserId);
+          await setDoc(userRef, {
+            id: editingUserId,
+            name: name.trim(),
+            username: cleanUsername,
+            password: password.trim(),
+            role: role,
+            stationId: assignedStationId,
+            stationName: stName,
+            createdAt: oldUser?.createdAt || Date.now()
+          }, { merge: true });
+        }
         setEditingUserId(null);
       } else {
         // Add new user
         const newId = Math.random().toString(36).slice(2, 10);
-        const userRef = doc(db, 'stations', selectedStationId, 'users', newId);
+        const userRef = doc(db, 'stations', assignedStationId, 'users', newId);
         await setDoc(userRef, {
           id: newId,
           name: name.trim(),
           username: cleanUsername,
           password: password.trim(),
           role: role,
+          stationId: assignedStationId,
+          stationName: stName,
           createdAt: Date.now()
         });
       }
+
+      // Show temporary success message
+      setSuccessMessage(isEditing ? 'تم حفظ تعديلات الحساب بنجاح!' : 'تم إضافة الحساب الجديد بنجاح!');
+      setErrorMessage('');
+      setTimeout(() => setSuccessMessage(''), 4000);
 
       // Reset form
       setName('');
       setUsername('');
       setPassword('');
       setRole('operator');
+      setAssignedStationId(selectedStationId);
     } catch (err: any) {
       console.error("Error saving user:", err);
       setErrorMessage(`حدث خطأ أثناء حفظ الحساب: ${err.message || err}`);
+      setSuccessMessage('');
     }
   };
 
   const handleEditClick = (user: AppUser) => {
+    setErrorMessage('');
+    setSuccessMessage('');
     setEditingUserId(user.id);
     setName(user.name);
     setUsername(user.username);
     setPassword(user.password || '');
     setRole(user.role);
+    setAssignedStationId(user.stationId || selectedStationId);
+
+    // Smooth scroll to the form section
+    setTimeout(() => {
+      const element = document.getElementById('user-form-section');
+      if (element) {
+        element.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    }, 100);
   };
 
-  const handleDeleteUser = async (userId: string) => {
+  const handleDeleteUser = (userId: string) => {
     if (userId === currentUser?.id) {
       setErrorMessage('لا يمكنك حذف حسابك الحالي أثناء تسجيل الدخول.');
       return;
@@ -128,15 +217,27 @@ export function UsersTab({
       return;
     }
 
-    if (!window.confirm('هل أنت متأكد من رغبتك في حذف هذا الحساب نهائياً؟')) {
-      return;
-    }
+    setDeleteConfirmUser(userToDelete || null);
+  };
 
+  const confirmDeleteUser = async () => {
+    if (!deleteConfirmUser) return;
     try {
-      await deleteDoc(doc(db, 'stations', selectedStationId, 'users', userId));
+      const userName = deleteConfirmUser.name;
+      if (deleteConfirmUser.path) {
+        await deleteDoc(doc(db, deleteConfirmUser.path));
+      } else {
+        const userStationId = deleteConfirmUser.stationId || selectedStationId;
+        await deleteDoc(doc(db, 'stations', userStationId, 'users', deleteConfirmUser.id));
+      }
+      setDeleteConfirmUser(null);
+      setSuccessMessage(`تم حذف حساب المستخدم "${userName}" بنجاح.`);
+      setErrorMessage('');
+      setTimeout(() => setSuccessMessage(''), 4000);
     } catch (err: any) {
       console.error("Error deleting user:", err);
       setErrorMessage(`حدث خطأ أثناء حذف الحساب: ${err.message || err}`);
+      setSuccessMessage('');
     }
   };
 
@@ -146,6 +247,7 @@ export function UsersTab({
     setUsername('');
     setPassword('');
     setRole('operator');
+    setAssignedStationId(selectedStationId);
   };
 
   return (
@@ -159,17 +261,29 @@ export function UsersTab({
           </div>
           <div>
             <h2 className="text-xl font-black text-text-main">👥 إدارة حسابات المستخدمين والمناوبين</h2>
-            <p className="text-text-dim text-xs mt-1.5 leading-relaxed">
-              هنا يمكنك إضافة وإدارة الحسابات المسموح لها بالدخول للمحطة الحالية. لكل حساب كلمة مرور وصلاحية محددة. 
-              المدير (الأدمن) يمكنه تعديل كافة البيانات وإضافة طلمبات أو محطات، بينما المشغل (المناوب) يقوم بتسجيل الورديات ومتابعة الحالة فقط.
-            </p>
+            <div className="text-text-dim text-xs mt-1.5 leading-relaxed space-y-1">
+              <p>هنا يمكنك إضافة وإدارة الحسابات المسموح لها بالدخول للمنظومة.</p>
+              <div className="flex flex-wrap gap-2 pt-1 font-bold">
+                <span className="bg-brand-amber/10 border border-brand-amber/20 text-brand-amber px-2 py-0.5 rounded-md text-[11px]">
+                  🔒 يُسمح بحساب مدير (أدمن) واحد فقط للتطبيق بالكامل
+                </span>
+                <span className="bg-brand-cyan/10 border border-brand-cyan/20 text-brand-cyan px-2 py-0.5 rounded-md text-[11px]">
+                  📍 يُسمح بمستخدم واحد فقط لكل محطة
+                </span>
+              </div>
+            </div>
           </div>
         </div>
       </section>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* User Form */}
-        <section className="lg:col-span-5 bg-panel-alt/40 border border-border-custom/80 rounded-2xl p-6 h-fit">
+        <section id="user-form-section" className="lg:col-span-5 bg-panel-alt/40 border border-border-custom/80 rounded-2xl p-6 h-fit transition-all duration-300">
+          {successMessage && (
+            <div className="mb-4 p-3 bg-brand-cyan/15 border border-brand-cyan/30 text-brand-cyan rounded-xl text-xs font-bold text-center animate-pulse">
+              ✨ {successMessage}
+            </div>
+          )}
           <div className="border-b border-border-custom/50 pb-4 mb-5 flex items-center justify-between">
             <h3 className="text-sm font-black text-text-main flex items-center gap-2">
               <UserPlus className="w-4 h-4 text-brand-cyan" />
@@ -267,6 +381,24 @@ export function UsersTab({
               </div>
             </div>
 
+            {/* Assigned Station */}
+            <div className="flex flex-col gap-1.5">
+              <label className="text-xs font-bold text-text-dim flex items-center gap-1">
+                <span className="text-brand-cyan">📍</span> المحطة المختص عنها (ربط الحساب بالمحطة)
+              </label>
+              <select
+                value={assignedStationId}
+                onChange={(e) => setAssignedStationId(e.target.value)}
+                className="bg-panel border border-border-custom text-text-main px-3 py-2.5 rounded-lg text-sm outline-none focus:border-brand-cyan/60 cursor-pointer"
+              >
+                {stations.map(st => (
+                  <option key={st.id} value={st.id}>
+                    {st.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
             {/* Submit Button */}
             <button
               type="submit"
@@ -289,6 +421,7 @@ export function UsersTab({
               <thead>
                 <tr className="bg-panel-alt/80 border-b border-border-custom/80 text-text-dim font-bold">
                   <th className="py-3 px-4">الاسم بالكامل</th>
+                  <th className="py-3 px-4">المحطة المختصة</th>
                   <th className="py-3 px-4">اسم المستخدم</th>
                   <th className="py-3 px-4">كلمة المرور</th>
                   <th className="py-3 px-4 text-center">الصلاحية</th>
@@ -301,6 +434,7 @@ export function UsersTab({
                   const isCurrent = user.id === currentUser?.id;
                   const isSelfAndAdmin = user.role === 'admin' && user.username === 'admin' && user.id === 'default-admin';
                   const isPassVisible = !!showPasswords[user.id];
+                  const userStationName = user.role === 'admin' ? 'مدير عام المنطقة' : (user.stationName || stations.find(s => s.id === (user.stationId || selectedStationId))?.name || 'المحطة الرئيسية');
 
                   return (
                     <tr 
@@ -321,6 +455,13 @@ export function UsersTab({
                             )}
                           </span>
                         </div>
+                      </td>
+
+                      {/* Station */}
+                      <td className="py-3.5 px-4">
+                        <span className="inline-flex items-center gap-1 bg-brand-cyan/5 border border-brand-cyan/10 px-2 py-1 rounded-lg text-brand-cyan text-[11px] font-bold">
+                          📍 {userStationName}
+                        </span>
                       </td>
 
                       {/* Username */}
@@ -389,6 +530,32 @@ export function UsersTab({
           </div>
         </section>
       </div>
+
+      {/* Delete User Confirmation Modal */}
+      {deleteConfirmUser && (
+        <div className="fixed inset-0 bg-black/75 flex items-center justify-center z-50 p-4" dir="rtl">
+          <div className="bg-panel border border-border-custom rounded-xl p-6 w-full max-w-sm shadow-2xl">
+            <h3 className="text-base font-extrabold text-text-main mb-2">حذف حساب التشغيل</h3>
+            <p className="text-text-dim text-xs mb-5 leading-relaxed font-bold">
+              هل أنت متأكد من رغبتك في حذف حساب المستخدم <span className="text-brand-red font-bold">"{deleteConfirmUser.name}"</span> نهائياً؟ لا يمكن التراجع عن هذا الإجراء.
+            </p>
+            <div className="flex justify-end gap-2.5">
+              <button 
+                onClick={() => setDeleteConfirmUser(null)} 
+                className="bg-panel-alt border border-border-custom text-text-main px-4 py-2 rounded-md text-xs font-bold cursor-pointer hover:bg-panel-alt/80 transition-colors"
+              >
+                إلغاء
+              </button>
+              <button 
+                onClick={confirmDeleteUser} 
+                className="bg-brand-red text-white px-4 py-2 rounded-md text-xs font-bold cursor-pointer hover:bg-brand-red/80 transition-colors"
+              >
+                تأكيد الحذف
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

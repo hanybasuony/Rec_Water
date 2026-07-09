@@ -33,7 +33,8 @@ import {
   query, 
   orderBy, 
   limit,
-  getDocs
+  getDocs,
+  collectionGroup
 } from 'firebase/firestore';
 import { db } from './firebase';
 import { Pump, PumpEvent, HourlyLog, DailySheet, DailySheetRow, Station, AppUser } from './types';
@@ -319,61 +320,311 @@ export default function App() {
 
   // Real-time listener for Users (seeding if empty)
   useEffect(() => {
-    const unsubscribe = onSnapshot(collection(db, 'stations', selectedStationId, 'users'), (snapshot) => {
-      const list: AppUser[] = [];
-      snapshot.forEach((d) => {
-        list.push({ id: d.id, ...d.data() } as AppUser);
+    let unsubscribe: () => void;
+
+    if (currentUser?.role === 'admin') {
+      // Admin sees ALL users from all stations across the system
+      unsubscribe = onSnapshot(collectionGroup(db, 'users'), (snapshot) => {
+        const list: AppUser[] = [];
+        snapshot.forEach((d) => {
+          const data = d.data();
+          const parentStationId = d.ref.parent.parent?.id || '';
+          list.push({ 
+            id: d.id, 
+            path: d.ref.path,
+            ...data,
+            stationId: data.stationId || parentStationId
+          } as AppUser);
+        });
+        // Sort in memory by createdAt
+        list.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+
+        // In-memory corrections and filtering
+        let processedList = list.map(u => {
+          if (u.id === 'default-admin') {
+            return {
+              ...u,
+              name: 'مدير عام المنطقة',
+              stationName: 'مدير عام المنطقة',
+              role: 'admin' as const
+            };
+          }
+          return u;
+        });
+
+        processedList = processedList.filter(u => {
+          if (u.id === 'default-admin') return true;
+          if (u.role === 'admin') return false; // Only one admin is allowed
+          if (u.name === 'مدير عام المحطة' || u.name === 'مدير عام المحطه' || u.name?.includes('مدير عام المحطة') || u.name?.includes('مدير عام المحطه')) {
+            return false;
+          }
+          return true;
+        });
+
+        // Deduplicate list by id (keeping the first/main one)
+        const uniqueList: AppUser[] = [];
+        const seenIds = new Set<string>();
+        for (const u of processedList) {
+          if (!seenIds.has(u.id)) {
+            seenIds.add(u.id);
+            uniqueList.push(u);
+          }
+        }
+
+        setUsers(uniqueList);
+
+        // Auto-correct default admin properties to 'مدير عام المنطقة' in Firestore
+        const defaultAdmin = list.find(u => u.id === 'default-admin' && (u.stationId === 'main-station' || !u.stationId));
+        if (defaultAdmin && (defaultAdmin.name !== 'مدير عام المنطقة' || defaultAdmin.stationName !== 'مدير عام المنطقة')) {
+          setDoc(doc(db, 'stations', 'main-station', 'users', 'default-admin'), {
+            name: 'مدير عام المنطقة',
+            stationName: 'مدير عام المنطقة'
+          }, { merge: true });
+        }
+
+        // Delete default-admin if it resides in any station other than 'main-station'
+        const redundantDefaultAdmins = list.filter(u => u.id === 'default-admin' && u.stationId && u.stationId !== 'main-station');
+        redundantDefaultAdmins.forEach(async (u) => {
+          try {
+            if (u.path) {
+              await deleteDoc(doc(db, u.path));
+            } else {
+              await deleteDoc(doc(db, 'stations', u.stationId || 'main-station', 'users', 'default-admin'));
+            }
+          } catch (e) {
+            console.error("Error deleting redundant default-admin:", e);
+          }
+        });
+
+        // Delete any other admins or users with the name 'مدير عام المحطة' across the entire system from Firestore
+        const otherAdmins = list.filter(u => 
+          (u.role === 'admin' && u.id !== 'default-admin') || 
+          u.name === 'مدير عام المحطة' || 
+          u.name === 'مدير عام المحطه' || 
+          u.name?.includes('مدير عام المحطة') || 
+          u.name?.includes('مدير عام المحطه')
+        );
+        if (otherAdmins.length > 0) {
+          otherAdmins.forEach(async (otherAdmin) => {
+            if (otherAdmin.id !== 'default-admin') {
+              if (otherAdmin.path) {
+                await deleteDoc(doc(db, otherAdmin.path));
+              } else {
+                await deleteDoc(doc(db, 'stations', otherAdmin.stationId || 'main-station', 'users', otherAdmin.id));
+              }
+            }
+          });
+        }
+      }, (error) => {
+        console.error("Collection group users listener error:", error);
+        setErrorMessage(`خطأ في جلب حسابات المستخدمين العامة: ${error.message}`);
       });
-      setUsers(list);
+    } else {
+      // Normal flow or Login Screen: fetch users for the selected station
+      // Also fetch default-admin to allow admin login at any station
+      const defaultAdminRef = doc(db, 'stations', 'main-station', 'users', 'default-admin');
+      let adminSnapData: any = null;
+      let stationSnapshot: any = null;
 
-      // If empty, auto-populate default admin and default operators
-      if (snapshot.empty) {
-        const adminId = 'default-admin';
-        const op1Id = 'default-op1';
-        const op2Id = 'default-op2';
-
-        setDoc(doc(db, 'stations', selectedStationId, 'users', adminId), {
-          id: adminId,
-          username: 'admin',
-          name: 'مدير عام المحطة',
-          password: 'admin',
-          role: 'admin',
-          createdAt: Date.now()
+      const handleUpdate = (adminData: any, snapshot: any) => {
+        if (!snapshot) return;
+        const list: AppUser[] = [];
+        snapshot.forEach((d: any) => {
+          const data = d.data();
+          const parentStationId = d.ref.parent.parent?.id || '';
+          list.push({ 
+            id: d.id, 
+            path: d.ref.path,
+            ...data,
+            stationId: data.stationId || parentStationId
+          } as AppUser);
         });
 
-        setDoc(doc(db, 'stations', selectedStationId, 'users', op1Id), {
-          id: op1Id,
-          username: 'operator1',
-          name: 'المناوب أسامة',
-          password: '1234',
-          role: 'operator',
-          createdAt: Date.now() + 1000
+        // Add default-admin if not present in the list
+        if (adminData && !list.some(u => u.id === 'default-admin')) {
+          list.push({
+            id: 'default-admin',
+            path: defaultAdminRef.path,
+            stationId: 'main-station',
+            ...adminData
+          } as AppUser);
+        }
+
+        // Sort in memory by createdAt
+        list.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+
+        // In-memory corrections and filtering
+        let processedList = list.map(u => {
+          if (u.id === 'default-admin') {
+            return {
+              ...u,
+              name: 'مدير عام المنطقة',
+              stationName: 'مدير عام المنطقة',
+              role: 'admin' as const
+            };
+          }
+          return u;
         });
 
-        setDoc(doc(db, 'stations', selectedStationId, 'users', op2Id), {
-          id: op2Id,
-          username: 'operator2',
-          name: 'المناوب بلال',
-          password: '1234',
-          role: 'operator',
-          createdAt: Date.now() + 2000
+        processedList = processedList.filter(u => {
+          if (u.id === 'default-admin') return true;
+          if (u.role === 'admin') return false; // Only one admin is allowed
+          if (u.name === 'مدير عام المحطة' || u.name === 'مدير عام المحطه' || u.name?.includes('مدير عام المحطة') || u.name?.includes('مدير عام المحطه')) {
+            return false;
+          }
+          return true;
         });
-      }
-    }, (error) => {
-      console.error("Users listener error:", error);
-      setErrorMessage(`خطأ في جلب حسابات المستخدمين: ${error.message}`);
-    });
+
+        // Deduplicate list by id (keeping the first/main one)
+        const uniqueList: AppUser[] = [];
+        const seenIds = new Set<string>();
+        for (const u of processedList) {
+          if (!seenIds.has(u.id)) {
+            seenIds.add(u.id);
+            uniqueList.push(u);
+          }
+        }
+
+        setUsers(uniqueList);
+
+        // Auto-correct default admin properties to 'مدير عام المنطقة' in Firestore
+        const defaultAdmin = list.find(u => u.id === 'default-admin' && (u.stationId === 'main-station' || !u.stationId));
+        if (defaultAdmin && (defaultAdmin.name !== 'مدير عام المنطقة' || defaultAdmin.stationName !== 'مدير عام المنطقة')) {
+          setDoc(doc(db, 'stations', 'main-station', 'users', 'default-admin'), {
+            name: 'مدير عام المنطقة',
+            stationName: 'مدير عام المنطقة'
+          }, { merge: true });
+        }
+
+        // Delete default-admin if it resides in any station other than 'main-station'
+        const redundantDefaultAdmins = list.filter(u => u.id === 'default-admin' && u.stationId && u.stationId !== 'main-station');
+        redundantDefaultAdmins.forEach(async (u) => {
+          try {
+            if (u.path) {
+              await deleteDoc(doc(db, u.path));
+            } else {
+              await deleteDoc(doc(db, 'stations', u.stationId || 'main-station', 'users', 'default-admin'));
+            }
+          } catch (e) {
+            console.error("Error deleting redundant default-admin:", e);
+          }
+        });
+
+        // Delete any other admins or users with the name 'مدير عام المحطة' at this station if any exist in Firestore
+        const otherAdmins = list.filter(u => 
+          (u.role === 'admin' && u.id !== 'default-admin') || 
+          u.name === 'مدير عام المحطة' || 
+          u.name === 'مدير عام المحطه' || 
+          u.name?.includes('مدير عام المحطة') || 
+          u.name?.includes('مدير عام المحطه')
+        );
+        if (otherAdmins.length > 0) {
+          otherAdmins.forEach(async (otherAdmin) => {
+            if (otherAdmin.id !== 'default-admin') {
+              if (otherAdmin.path) {
+                await deleteDoc(doc(db, otherAdmin.path));
+              } else {
+                await deleteDoc(doc(db, 'stations', otherAdmin.stationId || 'main-station', 'users', otherAdmin.id));
+              }
+            }
+          });
+        }
+
+        // If empty, auto-populate default user (only 1 user per station)
+        if (snapshot.empty) {
+          const stationObj = stations.find(s => s.id === selectedStationId);
+          const stName = stationObj?.name || 'المحطة الحالية';
+
+          if (selectedStationId === 'main-station') {
+            // Seed exactly ONE Admin for the main station (the only system-wide admin)
+            const adminId = 'default-admin';
+            setDoc(doc(db, 'stations', selectedStationId, 'users', adminId), {
+              id: adminId,
+              username: 'admin',
+              name: 'مدير عام المنطقة',
+              password: 'admin',
+              role: 'admin',
+              createdAt: Date.now(),
+              stationId: selectedStationId,
+              stationName: 'مدير عام المنطقة'
+            });
+          } else {
+            // Seed exactly ONE Operator for any other station
+            const opId = `default-op-${selectedStationId}`;
+            setDoc(doc(db, 'stations', selectedStationId, 'users', opId), {
+              id: opId,
+              username: `operator_${selectedStationId.replace(/[^a-zA-Z0-9]/g, '')}`,
+              name: `مشغل محطة ${stName}`,
+              password: '1234',
+              role: 'operator',
+              createdAt: Date.now(),
+              stationId: selectedStationId,
+              stationName: stName
+            });
+          }
+        }
+      };
+
+      const unsubAdmin = onSnapshot(defaultAdminRef, (adminSnap) => {
+        adminSnapData = adminSnap.exists() ? adminSnap.data() : null;
+        handleUpdate(adminSnapData, stationSnapshot);
+      }, (error) => {
+        console.error("Default admin doc listener error:", error);
+      });
+
+      const unsubUsers = onSnapshot(collection(db, 'stations', selectedStationId, 'users'), (snapshot) => {
+        stationSnapshot = snapshot;
+        handleUpdate(adminSnapData, stationSnapshot);
+      }, (error) => {
+        console.error("Users listener error:", error);
+        setErrorMessage(`خطأ في جلب حسابات المستخدمين: ${error.message}`);
+      });
+
+      unsubscribe = () => {
+        unsubAdmin();
+        unsubUsers();
+      };
+    }
+
     return () => unsubscribe();
-  }, [selectedStationId]);
+  }, [selectedStationId, currentUser, stations]);
 
   // Automatically sync active operator with logged-in user
   useEffect(() => {
     if (currentUser) {
-      setOperator(currentUser.name);
+      let correctedName = currentUser.name;
+      if (currentUser.id === 'default-admin' || currentUser.role === 'admin') {
+        correctedName = 'مدير عام المنطقة';
+      }
+      
+      if (currentUser.name !== correctedName) {
+        setCurrentUser(prev => prev ? { ...prev, name: correctedName } : null);
+      }
+      setOperator(correctedName);
     } else {
       setOperator('');
     }
   }, [currentUser]);
+
+  // Sync currentUser state to localStorage
+  useEffect(() => {
+    if (currentUser) {
+      localStorage.setItem('currentUser', JSON.stringify(currentUser));
+    } else {
+      localStorage.removeItem('currentUser');
+    }
+  }, [currentUser]);
+
+  // Security enforcement: Force non-admin users to stay on their assigned station
+  useEffect(() => {
+    if (currentUser && currentUser.role !== 'admin') {
+      const userStationId = currentUser.stationId;
+      if (userStationId && selectedStationId !== userStationId) {
+        setSelectedStationId(userStationId);
+        localStorage.setItem('selectedStationId', userStationId);
+      }
+    }
+  }, [currentUser, selectedStationId]);
 
   // Real-time listener for the 24-hour Daily Sheet log
   useEffect(() => {
@@ -1073,68 +1324,80 @@ export default function App() {
           <div className="flex flex-col gap-1.5 min-w-[200px] flex-1 md:flex-initial relative">
             <label className="text-xs font-bold text-text-dim">المحطة الحالية</label>
             <div className="relative">
-              <button 
-                type="button"
-                onClick={() => setIsStationSelectorOpen(!isStationSelectorOpen)}
-                className="w-full bg-panel-alt border border-border-custom text-text-main px-3 py-2 rounded-md text-sm outline-none flex items-center justify-between font-bold cursor-pointer hover:border-brand-cyan/60 transition-colors"
-              >
-                <span className="flex items-center gap-2">
-                  <span className="text-brand-cyan">📍</span>
-                  {stationName || 'المحطة الرئيسية'}
-                </span>
-                <span className={`text-[10px] transition-transform duration-200 ${isStationSelectorOpen ? 'rotate-180' : ''}`}>▼</span>
-              </button>
+              {currentUser?.role === 'admin' ? (
+                <>
+                  <button 
+                    type="button"
+                    onClick={() => setIsStationSelectorOpen(!isStationSelectorOpen)}
+                    className="w-full bg-panel-alt border border-border-custom text-text-main px-3 py-2 rounded-md text-sm outline-none flex items-center justify-between font-bold cursor-pointer hover:border-brand-cyan/60 transition-colors"
+                  >
+                    <span className="flex items-center gap-2">
+                      <span className="text-brand-cyan">📍</span>
+                      {stationName || 'المحطة الرئيسية'}
+                    </span>
+                    <span className={`text-[10px] transition-transform duration-200 ${isStationSelectorOpen ? 'rotate-180' : ''}`}>▼</span>
+                  </button>
 
-              {isStationSelectorOpen && (
-                <div className="absolute right-0 top-full mt-1.5 w-full bg-[#242a32] border border-[#3a4149] rounded-lg shadow-2xl z-50 overflow-hidden py-1" style={{ minWidth: '220px' }}>
-                  <div className="max-h-[220px] overflow-y-auto">
-                    {stations.map(st => (
-                      <div 
-                        key={st.id}
-                        className={`w-full px-3 py-2.5 text-right flex items-center justify-between text-xs transition-colors cursor-pointer ${
-                          selectedStationId === st.id 
-                            ? 'bg-brand-cyan/10 text-brand-cyan font-bold' 
-                            : 'text-text-main hover:bg-[#2c333c]'
-                        }`}
-                        onClick={() => {
-                          setSelectedStationId(st.id);
-                          localStorage.setItem('selectedStationId', st.id);
-                          setIsStationSelectorOpen(false);
-                        }}
-                      >
-                        <div className="flex flex-col gap-0.5">
-                          <span className="font-bold">{st.name}</span>
-                          <span className="text-[10px] text-text-dim">مدير المحطة: {st.operator || '—'}</span>
-                        </div>
-                        {stations.length > 1 && currentUser?.role === 'admin' && (
+                  {isStationSelectorOpen && (
+                    <div className="absolute right-0 top-full mt-1.5 w-full bg-[#242a32] border border-[#3a4149] rounded-lg shadow-2xl z-50 overflow-hidden py-1" style={{ minWidth: '220px' }}>
+                      <div className="max-h-[220px] overflow-y-auto">
+                        {stations.map(st => (
+                          <div 
+                            key={st.id}
+                            className={`w-full px-3 py-2.5 text-right flex items-center justify-between text-xs transition-colors cursor-pointer ${
+                              selectedStationId === st.id 
+                                ? 'bg-brand-cyan/10 text-brand-cyan font-bold' 
+                                : 'text-text-main hover:bg-[#2c333c]'
+                            }`}
+                            onClick={() => {
+                              setSelectedStationId(st.id);
+                              localStorage.setItem('selectedStationId', st.id);
+                              setIsStationSelectorOpen(false);
+                            }}
+                          >
+                            <div className="flex flex-col gap-0.5">
+                              <span className="font-bold">{st.name}</span>
+                              <span className="text-[10px] text-text-dim">مدير المحطة: {st.operator || '—'}</span>
+                            </div>
+                            {stations.length > 1 && currentUser?.role === 'admin' && (
+                              <button 
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setShowDeleteStationModal(st);
+                                }}
+                                className="text-text-dim hover:text-brand-red p-1 transition-colors rounded hover:bg-black/20"
+                                title="حذف المحطة"
+                              >
+                                ✕
+                              </button>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                      
+                      {currentUser?.role === 'admin' && (
+                        <div className="border-t border-border-custom/50 mt-1 pt-1 px-1">
                           <button 
                             type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setShowDeleteStationModal(st);
-                            }}
-                            className="text-text-dim hover:text-brand-red p-1 transition-colors rounded hover:bg-black/20"
-                            title="حذف المحطة"
+                            onClick={() => setShowAddStationModal(true)}
+                            className="w-full bg-brand-cyan/10 hover:bg-brand-cyan/20 text-brand-cyan text-xs font-bold py-2 px-3 rounded-md flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
                           >
-                            ✕
+                            <Plus className="w-3.5 h-3.5" />
+                            إضافة محطة جديدة
                           </button>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                  
-                  {currentUser?.role === 'admin' && (
-                    <div className="border-t border-border-custom/50 mt-1 pt-1 px-1">
-                      <button 
-                        type="button"
-                        onClick={() => setShowAddStationModal(true)}
-                        className="w-full bg-brand-cyan/10 hover:bg-brand-cyan/20 text-brand-cyan text-xs font-bold py-2 px-3 rounded-md flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
-                      >
-                        <Plus className="w-3.5 h-3.5" />
-                        إضافة محطة جديدة
-                      </button>
+                        </div>
+                      )}
                     </div>
                   )}
+                </>
+              ) : (
+                <div className="w-full bg-panel-alt/50 border border-border-custom/50 text-text-dim px-3 py-2 rounded-md text-sm flex items-center justify-between font-bold select-none cursor-not-allowed opacity-80">
+                  <span className="flex items-center gap-2">
+                    <span className="text-brand-cyan/60">📍</span>
+                    {stationName || 'المحطة الرئيسية'}
+                  </span>
+                  <span className="text-[10px] bg-brand-cyan/15 text-brand-cyan px-2 py-0.5 rounded-full text-[9px] font-bold">🔒 مخصصة</span>
                 </div>
               )}
             </div>
@@ -1567,6 +1830,7 @@ export default function App() {
           users={users} 
           currentUser={currentUser} 
           setErrorMessage={setErrorMessage} 
+          stations={stations}
         />
       )}
 
