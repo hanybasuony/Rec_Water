@@ -21,7 +21,13 @@ import {
   Printer, 
   FileDown, 
   Eye,
-  Droplet
+  Droplet,
+  ChevronDown,
+  Check,
+  LogOut,
+  MapPin,
+  Shield,
+  Sliders
 } from 'lucide-react';
 import { 
   collection, 
@@ -1274,244 +1280,309 @@ export default function App() {
   }
 
   return (
-    <div className="max-w-6xl mx-auto px-4 py-8" id="appRoot">
-      {/* User Session Bar */}
-      <div className="flex flex-col sm:flex-row justify-between items-center bg-[#151a21]/80 border border-border-custom/80 px-4 py-2.5 rounded-xl mb-6 gap-3 no-print" dir="rtl">
-        <div className="flex items-center gap-2">
-          <span className="text-[10px] uppercase font-black tracking-widest text-text-dim">المستخدم الحالي:</span>
-          <span className="text-xs font-black text-text-main flex items-center gap-1.5">
-            👤 {currentUser?.name}
-            <span className={`text-[9px] font-black px-2 py-0.5 rounded-full ${
-              currentUser?.role === 'admin' 
-                ? 'bg-brand-amber/15 text-brand-amber border border-brand-amber/20' 
-                : 'bg-brand-cyan/15 text-brand-cyan border border-brand-cyan/20'
-            }`}>
-              {currentUser?.role === 'admin' ? '🔑 مدير المحطة (الأدمن)' : '⚙️ مسؤول الوردية (المناوب)'}
-            </span>
-          </span>
-        </div>
+    <div className="max-w-7xl mx-auto px-4 py-8" id="appRoot">
+      {/* Unified Premium Dashboard Header */}
+      <header className="bg-gradient-to-b from-[#131922] to-[#1a212c] border border-border-custom shadow-2xl rounded-2xl p-6 mb-8 relative overflow-hidden no-print" id="mainHeader" dir="rtl">
+        {/* Subtle Decorative Grid Glow */}
+        <div className="absolute top-0 right-0 w-96 h-96 bg-brand-cyan/5 rounded-full blur-3xl pointer-events-none -mr-20 -mt-20"></div>
+        <div className="absolute bottom-0 left-0 w-80 h-80 bg-brand-amber/5 rounded-full blur-3xl pointer-events-none -ml-20 -mb-20"></div>
         
-        <div className="flex items-center gap-3 text-xs">
-          <span className="text-text-dim text-[10px] font-medium font-sans">المحطة النشطة: <span className="text-brand-cyan font-bold">{stationName || 'المحطة الرئيسية'}</span></span>
-          <span className="text-border-custom">|</span>
-          <button
-            onClick={() => {
-              setCurrentUser(null);
-              localStorage.removeItem('currentUser');
-            }}
-            className="text-red-400 font-extrabold hover:text-red-300 bg-red-950/20 hover:bg-red-950/40 px-3 py-1.5 rounded-lg border border-red-500/20 cursor-pointer flex items-center gap-1.5 transition-all text-[11px]"
-          >
-            🚪 تسجيل الخروج
-          </button>
-        </div>
-      </div>
-
-      {/* Header Panel */}
-      <header className="flex flex-col md:flex-row justify-between items-start md:items-end gap-6 border-b-2 border-border-custom pb-6 mb-8 no-print" id="mainHeader">
-        <div className="flex items-center gap-4">
-          <div className="w-[64px] h-[64px] rounded-full overflow-hidden bg-panel/30 border-2 border-brand-cyan/40 p-0.5 flex items-center justify-center shadow-lg shrink-0">
-            <img src={logoUrl} alt="Logo" className="w-full h-full object-cover rounded-full" referrerPolicy="no-referrer" />
-          </div>
-          <div>
-            <h1 className="text-2xl font-black text-text-main tracking-wide">معدلات ومؤشرات التشغيل</h1>
-            <p className="text-text-dim text-xs mt-1">متابعة حالة التشغيل، ساعات العمل، وسجل الأحداث لمحطات المياه والصرف</p>
-            {stationName && <p className="text-brand-cyan font-bold text-sm mt-1.5">📍 {stationName}</p>}
-          </div>
-        </div>
-        
-        <div className="flex flex-wrap gap-4 w-full md:w-auto items-end">
-          {/* Station Selector Dropdown */}
-          <div className="flex flex-col gap-1.5 min-w-[200px] flex-1 md:flex-initial relative">
-            <label className="text-xs font-bold text-text-dim">المحطة الحالية</label>
-            <div className="relative">
-              {currentUser?.role === 'admin' ? (
-                <>
-                  <button 
-                    type="button"
-                    onClick={() => setIsStationSelectorOpen(!isStationSelectorOpen)}
-                    className="w-full bg-panel-alt border border-border-custom text-text-main px-3 py-2 rounded-md text-sm outline-none flex items-center justify-between font-bold cursor-pointer hover:border-brand-cyan/60 transition-colors"
-                  >
-                    <span className="flex items-center gap-2">
-                      <span className="text-brand-cyan">📍</span>
-                      {stationName || 'المحطة الرئيسية'}
-                    </span>
-                    <span className={`text-[10px] transition-transform duration-200 ${isStationSelectorOpen ? 'rotate-180' : ''}`}>▼</span>
-                  </button>
-
-                  {isStationSelectorOpen && (
-                    <div className="absolute right-0 top-full mt-1.5 w-full bg-[#242a32] border border-[#3a4149] rounded-lg shadow-2xl z-50 overflow-hidden py-1" style={{ minWidth: '220px' }}>
-                      <div className="max-h-[220px] overflow-y-auto">
-                        {stations.map(st => (
-                          <div 
-                            key={st.id}
-                            className={`w-full px-3 py-2.5 text-right flex items-center justify-between text-xs transition-colors cursor-pointer ${
-                              selectedStationId === st.id 
-                                ? 'bg-brand-cyan/10 text-brand-cyan font-bold' 
-                                : 'text-text-main hover:bg-[#2c333c]'
-                            }`}
-                            onClick={() => {
-                              setSelectedStationId(st.id);
-                              localStorage.setItem('selectedStationId', st.id);
-                              setIsStationSelectorOpen(false);
-                            }}
-                          >
-                            <div className="flex flex-col gap-0.5">
-                              <span className="font-bold">{st.name}</span>
-                              <span className="text-[10px] text-text-dim">مدير المحطة: {st.operator || '—'}</span>
-                            </div>
-                            {stations.length > 1 && currentUser?.role === 'admin' && (
-                              <button 
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  setShowDeleteStationModal(st);
-                                }}
-                                className="text-text-dim hover:text-brand-red p-1 transition-colors rounded hover:bg-black/20"
-                                title="حذف المحطة"
-                              >
-                                ✕
-                              </button>
-                            )}
-                          </div>
-                        ))}
-                      </div>
-                      
-                      {currentUser?.role === 'admin' && (
-                        <div className="border-t border-border-custom/50 mt-1 pt-1 px-1">
-                          <button 
-                            type="button"
-                            onClick={() => setShowAddStationModal(true)}
-                            className="w-full bg-brand-cyan/10 hover:bg-brand-cyan/20 text-brand-cyan text-xs font-bold py-2 px-3 rounded-md flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
-                          >
-                            <Plus className="w-3.5 h-3.5" />
-                            إضافة محطة جديدة
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                  )}
-                </>
-              ) : (
-                <div className="w-full bg-panel-alt/50 border border-border-custom/50 text-text-dim px-3 py-2 rounded-md text-sm flex items-center justify-between font-bold select-none cursor-not-allowed opacity-80">
-                  <span className="flex items-center gap-2">
-                    <span className="text-brand-cyan/60">📍</span>
-                    {stationName || 'المحطة الرئيسية'}
-                  </span>
-                  <span className="text-[10px] bg-brand-cyan/15 text-brand-cyan px-2 py-0.5 rounded-full text-[9px] font-bold">🔒 مخصصة</span>
-                </div>
-              )}
+        {/* Header Top Section: Logo, Title & Current Station Display Card */}
+        <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-6 pb-6 border-b border-border-custom/50 relative z-10">
+          <div className="flex items-center gap-4">
+            <div className="w-16 h-16 rounded-full overflow-hidden bg-panel/40 border-2 border-brand-cyan/60 p-0.5 flex items-center justify-center shadow-[0_0_20px_rgba(6,182,212,0.15)] shrink-0">
+              <img src={logoUrl} alt="Logo" className="w-full h-full object-cover rounded-full" referrerPolicy="no-referrer" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <h1 className="text-2xl sm:text-3xl font-black text-text-main tracking-wide">معدلات ومؤشرات التشغيل</h1>
+                <span className="bg-brand-cyan/10 text-brand-cyan border border-brand-cyan/30 text-[9px] font-black px-2 py-0.5 rounded-full uppercase tracking-wider animate-pulse">v2.4 Live</span>
+              </div>
+              <p className="text-text-dim text-xs sm:text-sm mt-1">منظومة المتابعة الرقمية وإدارة الأحداث اليومية لمحطات مياه الشرب والصرف الصحفي</p>
             </div>
           </div>
-
-          <div className="flex flex-col gap-1.5 min-w-[180px] flex-1 md:flex-initial">
-            <label className="text-xs font-bold text-text-dim" htmlFor="stationInput">
-              {currentUser?.role === 'admin' ? 'اسم المحطة (تعديل)' : 'اسم المحطة'}
-            </label>
-            <input 
-              id="stationInput" 
-              type="text" 
-              value={stationName} 
-              disabled={currentUser?.role !== 'admin'}
-              onChange={(e) => { 
-                setStationName(e.target.value); 
-                updateDoc(doc(db, 'stations', selectedStationId), { name: e.target.value }); 
-              }} 
-              className={`bg-panel-alt border border-border-custom text-text-main px-3 py-2 rounded-md text-sm outline-none ${
-                currentUser?.role === 'admin' ? 'focus:border-brand-cyan/60' : 'opacity-60 cursor-not-allowed'
-              }`}
-            />
+          
+          {/* Station Status Highlight Card */}
+          <div className="w-full lg:w-auto min-w-[280px] bg-[#1d2633] border border-brand-cyan/20 rounded-xl p-4 shadow-lg flex flex-col justify-between relative overflow-hidden">
+            <div className="absolute top-3 left-3 flex items-center gap-1">
+              <span className="w-2 h-2 rounded-full bg-brand-green animate-ping"></span>
+              <span className="w-2 h-2 rounded-full bg-brand-green"></span>
+              <span className="text-[10px] text-brand-green font-bold">متصل ونشط</span>
+            </div>
+            
+            <div className="space-y-1">
+              <span className="text-[10px] text-text-dim font-bold tracking-widest block">المحطة المحددة حالياً:</span>
+              <span className="text-lg font-black text-text-main flex items-center gap-1.5 text-brand-cyan drop-shadow-[0_0_10px_rgba(6,182,212,0.2)]">
+                <MapPin className="w-5 h-5 shrink-0 text-brand-cyan" />
+                {stationName || 'المحطة الرئيسية'}
+              </span>
+              <div className="flex items-center gap-1.5 text-xs text-text-dim mt-1">
+                <span>👤 مدير المحطة:</span>
+                <span className="text-text-main font-bold">{operator || 'لم يحدد'}</span>
+              </div>
+            </div>
           </div>
+        </div>
+        
+        {/* Header Bottom Section: Session Information & Settings Grid */}
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mt-6 relative z-10">
+          {/* Tile 1: Current Session User */}
+          <div className="bg-[#10151d] border border-border-custom/80 hover:border-border-custom rounded-xl p-4 transition-colors flex flex-col justify-between">
+            <div className="flex justify-between items-start mb-2">
+              <span className="text-[10px] uppercase font-black tracking-widest text-text-dim">المستخدم الحالي</span>
+              <Shield className={`w-4 h-4 ${currentUser?.role === 'admin' ? 'text-brand-amber' : 'text-brand-cyan'}`} />
+            </div>
+            <div>
+              <div className="text-sm font-black text-text-main truncate">{currentUser?.name}</div>
+              <div className="mt-1.5">
+                <span className={`text-[9px] font-black px-2 py-0.5 rounded-full ${
+                  currentUser?.role === 'admin' 
+                    ? 'bg-brand-amber/15 text-brand-amber border border-brand-amber/20' 
+                    : 'bg-brand-cyan/15 text-brand-cyan border border-brand-cyan/20'
+                }`}>
+                  {currentUser?.role === 'admin' ? '🔑 مدير المحطة (الأدمن)' : '⚙️ مسؤول الوردية (المناوب)'}
+                </span>
+              </div>
+            </div>
+          </div>
+          
+          {/* Tile 2: Station Selection / Locked Status */}
+          <div className="bg-[#10151d] border border-border-custom/80 hover:border-border-custom rounded-xl p-4 transition-colors relative flex flex-col justify-between">
+            <span className="text-[10px] uppercase font-black tracking-widest text-text-dim mb-2 block">المحطة الحالية</span>
+            
+            {currentUser?.role === 'admin' ? (
+              <div className="relative">
+                <button 
+                  type="button"
+                  onClick={() => setIsStationSelectorOpen(!isStationSelectorOpen)}
+                  className="w-full bg-panel border border-border-custom text-text-main px-3 py-2 rounded-lg text-xs outline-none flex items-center justify-between font-black cursor-pointer hover:border-brand-cyan/60 transition-colors"
+                >
+                  <span className="flex items-center gap-1.5 truncate">
+                    <span className="text-brand-cyan text-xs">📍</span>
+                    {stationName || 'المحطة الرئيسية'}
+                  </span>
+                  <ChevronDown className={`w-3.5 h-3.5 text-text-dim transition-transform duration-200 ${isStationSelectorOpen ? 'rotate-180' : ''}`} />
+                </button>
 
-          <div className="flex flex-col gap-1.5 min-w-[180px] flex-1 md:flex-initial">
-            <label className="text-xs font-bold text-text-dim" htmlFor="operatorInput">
-              {currentUser?.role === 'admin' ? 'مدير المحطة (تعديل)' : 'مدير المحطة'}
-            </label>
-            <input 
-              id="operatorInput" 
-              type="text" 
-              value={operator} 
-              disabled={currentUser?.role !== 'admin'}
-              onChange={(e) => { 
-                setOperator(e.target.value); 
-                updateDoc(doc(db, 'stations', selectedStationId), { operator: e.target.value }); 
-              }} 
-              className={`bg-panel-alt border border-border-custom text-text-main px-3 py-2 rounded-md text-sm outline-none ${
-                currentUser?.role === 'admin' ? 'focus:border-brand-cyan/60' : 'opacity-60 cursor-not-allowed'
-              }`}
-            />
+                {isStationSelectorOpen && (
+                  <div className="absolute right-0 left-0 top-full mt-1.5 bg-[#171e28] border border-border-custom rounded-xl shadow-2xl z-50 overflow-hidden py-1" style={{ minWidth: '220px' }}>
+                    <div className="max-h-[200px] overflow-y-auto">
+                      {stations.map(st => (
+                        <div 
+                          key={st.id}
+                          className={`w-full px-3 py-2.5 text-right flex items-center justify-between text-xs transition-colors cursor-pointer ${
+                            selectedStationId === st.id 
+                              ? 'bg-brand-cyan/10 text-brand-cyan font-bold' 
+                              : 'text-text-main hover:bg-[#202732]'
+                          }`}
+                          onClick={() => {
+                            setSelectedStationId(st.id);
+                            localStorage.setItem('selectedStationId', st.id);
+                            setIsStationSelectorOpen(false);
+                          }}
+                        >
+                          <div className="flex flex-col gap-0.5">
+                            <span className="font-bold">{st.name}</span>
+                            <span className="text-[10px] text-text-dim">مدير المحطة: {st.operator || '—'}</span>
+                          </div>
+                          {stations.length > 1 && (
+                            <button 
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setShowDeleteStationModal(st);
+                              }}
+                              className="text-text-dim hover:text-brand-red p-1 transition-colors rounded hover:bg-black/20"
+                              title="حذف المحطة"
+                            >
+                              ✕
+                            </button>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                    
+                    <div className="border-t border-border-custom/35 mt-1 pt-1 px-1">
+                      <button 
+                        type="button"
+                        onClick={() => setShowAddStationModal(true)}
+                        className="w-full bg-brand-cyan/10 hover:bg-brand-cyan/20 text-brand-cyan text-xs font-bold py-2 px-3 rounded-lg flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        إضافة محطة جديدة
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div className="w-full bg-panel/30 border border-border-custom/40 text-text-dim px-3 py-2 rounded-lg text-xs flex items-center justify-between font-bold select-none cursor-not-allowed opacity-80">
+                <span className="flex items-center gap-1.5 truncate">
+                  <span className="text-brand-cyan/60">🔒</span>
+                  {stationName || 'المحطة الرئيسية'}
+                </span>
+                <span className="bg-brand-cyan/15 text-brand-cyan px-2 py-0.5 rounded-full text-[9px] font-bold">مخصصة</span>
+              </div>
+            )}
+          </div>
+          
+          {/* Tile 3: Station Settings Quick Edit */}
+          <div className="bg-[#10151d] border border-border-custom/80 hover:border-border-custom rounded-xl p-4 transition-colors flex flex-col justify-between">
+            <span className="text-[10px] uppercase font-black tracking-widest text-text-dim mb-2 block">تعديل بيانات المحطة (للمدير)</span>
+            
+            <div className="flex gap-2">
+              <div className="flex-1 min-w-0">
+                <input 
+                  id="stationInput" 
+                  type="text" 
+                  value={stationName} 
+                  placeholder="اسم المحطة"
+                  disabled={currentUser?.role !== 'admin'}
+                  onChange={(e) => { 
+                    setStationName(e.target.value); 
+                    updateDoc(doc(db, 'stations', selectedStationId), { name: e.target.value }); 
+                  }} 
+                  title="تعديل اسم المحطة"
+                  className={`w-full bg-panel border border-border-custom text-text-main px-2.5 py-1.5 rounded-lg text-xs font-bold outline-none ${
+                    currentUser?.role === 'admin' ? 'focus:border-brand-cyan/60' : 'opacity-60 cursor-not-allowed'
+                  }`}
+                />
+              </div>
+              <div className="flex-1 min-w-0">
+                <input 
+                  id="operatorInput" 
+                  type="text" 
+                  value={operator} 
+                  placeholder="مدير المحطة"
+                  disabled={currentUser?.role !== 'admin'}
+                  onChange={(e) => { 
+                    setOperator(e.target.value); 
+                    updateDoc(doc(db, 'stations', selectedStationId), { operator: e.target.value }); 
+                  }} 
+                  title="تعديل اسم المدير"
+                  className={`w-full bg-panel border border-border-custom text-text-main px-2.5 py-1.5 rounded-lg text-xs font-bold outline-none ${
+                    currentUser?.role === 'admin' ? 'focus:border-brand-cyan/60' : 'opacity-60 cursor-not-allowed'
+                  }`}
+                />
+              </div>
+            </div>
+          </div>
+          
+          {/* Tile 4: Session Clock & Signout */}
+          <div className="bg-[#10151d] border border-border-custom/80 hover:border-border-custom rounded-xl p-4 transition-colors flex justify-between items-center gap-4">
+            <div className="space-y-1">
+              <span className="text-[10px] uppercase font-black tracking-widest text-text-dim block">توقيت المنظومة</span>
+              <div className="text-xs text-text-main font-mono font-bold flex items-center gap-1">
+                <Clock className="w-3.5 h-3.5 text-brand-cyan" />
+                <span>{new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' })}</span>
+                <span className="text-[9px] text-text-dim bg-panel border border-border-custom/30 px-1.5 py-0.5 rounded font-sans">محلي</span>
+              </div>
+            </div>
+            
+            <button
+              onClick={() => {
+                setCurrentUser(null);
+                localStorage.removeItem('currentUser');
+              }}
+              className="text-brand-red font-black hover:text-red-300 bg-red-950/10 hover:bg-red-950/30 px-4 py-2.5 rounded-xl border border-red-500/25 cursor-pointer flex items-center gap-2 transition-all text-xs"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+              تسجيل خروج
+            </button>
           </div>
         </div>
       </header>
 
       {errorMessage && (
-        <div className="bg-red-950/40 border border-red-500/40 text-red-200 px-4 py-3 rounded-md mb-6 flex justify-between items-center text-sm">
+        <div className="bg-red-950/40 border border-red-500/40 text-red-200 px-4 py-3 rounded-xl mb-6 flex justify-between items-center text-sm no-print">
           <span>{errorMessage}</span>
           <button onClick={() => setErrorMessage('')} className="text-red-400 font-bold px-2 py-1 text-xs bg-red-950/60 rounded cursor-pointer">إغلاق</button>
         </div>
       )}
 
-      {/* Tab Switcher */}
-      <div className="flex flex-wrap gap-2 mb-6 no-print" dir="rtl">
+      {/* Professional Segmented Navigation Tabs */}
+      <div className="bg-[#0e131b] border border-border-custom/80 p-1.5 rounded-2xl flex flex-wrap gap-1.5 justify-stretch shadow-2xl mb-8 no-print" dir="rtl">
         {(currentUser?.role === 'admin' 
           ? ['report', 'shifts', 'control', 'filtered', 'wash', 'booster', 'treatment', 'users'] as const
           : ['report', 'shifts', 'control', 'filtered', 'wash', 'booster', 'treatment'] as const
         ).map((tab) => {
+          const isActive = activeTab === tab;
+          
+          // Custom color accent classes depending on active tab category
+          const activeStyles: Record<string, string> = {
+            report: 'border-brand-cyan text-brand-cyan bg-brand-cyan/10 shadow-[0_0_15px_rgba(6,182,212,0.15)]',
+            shifts: 'border-brand-amber text-brand-amber bg-brand-amber/10 shadow-[0_0_15px_rgba(245,158,11,0.15)]',
+            control: 'border-blue-500 text-blue-400 bg-blue-500/10 shadow-[0_0_15px_rgba(59,130,246,0.15)]',
+            filtered: 'border-emerald-500 text-emerald-400 bg-emerald-500/10 shadow-[0_0_15px_rgba(16,185,129,0.15)]',
+            wash: 'border-teal-500 text-teal-400 bg-teal-500/10 shadow-[0_0_15px_rgba(20,184,166,0.15)]',
+            booster: 'border-indigo-500 text-indigo-400 bg-indigo-500/10 shadow-[0_0_15px_rgba(99,102,241,0.15)]',
+            treatment: 'border-cyan-400 text-cyan-300 bg-cyan-400/10 shadow-[0_0_15px_rgba(34,211,238,0.15)]',
+            users: 'border-brand-amber text-brand-amber bg-brand-amber/10 shadow-[0_0_15px_rgba(245,158,11,0.15)]'
+          };
+
           return (
             <button
               key={tab}
               onClick={() => setActiveTab(tab)}
-              className={`flex items-center justify-center gap-1.5 px-3.5 py-3 rounded-xl font-bold text-[11px] sm:text-xs xl:text-sm border transition-all cursor-pointer text-center whitespace-nowrap flex-1 min-w-[120px] md:flex-initial ${
-                activeTab === tab 
-                  ? 'border-brand-cyan/60 text-brand-cyan bg-brand-cyan/10 shadow-[0_0_15px_rgba(6,182,212,0.12)] font-black' 
-                  : 'border-border-custom/30 bg-panel-alt/30 text-text-dim hover:text-text-main hover:bg-panel-alt/75 hover:border-border-custom/80'
+              className={`flex items-center justify-center gap-2 px-3.5 py-3 rounded-xl font-bold text-[11px] sm:text-xs xl:text-[13px] border transition-all cursor-pointer text-center whitespace-nowrap flex-1 min-w-[130px] md:flex-initial relative overflow-hidden group ${
+                isActive 
+                  ? `${activeStyles[tab]} border-t-2 font-black z-10` 
+                  : 'border-transparent bg-transparent text-text-dim hover:text-text-main hover:bg-[#151b24]'
               }`}
             >
+              {/* Subtle hover line on inactive tabs */}
+              {!isActive && (
+                <span className="absolute bottom-0 right-0 left-0 h-[2px] bg-border-custom/30 scale-x-0 group-hover:scale-x-100 transition-transform origin-center duration-200"></span>
+              )}
+
               {tab === 'report' && (
                 <>
-                  <Activity className="w-3.5 h-3.5 text-brand-cyan flex-shrink-0" />
-                  <span>التقرير اليومي للتشغيل</span>
+                  <Activity className={`w-4 h-4 flex-shrink-0 transition-transform group-hover:scale-110 ${isActive ? 'text-brand-cyan' : 'text-text-dim'}`} />
+                  <span>التقرير اليومي</span>
+                  {isActive && <span className="w-1.5 h-1.5 rounded-full bg-brand-cyan inline-block animate-pulse shrink-0"></span>}
                 </>
               )}
               {tab === 'shifts' && (
                 <>
-                  <Calendar className="w-3.5 h-3.5 text-brand-amber flex-shrink-0" />
-                  <span>جدول الورديات الشهر</span>
+                  <Calendar className={`w-4 h-4 flex-shrink-0 transition-transform group-hover:scale-110 ${isActive ? 'text-brand-amber' : 'text-text-dim'}`} />
+                  <span>جدول الورديات</span>
+                  {isActive && <span className="w-1.5 h-1.5 rounded-full bg-brand-amber inline-block animate-pulse shrink-0"></span>}
                 </>
               )}
               {tab === 'control' && (
                 <>
-                  <Droplet className="w-3.5 h-3.5 text-blue-400 flex-shrink-0" />
-                  <span>تشغيل الطلمبات العكرة</span>
+                  <Droplet className={`w-4 h-4 flex-shrink-0 transition-transform group-hover:scale-110 ${isActive ? 'text-blue-400' : 'text-text-dim'}`} />
+                  <span>الطلمبات العكرة</span>
                 </>
               )}
               {tab === 'filtered' && (
                 <>
-                  <Filter className="w-3.5 h-3.5 text-emerald-400 flex-shrink-0" />
-                  <span>تشغيل الطلمبات المرشحة</span>
+                  <Filter className={`w-4 h-4 flex-shrink-0 transition-transform group-hover:scale-110 ${isActive ? 'text-emerald-400' : 'text-text-dim'}`} />
+                  <span>الطلمبات المرشحة</span>
                 </>
               )}
               {tab === 'wash' && (
                 <>
-                  <Layers className="w-3.5 h-3.5 text-teal-400 flex-shrink-0" />
-                  <span>تشغيل طلمبات الغسيل</span>
+                  <Layers className={`w-4 h-4 flex-shrink-0 transition-transform group-hover:scale-110 ${isActive ? 'text-teal-400' : 'text-text-dim'}`} />
+                  <span>طلمبات الغسيل</span>
                 </>
               )}
               {tab === 'booster' && (
                 <>
-                  <Activity className="w-3.5 h-3.5 text-indigo-400 flex-shrink-0" />
-                  <span>تشغيل طلمبات بوستر</span>
+                  <Activity className={`w-4 h-4 flex-shrink-0 transition-transform group-hover:scale-110 ${isActive ? 'text-indigo-400' : 'text-text-dim'}`} />
+                  <span>طلمبات بوستر</span>
                 </>
               )}
               {tab === 'treatment' && (
                 <>
-                  <Layers className="w-3.5 h-3.5 text-brand-cyan flex-shrink-0" />
-                  <span>وحدات المعالجة (الفلاتر)</span>
+                  <Layers className={`w-4 h-4 flex-shrink-0 transition-transform group-hover:scale-110 ${isActive ? 'text-cyan-400' : 'text-text-dim'}`} />
+                  <span>الفلاتر والمعالجة</span>
                 </>
               )}
               {tab === 'users' && (
                 <>
-                  <User className="w-3.5 h-3.5 text-brand-amber flex-shrink-0" />
-                  <span>حسابات المستخدمين</span>
+                  <User className={`w-4 h-4 flex-shrink-0 transition-transform group-hover:scale-110 ${isActive ? 'text-brand-amber' : 'text-text-dim'}`} />
+                  <span>المستخدمين</span>
                 </>
               )}
             </button>
