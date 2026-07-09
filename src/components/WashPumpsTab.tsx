@@ -1,4 +1,4 @@
-import { useState, useEffect, Fragment } from 'react';
+import React, { useState, useEffect, Fragment } from 'react';
 import { 
   Play, 
   Square, 
@@ -12,7 +12,8 @@ import {
   Activity, 
   Calendar, 
   Eye,
-  Droplet
+  Droplet,
+  GripVertical
 } from 'lucide-react';
 import { 
   collection, 
@@ -89,6 +90,45 @@ export function WashPumpsTab({ operator, stationName, setErrorMessage, selectedS
   const [newWashPumpPressure, setNewWashPumpPressure] = useState<string>('');
   const [newWashPumpAmperage, setNewWashPumpAmperage] = useState<string>('');
   const [tick, setTick] = useState<number>(0);
+
+  const [draggedIndex, setDraggedIndex] = useState<number | null>(null);
+
+  const handleDragStart = (e: React.DragEvent, index: number) => {
+    setDraggedIndex(index);
+    e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.setData('text/plain', index.toString());
+  };
+
+  const handleDragOver = (e: React.DragEvent) => {
+    e.preventDefault();
+  };
+
+  const handleDrop = async (e: React.DragEvent, targetIndex: number) => {
+    e.preventDefault();
+    if (draggedIndex === null || draggedIndex === targetIndex) {
+      setDraggedIndex(null);
+      return;
+    }
+
+    const updatedList = [...washPumps];
+    const [draggedItem] = updatedList.splice(draggedIndex, 1);
+    updatedList.splice(targetIndex, 0, draggedItem);
+
+    setWashPumps(updatedList);
+    setDraggedIndex(null);
+
+    try {
+      const promises = updatedList.map((pump, idx) => {
+        return updateDoc(doc(db, 'stations', selectedStationId, 'washPumps', pump.id), {
+          order: idx
+        });
+      });
+      await Promise.all(promises);
+    } catch (err: any) {
+      console.error("Error updating pump orders:", err);
+      setErrorMessage(`خطأ أثناء حفظ الترتيب الجديد: ${err.message || err}`);
+    }
+  };
 
   // Live timer tick for active pumps
   useEffect(() => {
@@ -688,7 +728,7 @@ export function WashPumpsTab({ operator, stationName, setErrorMessage, selectedS
       </div>
 
       <main className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4 mb-10 no-print" id="washPumpCardsGrid">
-        {washPumps.map((pump) => {
+        {washPumps.map((pump, index) => {
           const isRunning = pump.status === 'running';
           const liveSecs = getWashPumpLiveSeconds(pump);
           const pumpEvents = washEvents.filter(e => e.pumpId === pump.id);
@@ -698,11 +738,21 @@ export function WashPumpsTab({ operator, stationName, setErrorMessage, selectedS
             <div
               key={pump.id}
               id={`wash-pump-card-${pump.id}`}
-              className="card bg-gradient-to-b from-panel to-panel-alt border border-border-custom rounded-xl p-3.5 relative shadow-lg overflow-hidden flex flex-col justify-between"
+              draggable
+              onDragStart={(e) => handleDragStart(e, index)}
+              onDragOver={handleDragOver}
+              onDrop={(e) => handleDrop(e, index)}
+              onDragEnd={() => setDraggedIndex(null)}
+              className={`card bg-gradient-to-b from-panel to-panel-alt border rounded-xl p-3.5 relative shadow-lg overflow-hidden flex flex-col justify-between transition-all duration-200 cursor-grab active:cursor-grabbing ${
+                draggedIndex === index 
+                  ? 'opacity-40 border-dashed border-brand-blue/60 scale-95 shadow-none' 
+                  : 'border-border-custom hover:border-border-custom/80 hover:translate-y-[-2px]'
+              }`}
             >
               <div>
                 <div className="flex items-center justify-between mb-3">
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-1.5">
+                    <GripVertical className="w-3.5 h-3.5 text-text-dim/40 hover:text-text-dim cursor-grab shrink-0" />
                     <span className={`w-2.5 h-2.5 rounded-full transition-all duration-500 shrink-0 ${isRunning ? 'bg-brand-green shadow-[0_0_8px_1px_rgba(82,193,122,0.6)]' : 'bg-gray-500'}`}></span>
                     <input
                       type="text"
