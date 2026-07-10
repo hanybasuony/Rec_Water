@@ -27,7 +27,9 @@ import {
   LogOut,
   MapPin,
   Shield,
-  Sliders
+  Sliders,
+  Database,
+  Building2
 } from 'lucide-react';
 import { 
   collection, 
@@ -53,6 +55,8 @@ import { BoosterChlorinePumpsTab } from './components/BoosterChlorinePumpsTab';
 import { FilteredPumpsTab } from './components/FilteredPumpsTab';
 import { TreatmentUnitsTab } from './components/TreatmentUnitsTab';
 import { UsersTab } from './components/UsersTab';
+import { LogsTab } from './components/LogsTab';
+import { AdminReportTab } from './components/AdminReportTab';
 import { LoginScreen } from './components/LoginScreen';
 
 const logoUrl = new URL('./assets/images/hcww_logo_icon_1783489841266.jpg', import.meta.url).href;
@@ -109,7 +113,7 @@ export default function App() {
   const [selectedDate, setSelectedDate] = useState<string>(getTodayStr());
   
   // UI states
-  const [activeTab, setActiveTab] = useState<'report' | 'shifts' | 'control' | 'filtered' | 'wash' | 'booster' | 'treatment' | 'users'>('report');
+  const [activeTab, setActiveTab] = useState<'report' | 'shifts' | 'control' | 'filtered' | 'wash' | 'booster' | 'treatment' | 'users' | 'logs' | 'admin_report'>('report');
   const [filterPumpId, setFilterPumpId] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [stopPumpModal, setStopPumpModal] = useState<Pump | null>(null);
@@ -612,6 +616,86 @@ export default function App() {
     }
   }, [currentUser]);
 
+  // Log user activity helper
+  const logUserActivity = async (action: string, target: string, details: string) => {
+    if (!currentUser || !selectedStationId) return;
+    try {
+      const logId = `log-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
+      await setDoc(doc(db, 'stations', selectedStationId, 'activityLogs', logId), {
+        id: logId,
+        userId: currentUser.id,
+        username: currentUser.username,
+        name: currentUser.name,
+        role: currentUser.role,
+        stationId: selectedStationId,
+        stationName: stationName || 'المحطة الرئيسية',
+        action,
+        target,
+        details,
+        timestamp: Date.now()
+      });
+    } catch (err) {
+      console.error("Error writing activity log:", err);
+    }
+  };
+
+  // Bind to window for global access from subcomponents
+  useEffect(() => {
+    (window as any).logUserActivity = logUserActivity;
+    return () => {
+      delete (window as any).logUserActivity;
+    };
+  }, [currentUser, selectedStationId, stationName]);
+
+  const handleLogin = async (user: AppUser) => {
+    setCurrentUser(user);
+    // Log login
+    try {
+      const logId = `log-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
+      const targetStationId = user.stationId || selectedStationId;
+      await setDoc(doc(db, 'stations', targetStationId, 'activityLogs', logId), {
+        id: logId,
+        userId: user.id,
+        username: user.username,
+        name: user.name,
+        role: user.role,
+        stationId: targetStationId,
+        stationName: user.stationName || stationName || 'المحطة الرئيسية',
+        action: 'login',
+        target: 'تسجيل الدخول',
+        details: `قام المستخدم ${user.name} بتسجيل الدخول إلى النظام`,
+        timestamp: Date.now()
+      });
+    } catch (err) {
+      console.error("Error logging login:", err);
+    }
+  };
+
+  const handleLogout = async () => {
+    if (currentUser) {
+      try {
+        const logId = `log-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
+        await setDoc(doc(db, 'stations', selectedStationId, 'activityLogs', logId), {
+          id: logId,
+          userId: currentUser.id,
+          username: currentUser.username,
+          name: currentUser.name,
+          role: currentUser.role,
+          stationId: selectedStationId,
+          stationName: stationName || 'المحطة الرئيسية',
+          action: 'logout',
+          target: 'تسجيل الخروج',
+          details: `قام المستخدم ${currentUser.name} بتسجيل الخروج من النظام`,
+          timestamp: Date.now()
+        });
+      } catch (err) {
+        console.error("Error logging logout:", err);
+      }
+    }
+    setCurrentUser(null);
+    localStorage.removeItem('currentUser');
+  };
+
   // Sync currentUser state to localStorage
   useEffect(() => {
     if (currentUser) {
@@ -696,6 +780,8 @@ export default function App() {
           operator,
           note: ''
         });
+        
+        logUserActivity('update', 'تشغيل الطلمبات العكرة', `بدء تشغيل الطلمبة العكرة: ${pump.name}`);
       } else {
         setStopPumpModal(pump);
         setStopNote('');
@@ -728,6 +814,8 @@ export default function App() {
         operator,
         note: stopNote.trim()
       });
+
+      logUserActivity('update', 'تشغيل الطلمبات العكرة', `إيقاف تشغيل الطلمبة العكرة: ${stopPumpModal.name}${stopNote.trim() ? ` بملحوظة: ${stopNote.trim()}` : ''}`);
 
       setStopPumpModal(null);
     } catch (e: any) {
@@ -781,6 +869,8 @@ export default function App() {
         note: noteStr
       });
 
+      logUserActivity('create', 'تشغيل الطلمبات العكرة', `إضافة طلمبة عكرة جديدة باسم: ${newPumpName.trim()}`);
+
       setShowAddPumpModal(false);
     } catch (e: any) {
       setErrorMessage(`حدث خطأ أثناء إضافة الطلمبة العكرة: ${e.message || e}`);
@@ -796,6 +886,7 @@ export default function App() {
     try {
       setErrorMessage('');
       await deleteDoc(doc(db, 'stations', selectedStationId, 'pumps', deletePumpModal.id));
+      logUserActivity('delete', 'تشغيل الطلمبات العكرة', `حذف الطلمبة العكرة: ${deletePumpModal.name}`);
       setDeletePumpModal(null);
     } catch (e: any) {
       setErrorMessage(`حدث خطأ أثناء حذف الطلمبة العكرة: ${e.message || e}`);
@@ -811,6 +902,7 @@ export default function App() {
     try {
       setErrorMessage('');
       await deleteDoc(doc(db, 'stations', selectedStationId, 'events', deleteEventModal));
+      logUserActivity('delete', 'سجل الأحداث', `حذف حدث من سجل أحداث المياه العكرة`);
       setDeleteEventModal(null);
     } catch (e: any) {
       setErrorMessage(`حدث خطأ أثناء حذف الحدث: ${e.message || e}`);
@@ -823,6 +915,7 @@ export default function App() {
     try {
       setErrorMessage('');
       await updateDoc(doc(db, 'stations', selectedStationId, 'pumps', pumpId), { name: newName });
+      logUserActivity('edit', 'تغيير اسم الطلمبة العكرة', `تعديل اسم الطلمبة العكرة إلى: ${newName}`);
     } catch (e: any) {
       setErrorMessage(`حدث خطأ أثناء إعادة تسمية الطلمبة العكرة: ${e.message || e}`);
     }
@@ -1012,6 +1105,15 @@ export default function App() {
       updatedRows[rowIndex] = { ...updatedRows[rowIndex], [field]: value };
       setDailySheet({ ...dailySheet, rows: updatedRows });
       await setDoc(doc(db, 'stations', selectedStationId, 'daily_sheets', selectedDate), { dateStr: selectedDate, rows: updatedRows });
+      
+      let fieldLabel: string = field;
+      if (field === 'voltage') fieldLabel = 'الجهد الكهربائي';
+      else if (field === 'notes') fieldLabel = 'الملاحظات';
+      else if (field === 'totalFlow') fieldLabel = 'إجمالي التصرف';
+      else if (field === 'ampPhase1') fieldLabel = 'أمبير فازة ١';
+      else if (field === 'ampPhase2') fieldLabel = 'أمبير فازة ٢';
+      else if (field === 'ampPhase3') fieldLabel = 'أمبير فازة ٣';
+      logUserActivity('edit', 'التقرير اليومي', `تعديل حقل (${fieldLabel}) في الساعة رقم (${rowIndex + 1}) لتصبح القيمة: ${value}`);
     } catch (e: any) {
       setErrorMessage(`حدث خطأ أثناء حفظ التعديل: ${e.message || e}`);
     }
@@ -1029,6 +1131,11 @@ export default function App() {
       updatedRows[rowIndex] = { ...r, pumpsData: newPumpsData };
       setDailySheet({ ...dailySheet, rows: updatedRows });
       await setDoc(doc(db, 'stations', selectedStationId, 'daily_sheets', selectedDate), { dateStr: selectedDate, rows: updatedRows });
+      
+      const pumpObj = pumps.find(p => p.id === pumpId);
+      const pumpDisplayName = pumpObj ? pumpObj.name : `طلمبة ${pumpId}`;
+      const fieldLabel = field === 'flow' ? 'التصرف' : 'الامبير';
+      logUserActivity('edit', 'التقرير اليومي', `تعديل حقل (${fieldLabel}) لـ (${pumpDisplayName}) في الساعة رقم (${rowIndex + 1}) لتصبح القيمة: ${value}`);
     } catch (e: any) {
       setErrorMessage(`حدث خطأ أثناء حفظ تعديل بيانات الطلمبة العكرة: ${e.message || e}`);
     }
@@ -1071,6 +1178,7 @@ export default function App() {
       if (updatedCount > 0) {
         setDailySheet({ ...dailySheet, rows: updatedRows });
         await setDoc(doc(db, 'stations', selectedStationId, 'daily_sheets', selectedDate), { dateStr: selectedDate, rows: updatedRows });
+        logUserActivity('edit', 'التقرير اليومي', `ملء ومزامنة التقرير اليومي تلقائياً من سجل الأحداث لتاريخ ${selectedDate}`);
       }
     } catch (e: any) {
       setErrorMessage(`حدث خطأ أثناء المزامنة التلقائية: ${e.message || e}`);
@@ -1271,7 +1379,7 @@ export default function App() {
           setSelectedStationId={setSelectedStationId}
           stations={stations}
           users={users}
-          onLogin={setCurrentUser}
+          onLogin={handleLogin}
           setErrorMessage={setErrorMessage}
           logoUrl={logoUrl}
         />
@@ -1480,10 +1588,7 @@ export default function App() {
             </div>
             
             <button
-              onClick={() => {
-                setCurrentUser(null);
-                localStorage.removeItem('currentUser');
-              }}
+              onClick={handleLogout}
               className="text-brand-red font-black hover:text-red-300 bg-red-950/10 hover:bg-red-950/30 px-4 py-2.5 rounded-xl border border-red-500/25 cursor-pointer flex items-center gap-2 transition-all text-xs"
             >
               <LogOut className="w-3.5 h-3.5" />
@@ -1503,21 +1608,23 @@ export default function App() {
       {/* Professional Segmented Navigation Tabs */}
       <div className="bg-[#0e131b] border border-border-custom/80 p-1.5 rounded-2xl flex flex-wrap gap-1.5 justify-stretch shadow-2xl mb-8 no-print" dir="rtl">
         {(currentUser?.role === 'admin' 
-          ? ['report', 'shifts', 'control', 'filtered', 'wash', 'booster', 'treatment', 'users'] as const
-          : ['report', 'shifts', 'control', 'filtered', 'wash', 'booster', 'treatment'] as const
+          ? ['report', 'admin_report', 'shifts', 'control', 'filtered', 'wash', 'booster', 'treatment', 'users', 'logs'] as const
+          : ['report', 'shifts', 'control', 'filtered', 'wash', 'booster', 'treatment', 'logs'] as const
         ).map((tab) => {
           const isActive = activeTab === tab;
           
           // Custom color accent classes depending on active tab category
           const activeStyles: Record<string, string> = {
             report: 'border-brand-cyan text-brand-cyan bg-brand-cyan/10 shadow-[0_0_15px_rgba(6,182,212,0.15)]',
+            admin_report: 'border-rose-500 text-rose-400 bg-rose-500/10 shadow-[0_0_15px_rgba(244,63,94,0.15)]',
             shifts: 'border-brand-amber text-brand-amber bg-brand-amber/10 shadow-[0_0_15px_rgba(245,158,11,0.15)]',
             control: 'border-blue-500 text-blue-400 bg-blue-500/10 shadow-[0_0_15px_rgba(59,130,246,0.15)]',
             filtered: 'border-emerald-500 text-emerald-400 bg-emerald-500/10 shadow-[0_0_15px_rgba(16,185,129,0.15)]',
             wash: 'border-teal-500 text-teal-400 bg-teal-500/10 shadow-[0_0_15px_rgba(20,184,166,0.15)]',
             booster: 'border-indigo-500 text-indigo-400 bg-indigo-500/10 shadow-[0_0_15px_rgba(99,102,241,0.15)]',
             treatment: 'border-cyan-400 text-cyan-300 bg-cyan-400/10 shadow-[0_0_15px_rgba(34,211,238,0.15)]',
-            users: 'border-brand-amber text-brand-amber bg-brand-amber/10 shadow-[0_0_15px_rgba(245,158,11,0.15)]'
+            users: 'border-brand-amber text-brand-amber bg-brand-amber/10 shadow-[0_0_15px_rgba(245,158,11,0.15)]',
+            logs: 'border-brand-cyan text-brand-cyan bg-brand-cyan/10 shadow-[0_0_15px_rgba(6,182,212,0.15)]'
           };
 
           return (
@@ -1540,6 +1647,13 @@ export default function App() {
                   <Activity className={`w-4 h-4 flex-shrink-0 transition-transform group-hover:scale-110 ${isActive ? 'text-brand-cyan' : 'text-text-dim'}`} />
                   <span>التقرير اليومي</span>
                   {isActive && <span className="w-1.5 h-1.5 rounded-full bg-brand-cyan inline-block animate-pulse shrink-0"></span>}
+                </>
+              )}
+              {tab === 'admin_report' && (
+                <>
+                  <Building2 className={`w-4 h-4 flex-shrink-0 transition-transform group-hover:scale-110 ${isActive ? 'text-rose-400' : 'text-text-dim'}`} />
+                  <span>التقرير التحليلي الشامل</span>
+                  {isActive && <span className="w-1.5 h-1.5 rounded-full bg-rose-500 inline-block animate-pulse shrink-0"></span>}
                 </>
               )}
               {tab === 'shifts' && (
@@ -1585,6 +1699,12 @@ export default function App() {
                   <span>المستخدمين</span>
                 </>
               )}
+              {tab === 'logs' && (
+                <>
+                  <Database className={`w-4 h-4 flex-shrink-0 transition-transform group-hover:scale-110 ${isActive ? 'text-brand-cyan' : 'text-text-dim'}`} />
+                  <span>سجل النشاطات</span>
+                </>
+              )}
             </button>
           );
         })}
@@ -1620,64 +1740,67 @@ export default function App() {
                       {renderOdometer(getPumpLiveSeconds(pump), true)}
                     </div>
 
-                    <div className="grid grid-cols-3 gap-1 text-[11px] text-center mb-1">
-                      <div className="p-1 bg-panel/30 border border-border-custom/20 rounded-lg flex flex-col justify-between">
-                        <span className="text-[8px] text-text-dim block">التصرف</span>
-                        <div className="flex items-center justify-center gap-0.5 mt-0.5">
-                          <input
-                            type="number"
-                            step="any"
-                            value={pump.discharge ?? ''}
-                            placeholder="-"
-                            title="انقر لتعديل التصرف"
-                            onChange={async (e) => {
-                              const val = e.target.value === '' ? null : parseFloat(e.target.value);
-                              await updateDoc(doc(db, 'stations', selectedStationId, 'pumps', pump.id), { discharge: val });
-                            }}
-                            className="w-10 bg-transparent text-text-main text-center text-[11px] font-black outline-none border-b border-border-custom/30 focus:border-brand-blue"
-                          />
-                          <span className="text-text-dim text-[8px] block">ل/ث</span>
+                      <div className="grid grid-cols-3 gap-1 text-[11px] text-center mb-1">
+                        <div className="p-1 bg-panel/30 border border-border-custom/20 rounded-lg flex flex-col justify-between">
+                          <span className="text-[8px] text-text-dim block">التصرف</span>
+                          <div className="flex items-center justify-center gap-0.5 mt-0.5">
+                            <input
+                              type="number"
+                              step="any"
+                              value={pump.discharge ?? ''}
+                              placeholder="-"
+                              title="انقر لتعديل التصرف"
+                              onChange={async (e) => {
+                                const val = e.target.value === '' ? null : parseFloat(e.target.value);
+                                await updateDoc(doc(db, 'stations', selectedStationId, 'pumps', pump.id), { discharge: val });
+                                logUserActivity('edit', 'تغيير مواصفات طلمبة عكرة', `تعديل تصرف الطلمبة العكرة (${pump.name}) إلى: ${val !== null ? `${val} ل/ث` : 'فارغ'}`);
+                              }}
+                              className="w-10 bg-transparent text-text-main text-center text-[11px] font-black outline-none border-b border-border-custom/30 focus:border-brand-blue"
+                            />
+                            <span className="text-text-dim text-[8px] block">ل/ث</span>
+                          </div>
                         </div>
-                      </div>
 
-                      <div className="p-1 bg-panel/30 border border-border-custom/20 rounded-lg flex flex-col justify-between">
-                        <span className="text-[8px] text-text-dim block">الضغط</span>
-                        <div className="flex items-center justify-center gap-0.5 mt-0.5">
-                          <input
-                            type="number"
-                            step="any"
-                            value={pump.pressure ?? ''}
-                            placeholder="-"
-                            title="انقر لتعديل الضغط"
-                            onChange={async (e) => {
-                              const val = e.target.value === '' ? null : parseFloat(e.target.value);
-                              await updateDoc(doc(db, 'stations', selectedStationId, 'pumps', pump.id), { pressure: val });
-                            }}
-                            className="w-10 bg-transparent text-text-main text-center text-[11px] font-black outline-none border-b border-border-custom/30 focus:border-brand-blue"
-                          />
-                          <span className="text-text-dim text-[8px] block">بار</span>
+                        <div className="p-1 bg-panel/30 border border-border-custom/20 rounded-lg flex flex-col justify-between">
+                          <span className="text-[8px] text-text-dim block">الضغط</span>
+                          <div className="flex items-center justify-center gap-0.5 mt-0.5">
+                            <input
+                              type="number"
+                              step="any"
+                              value={pump.pressure ?? ''}
+                              placeholder="-"
+                              title="انقر لتعديل الضغط"
+                              onChange={async (e) => {
+                                const val = e.target.value === '' ? null : parseFloat(e.target.value);
+                                await updateDoc(doc(db, 'stations', selectedStationId, 'pumps', pump.id), { pressure: val });
+                                logUserActivity('edit', 'تغيير مواصفات طلمبة عكرة', `تعديل ضغط الطلمبة العكرة (${pump.name}) إلى: ${val !== null ? `${val} بار` : 'فارغ'}`);
+                              }}
+                              className="w-10 bg-transparent text-text-main text-center text-[11px] font-black outline-none border-b border-border-custom/30 focus:border-brand-blue"
+                            />
+                            <span className="text-text-dim text-[8px] block">بار</span>
+                          </div>
                         </div>
-                      </div>
 
-                      <div className="p-1 bg-panel/30 border border-border-custom/20 rounded-lg flex flex-col justify-between">
-                        <span className="text-[8px] text-text-dim block">الأمبير</span>
-                        <div className="flex items-center justify-center gap-0.5 mt-0.5">
-                          <input
-                            type="number"
-                            step="any"
-                            value={pump.amperage ?? ''}
-                            placeholder="-"
-                            title="انقر لتعديل الأمبير"
-                            onChange={async (e) => {
-                              const val = e.target.value === '' ? null : parseFloat(e.target.value);
-                              await updateDoc(doc(db, 'stations', selectedStationId, 'pumps', pump.id), { amperage: val });
-                            }}
-                            className="w-10 bg-transparent text-text-main text-center text-[11px] font-black outline-none border-b border-border-custom/30 focus:border-brand-blue"
-                          />
-                          <span className="text-text-dim text-[8px] block">أمبير</span>
+                        <div className="p-1 bg-panel/30 border border-border-custom/20 rounded-lg flex flex-col justify-between">
+                          <span className="text-[8px] text-text-dim block">الأمبير</span>
+                          <div className="flex items-center justify-center gap-0.5 mt-0.5">
+                            <input
+                              type="number"
+                              step="any"
+                              value={pump.amperage ?? ''}
+                              placeholder="-"
+                              title="انقر لتعديل الأمبير"
+                              onChange={async (e) => {
+                                const val = e.target.value === '' ? null : parseFloat(e.target.value);
+                                await updateDoc(doc(db, 'stations', selectedStationId, 'pumps', pump.id), { amperage: val });
+                                logUserActivity('edit', 'تغيير مواصفات طلمبة عكرة', `تعديل أمبير الطلمبة العكرة (${pump.name}) إلى: ${val !== null ? `${val} أمبير` : 'فارغ'}`);
+                              }}
+                              className="w-10 bg-transparent text-text-main text-center text-[11px] font-black outline-none border-b border-border-custom/30 focus:border-brand-blue"
+                            />
+                            <span className="text-text-dim text-[8px] block">أمبير</span>
+                          </div>
                         </div>
                       </div>
-                    </div>
                   </div>
 
                   <div className="flex justify-between items-center gap-2 mt-3 border-t border-border-custom/20 pt-2.5">
@@ -1902,6 +2025,24 @@ export default function App() {
           currentUser={currentUser} 
           setErrorMessage={setErrorMessage} 
           stations={stations}
+        />
+      )}
+
+      {activeTab === 'logs' && (
+        <LogsTab 
+          selectedStationId={selectedStationId} 
+          currentUser={currentUser} 
+          setErrorMessage={setErrorMessage} 
+        />
+      )}
+
+      {activeTab === 'admin_report' && currentUser?.role === 'admin' && (
+        <AdminReportTab 
+          stations={stations}
+          selectedDate={selectedDate}
+          setSelectedDate={setSelectedDate}
+          currentUser={currentUser}
+          setErrorMessage={setErrorMessage}
         />
       )}
 

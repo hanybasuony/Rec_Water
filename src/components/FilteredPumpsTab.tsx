@@ -219,6 +219,8 @@ export function FilteredPumpsTab({
           operator,
           note: ''
         });
+
+        (window as any).logUserActivity?.('update', 'تشغيل الطلمبات المرشحة', `بدء تشغيل الطلمبة المرشحة: ${pump.name}`);
       } else {
         setStopPumpModal(pump);
         setStopNote('');
@@ -251,6 +253,8 @@ export function FilteredPumpsTab({
         operator,
         note: stopNote.trim()
       });
+
+      (window as any).logUserActivity?.('update', 'تشغيل الطلمبات المرشحة', `إيقاف تشغيل الطلمبة المرشحة: ${stopPumpModal.name}${stopNote.trim() ? ` بملحوظة: ${stopNote.trim()}` : ''}`);
 
       setStopPumpModal(null);
     } catch (e: any) {
@@ -304,6 +308,8 @@ export function FilteredPumpsTab({
         note: noteStr
       });
 
+      (window as any).logUserActivity?.('create', 'تشغيل الطلمبات المرشحة', `إضافة طلمبة مرشحة جديدة باسم: ${newPumpName.trim()}`);
+
       setShowAddPumpModal(false);
     } catch (e: any) {
       setErrorMessage(`حدث خطأ أثناء إضافة الطلمبة المرشحة: ${e.message || e}`);
@@ -319,6 +325,7 @@ export function FilteredPumpsTab({
     try {
       setErrorMessage('');
       await deleteDoc(doc(db, 'stations', selectedStationId, 'filteredPumps', deletePumpModal.id));
+      (window as any).logUserActivity?.('delete', 'تشغيل الطلمبات المرشحة', `حذف الطلمبة المرشحة: ${deletePumpModal.name}`);
       setDeletePumpModal(null);
     } catch (e: any) {
       setErrorMessage(`حدث خطأ أثناء حذف الطلمبة المرشحة: ${e.message || e}`);
@@ -334,6 +341,7 @@ export function FilteredPumpsTab({
     try {
       setErrorMessage('');
       await deleteDoc(doc(db, 'stations', selectedStationId, 'filteredEvents', deleteEventModal));
+      (window as any).logUserActivity?.('delete', 'سجل الأحداث', `حذف حدث من سجل أحداث الطلمبات المرشحة`);
       setDeleteEventModal(null);
     } catch (e: any) {
       setErrorMessage(`حدث خطأ أثناء حذف الحدث: ${e.message || e}`);
@@ -345,6 +353,7 @@ export function FilteredPumpsTab({
     try {
       setErrorMessage('');
       await updateDoc(doc(db, 'stations', selectedStationId, 'filteredPumps', pumpId), { name: newName });
+      (window as any).logUserActivity?.('edit', 'تغيير اسم الطلمبة المرشحة', `تعديل اسم الطلمبة المرشحة إلى: ${newName}`);
     } catch (e: any) {
       setErrorMessage(`حدث خطأ أثناء إعادة تسمية الطلمبة المرشحة: ${e.message || e}`);
     }
@@ -531,6 +540,12 @@ export function FilteredPumpsTab({
       updatedRows[rowIndex] = { ...updatedRows[rowIndex], [field]: value };
       setDailySheet({ ...dailySheet, rows: updatedRows });
       await setDoc(doc(db, 'stations', selectedStationId, 'filtered_daily_sheets', selectedDate), { dateStr: selectedDate, rows: updatedRows });
+      
+      let fieldLabel: string = field;
+      if (field === 'voltage') fieldLabel = 'الجهد الكهربائي';
+      else if (field === 'notes') fieldLabel = 'الملاحظات';
+      else if (field === 'totalFlow') fieldLabel = 'إجمالي التصرف';
+      (window as any).logUserActivity?.('edit', 'تقرير الطلمبات المرشحة', `تعديل حقل (${fieldLabel}) في الساعة رقم (${rowIndex + 1}) ليصبح: ${value}`);
     } catch (e: any) {
       setErrorMessage(`حدث خطأ أثناء حفظ التعديل للطلمبات المرشحة: ${e.message || e}`);
     }
@@ -548,6 +563,11 @@ export function FilteredPumpsTab({
       updatedRows[rowIndex] = { ...r, pumpsData: newPumpsData };
       setDailySheet({ ...dailySheet, rows: updatedRows });
       await setDoc(doc(db, 'stations', selectedStationId, 'filtered_daily_sheets', selectedDate), { dateStr: selectedDate, rows: updatedRows });
+
+      const pumpObj = pumps.find(p => p.id === pumpId);
+      const pumpDisplayName = pumpObj ? pumpObj.name : `طلمبة ${pumpId}`;
+      const fieldLabel = field === 'flow' ? 'التصرف' : 'الامبير';
+      (window as any).logUserActivity?.('edit', 'تقرير الطلمبات المرشحة', `تعديل حقل (${fieldLabel}) لـ (${pumpDisplayName}) في الساعة رقم (${rowIndex + 1}) ليصبح: ${value}`);
     } catch (e: any) {
       setErrorMessage(`حدث خطأ أثناء حفظ تعديل بيانات الطلمبة المرشحة: ${e.message || e}`);
     }
@@ -590,6 +610,7 @@ export function FilteredPumpsTab({
       if (updatedCount > 0) {
         setDailySheet({ ...dailySheet, rows: updatedRows });
         await setDoc(doc(db, 'stations', selectedStationId, 'filtered_daily_sheets', selectedDate), { dateStr: selectedDate, rows: updatedRows });
+        (window as any).logUserActivity?.('edit', 'تقرير الطلمبات المرشحة', `ملء ومزامنة التقرير اليومي تلقائياً من سجل الأحداث لتاريخ ${selectedDate}`);
       }
     } catch (e: any) {
       setErrorMessage(`حدث خطأ أثناء المزامنة التلقائية للطلمبات المرشحة: ${e.message || e}`);
@@ -775,6 +796,7 @@ export function FilteredPumpsTab({
                         onChange={async (e) => {
                           const val = e.target.value === '' ? null : parseFloat(e.target.value);
                           await updateDoc(doc(db, 'stations', selectedStationId, 'filteredPumps', pump.id), { discharge: val });
+                          (window as any).logUserActivity?.('edit', 'تغيير مواصفات طلمبة مرشحة', `تعديل تصرف طلمبة مرشحة (${pump.name}) إلى: ${val !== null ? `${val} ل/ث` : 'فارغ'}`);
                         }}
                         className="w-10 bg-transparent text-text-main text-center text-[11px] font-black outline-none border-b border-border-custom/30 focus:border-brand-blue"
                       />
@@ -794,6 +816,7 @@ export function FilteredPumpsTab({
                         onChange={async (e) => {
                           const val = e.target.value === '' ? null : parseFloat(e.target.value);
                           await updateDoc(doc(db, 'stations', selectedStationId, 'filteredPumps', pump.id), { pressure: val });
+                          (window as any).logUserActivity?.('edit', 'تغيير مواصفات طلمبة مرشحة', `تعديل ضغط طلمبة مرشحة (${pump.name}) إلى: ${val !== null ? `${val} بار` : 'فارغ'}`);
                         }}
                         className="w-10 bg-transparent text-text-main text-center text-[11px] font-black outline-none border-b border-border-custom/30 focus:border-brand-blue"
                       />
@@ -813,6 +836,7 @@ export function FilteredPumpsTab({
                         onChange={async (e) => {
                           const val = e.target.value === '' ? null : parseFloat(e.target.value);
                           await updateDoc(doc(db, 'stations', selectedStationId, 'filteredPumps', pump.id), { amperage: val });
+                          (window as any).logUserActivity?.('edit', 'تغيير مواصفات طلمبة مرشحة', `تعديل أمبير طلمبة مرشحة (${pump.name}) إلى: ${val !== null ? `${val} أمبير` : 'فارغ'}`);
                         }}
                         className="w-10 bg-transparent text-text-main text-center text-[11px] font-black outline-none border-b border-border-custom/30 focus:border-brand-blue"
                       />

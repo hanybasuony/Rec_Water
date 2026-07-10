@@ -187,6 +187,12 @@ export function TreatmentUnitsTab({ stationName, setErrorMessage, selectedStatio
 
       await setDoc(doc(db, 'stations', selectedStationId, 'treatmentUnits', id), newUnit);
       
+      let typeLabel = 'مرشح رملي';
+      if (newUnitType === 'gravel_filter') typeLabel = 'مرشح زلطي';
+      else if (newUnitType === 'clarifier' || newUnitType === 'clarifier_rect') typeLabel = 'مروب مستطيل';
+
+      (window as any).logUserActivity?.('create', 'وحدات المعالجة', `إضافة وحدة معالجة جديدة (${typeLabel}) باسم: ${newUnitName.trim()}`);
+
       // Reset form
       setShowAddModal(false);
       setNewUnitName('');
@@ -209,6 +215,7 @@ export function TreatmentUnitsTab({ stationName, setErrorMessage, selectedStatio
     if (!deleteConfirmUnit) return;
     try {
       await deleteDoc(doc(db, 'stations', selectedStationId, 'treatmentUnits', deleteConfirmUnit.id));
+      (window as any).logUserActivity?.('delete', 'وحدات المعالجة', `حذف وحدة معالجة باسم: ${deleteConfirmUnit.name}`);
       setDeleteConfirmUnit(null);
     } catch (err: any) {
       console.error("Error deleting unit:", err);
@@ -219,6 +226,15 @@ export function TreatmentUnitsTab({ stationName, setErrorMessage, selectedStatio
   const handleUpdateStatus = async (id: string, status: TreatmentUnit['status']) => {
     try {
       await updateDoc(doc(db, 'stations', selectedStationId, 'treatmentUnits', id), { status });
+      const unit = units.find(u => u.id === id);
+      const unitName = unit ? unit.name : id;
+      let statusLabel: string = status;
+      if (status === 'active') statusLabel = 'نشط / يعمل';
+      else if (status === 'backwashing') statusLabel = 'غسيل عكسي';
+      else if (status === 'maintenance') statusLabel = 'صيانة';
+      else if (status === 'out_of_service') statusLabel = 'خارج الخدمة';
+
+      (window as any).logUserActivity?.('update', 'وحدات المعالجة', `تغيير حالة وحدة المعالجة (${unitName}) إلى: ${statusLabel}`);
     } catch (err: any) {
       console.error("Error updating unit status:", err);
       setErrorMessage(`فشل تحديث حالة الوحدة: ${err.message || err}`);
@@ -228,6 +244,11 @@ export function TreatmentUnitsTab({ stationName, setErrorMessage, selectedStatio
   const handleRenameUnit = async (id: string, name: string) => {
     try {
       await updateDoc(doc(db, 'stations', selectedStationId, 'treatmentUnits', id), { name });
+      const unit = units.find(u => u.id === id);
+      const oldName = unit ? unit.name : '';
+      if (oldName && oldName !== name) {
+        (window as any).logUserActivity?.('edit', 'وحدات المعالجة', `تعديل اسم وحدة المعالجة من (${oldName}) إلى: ${name}`);
+      }
     } catch (err: any) {
       console.error("Error renaming unit:", err);
     }
@@ -236,6 +257,32 @@ export function TreatmentUnitsTab({ stationName, setErrorMessage, selectedStatio
   const handleUpdateField = async (id: string, field: keyof TreatmentUnit, value: any) => {
     try {
       const unit = units.find(u => u.id === id);
+      const unitName = unit ? unit.name : id;
+
+      let fieldLabel: string = field;
+      if (field === 'turbidityIn') fieldLabel = 'عكارة الدخول';
+      else if (field === 'turbidityOut') fieldLabel = 'عكارة الخروج';
+      else if (field === 'lossOfHead') fieldLabel = 'فقد الضغط';
+      else if (field === 'filtrationRate') fieldLabel = 'معدل الترشيح';
+      else if (field === 'alumDose') fieldLabel = 'جرعة الشبة';
+      else if (field === 'sludgeBlowdown') fieldLabel = 'كسح/نزح الرواسب';
+      else if (field === 'backwashStartTime') fieldLabel = 'وقت بدء الغسيل';
+      else if (field === 'backwashEndTime') fieldLabel = 'وقت انتهاء الغسيل';
+      else if (field === 'backwashNotes') fieldLabel = 'ملاحظات الغسيل';
+      else if (field === 'maintenanceNotes') fieldLabel = 'ملاحظات الصيانة';
+      else if (field === 'stopNotes') fieldLabel = 'ملاحظات التوقف';
+      else if (field === 'lastMaintenance') fieldLabel = 'تاريخ آخر غسيل/تطهير';
+      else if (field === 'clarifierFlow') fieldLabel = 'تصرف المروب';
+      else if (field === 'operatingHours') fieldLabel = 'ساعات تشغيل المروب';
+      else if (field === 'sludgeSolidsPercent') fieldLabel = 'تركيز رواسب المروب';
+
+      let displayVal = value;
+      if (value === true) displayVal = 'مفتوح/مفعّل';
+      else if (value === false) displayVal = 'مغلق/غير مفعّل';
+      else if (value === null || value === '') displayVal = 'فارغ';
+
+      (window as any).logUserActivity?.('edit', 'وحدات المعالجة', `تعديل حقل (${fieldLabel}) لوحدة المعالجة (${unitName}) ليصبح: ${displayVal}`);
+
       if (unit && (unit.type === 'clarifier' || unit.type === 'clarifier_rect')) {
         let turbIn = unit.turbidityIn ?? 0;
         let turbOut = unit.turbidityOut ?? 0;

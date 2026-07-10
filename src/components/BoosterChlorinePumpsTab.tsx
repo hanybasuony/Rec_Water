@@ -290,6 +290,7 @@ export function BoosterChlorinePumpsTab({ operator, stationName, setErrorMessage
           operator,
           note: ''
         });
+        (window as any).logUserActivity?.('update', 'معدات حقن بوستر وكلور', `بدء تشغيل طلمبة بوستر كلور: ${pump.name}`);
       } else {
         setBoosterStopPumpModal(pump);
         setBoosterStopNote('');
@@ -321,6 +322,7 @@ export function BoosterChlorinePumpsTab({ operator, stationName, setErrorMessage
           note: '',
           isInjector: true
         });
+        (window as any).logUserActivity?.('update', 'معدات حقن بوستر وكلور', `بدء تشغيل جهاز حقن الكلور: ${inj.name}`);
       } else {
         setBoosterStopInjectorModal(inj);
         setBoosterStopInjectorNote('');
@@ -352,6 +354,7 @@ export function BoosterChlorinePumpsTab({ operator, stationName, setErrorMessage
         note: boosterStopInjectorNote.trim(),
         isInjector: true
       });
+      (window as any).logUserActivity?.('update', 'معدات حقن بوستر وكلور', `إيقاف تشغيل جهاز حقن الكلور: ${boosterStopInjectorModal.name}${boosterStopInjectorNote.trim() ? ` بملحوظة: ${boosterStopInjectorNote.trim()}` : ''}`);
       setBoosterStopInjectorModal(null);
     } catch (e: any) {
       console.error("Error stopping booster injector:", e);
@@ -380,6 +383,7 @@ export function BoosterChlorinePumpsTab({ operator, stationName, setErrorMessage
       setErrorMessage('');
       const updatedRows = [...boosterDailySheet.rows];
       const r = updatedRows[rowIndex];
+      const hourLabel = r.hourLabel;
       const currentInjectorsData = r.injectorsData || {};
       const newInjectorsData = {
         ...currentInjectorsData,
@@ -391,6 +395,10 @@ export function BoosterChlorinePumpsTab({ operator, stationName, setErrorMessage
         dateStr: selectedBoosterDate,
         rows: updatedRows
       });
+
+      const targetInj = boosterInjectors.find(i => i.id === injectorId);
+      const injName = targetInj ? targetInj.name : injectorId;
+      (window as any).logUserActivity?.('edit', 'مخطط بوستر وكلور اليومي', `تعديل قراءة جرعة جهاز ${injName} في الساعة ${hourLabel} إلى: ${value || 'فارغ'} (تاريخ: ${selectedBoosterDate})`);
     } catch (e: any) {
       console.error("Error saving booster daily sheet injector cell:", e);
       setErrorMessage(`حدث خطأ أثناء حفظ تعديل بيانات جهاز الحقن: ${e.message || e}`);
@@ -438,6 +446,8 @@ export function BoosterChlorinePumpsTab({ operator, stationName, setErrorMessage
         isInjector: true
       });
 
+      (window as any).logUserActivity?.('create', 'معدات حقن بوستر وكلور', `تم إضافة جهاز حقن كلور جديد باسم: ${newBoosterInjectorName.trim()}`);
+
       setShowAddBoosterInjectorModal(false);
       setNewBoosterInjectorName('');
       setNewBoosterInjectorDose('');
@@ -467,6 +477,7 @@ export function BoosterChlorinePumpsTab({ operator, stationName, setErrorMessage
         note: `تم إزالة جهاز حقن الكلور`,
         isInjector: true
       });
+      (window as any).logUserActivity?.('delete', 'معدات حقن بوستر وكلور', `تم حذف جهاز حقن الكلور: ${boosterDeleteInjectorModal.name}`);
       setBoosterDeleteInjectorModal(null);
     } catch (e: any) {
       console.error("Error deleting booster injector:", e);
@@ -479,6 +490,7 @@ export function BoosterChlorinePumpsTab({ operator, stationName, setErrorMessage
     try {
       setErrorMessage('');
       await updateDoc(doc(db, 'stations', selectedStationId, 'boosterInjectors', id), { name: newName });
+      (window as any).logUserActivity?.('edit', 'معدات حقن بوستر وكلور', `تم تعديل اسم جهاز حقن الكلور إلى: ${newName}`);
     } catch (e: any) {
       console.error("Error renaming booster injector:", e);
       setErrorMessage(`حدث خطأ أثناء إعادة تسمية جهاز حقن الكلور: ${e.message || e}`);
@@ -490,6 +502,8 @@ export function BoosterChlorinePumpsTab({ operator, stationName, setErrorMessage
       setErrorMessage('');
       const doseNum = value.trim() !== '' ? parseFloat(value) : null;
       await updateDoc(doc(db, 'stations', selectedStationId, 'boosterInjectors', id), { dose: doseNum });
+      const inj = boosterInjectors.find(i => i.id === id);
+      (window as any).logUserActivity?.('edit', 'معدات حقن بوستر وكلور', `تعديل جرعة جهاز حقن الكلور (${inj ? inj.name : id}) إلى: ${value} كجم/ساعة`);
     } catch (e: any) {
       console.error("Error updating booster injector dose:", e);
       setErrorMessage(`حدث خطأ أثناء تحديث جرعة جهاز حقن الكلور: ${e.message || e}`);
@@ -516,6 +530,7 @@ export function BoosterChlorinePumpsTab({ operator, stationName, setErrorMessage
         operator,
         note: boosterStopNote.trim()
       });
+      (window as any).logUserActivity?.('update', 'معدات حقن بوستر وكلور', `إيقاف تشغيل طلمبة بوستر كلور: ${boosterStopPumpModal.name}${boosterStopNote.trim() ? ` بملحوظة: ${boosterStopNote.trim()}` : ''}`);
       setBoosterStopPumpModal(null);
     } catch (e: any) {
       console.error("Error stopping booster pump:", e);
@@ -573,6 +588,8 @@ export function BoosterChlorinePumpsTab({ operator, stationName, setErrorMessage
         note: noteStr
       });
 
+      (window as any).logUserActivity?.('create', 'معدات حقن بوستر وكلور', `تم إضافة طلمبة بوستر كلور جديدة باسم: ${newBoosterPumpName.trim()}`);
+
       setShowAddBoosterPumpModal(false);
       setNewBoosterPumpName('');
       setNewBoosterPumpDischarge('');
@@ -603,6 +620,7 @@ export function BoosterChlorinePumpsTab({ operator, stationName, setErrorMessage
         operator,
         note: `تم إزالة الطلمبة`
       });
+      (window as any).logUserActivity?.('delete', 'معدات حقن بوستر وكلور', `تم حذف طلمبة بوستر كلور: ${boosterDeletePumpModal.name}`);
       setBoosterDeletePumpModal(null);
     } catch (e: any) {
       console.error("Error deleting booster pump:", e);
@@ -615,6 +633,7 @@ export function BoosterChlorinePumpsTab({ operator, stationName, setErrorMessage
     try {
       setErrorMessage('');
       await updateDoc(doc(db, 'stations', selectedStationId, 'boosterPumps', pumpId), { name: newName });
+      (window as any).logUserActivity?.('edit', 'معدات حقن بوستر وكلور', `تم تعديل اسم طلمبة بوستر كلور إلى: ${newName}`);
     } catch (e: any) {
       console.error("Error renaming booster pump:", e);
       setErrorMessage(`حدث خطأ أثناء إعادة تسمية الطلمبة: ${e.message || e}`);
@@ -630,6 +649,7 @@ export function BoosterChlorinePumpsTab({ operator, stationName, setErrorMessage
     try {
       setErrorMessage('');
       await deleteDoc(doc(db, 'stations', selectedStationId, 'boosterEvents', boosterDeleteEventModal));
+      (window as any).logUserActivity?.('delete', 'سجل الأحداث', `تم حذف حدث من سجل أحداث بوستر وكلور`);
       setBoosterDeleteEventModal(null);
     } catch (e: any) {
       console.error("Error deleting booster event:", e);
@@ -750,12 +770,20 @@ export function BoosterChlorinePumpsTab({ operator, stationName, setErrorMessage
     try {
       setErrorMessage('');
       const updatedRows = [...boosterDailySheet.rows];
+      const hourLabel = updatedRows[rowIndex].hourLabel;
       updatedRows[rowIndex] = { ...updatedRows[rowIndex], [field]: value };
       setBoosterDailySheet({ ...boosterDailySheet, rows: updatedRows });
       await setDoc(doc(db, 'stations', selectedStationId, 'booster_daily_sheets', selectedBoosterDate), {
         dateStr: selectedBoosterDate,
         rows: updatedRows
       });
+
+      const fieldNames: Record<string, string> = {
+        voltage: 'الفولت',
+        notes: 'الملاحظات'
+      };
+      const fieldName = fieldNames[field as string] || (field as string);
+      (window as any).logUserActivity?.('edit', 'مخطط بوستر وكلور اليومي', `تعديل ${fieldName} للساعة ${hourLabel} إلى: ${value || 'فارغ'} (تاريخ: ${selectedBoosterDate})`);
     } catch (e: any) {
       console.error("Error saving booster daily sheet cell:", e);
       setErrorMessage(`حدث خطأ أثناء حفظ التعديل: ${e.message || e}`);
@@ -768,6 +796,7 @@ export function BoosterChlorinePumpsTab({ operator, stationName, setErrorMessage
       setErrorMessage('');
       const updatedRows = [...boosterDailySheet.rows];
       const r = updatedRows[rowIndex];
+      const hourLabel = r.hourLabel;
       const currentPumpsData = r.pumpsData || {};
       const currentPumpData = currentPumpsData[pumpId] || { flow: '', amps: '' };
       const newPumpsData = {
@@ -780,6 +809,11 @@ export function BoosterChlorinePumpsTab({ operator, stationName, setErrorMessage
         dateStr: selectedBoosterDate,
         rows: updatedRows
       });
+
+      const targetPump = boosterPumps.find(p => p.id === pumpId);
+      const pumpName = targetPump ? targetPump.name : pumpId;
+      const fieldName = field === 'flow' ? 'التصرف' : 'الأمبير';
+      (window as any).logUserActivity?.('edit', 'مخطط بوستر وكلور اليومي', `تعديل قراءة ${fieldName} لطلمبة ${pumpName} في الساعة ${hourLabel} إلى: ${value || 'فارغ'} (تاريخ: ${selectedBoosterDate})`);
     } catch (e: any) {
       console.error("Error saving booster daily sheet pump cell:", e);
       setErrorMessage(`حدث خطأ أثناء حفظ تعديل بيانات الطلمبة: ${e.message || e}`);

@@ -266,6 +266,7 @@ export function WashPumpsTab({ operator, stationName, setErrorMessage, selectedS
           operator,
           note: ''
         });
+        (window as any).logUserActivity?.('update', 'معدات غسيل المرشحات والبلورات', `بدء تشغيل معدة الغسيل: ${pump.name}`);
       } else {
         setWashStopPumpModal(pump);
         setWashStopNote('');
@@ -296,6 +297,7 @@ export function WashPumpsTab({ operator, stationName, setErrorMessage, selectedS
         operator,
         note: washStopNote.trim()
       });
+      (window as any).logUserActivity?.('update', 'معدات غسيل المرشحات والبلورات', `إيقاف تشغيل معدة الغسيل: ${washStopPumpModal.name}${washStopNote.trim() ? ` بملحوظة: ${washStopNote.trim()}` : ''}`);
       setWashStopPumpModal(null);
     } catch (e: any) {
       console.error("Error stopping wash pump:", e);
@@ -353,6 +355,8 @@ export function WashPumpsTab({ operator, stationName, setErrorMessage, selectedS
         note: noteStr
       });
 
+      (window as any).logUserActivity?.('create', 'معدات غسيل المرشحات والبلورات', `تم إضافة معدة غسيل/بلاور جديدة باسم: ${newWashPumpName.trim()}`);
+
       setShowAddWashPumpModal(false);
       setNewWashPumpName('');
       setNewWashPumpDischarge('');
@@ -383,6 +387,7 @@ export function WashPumpsTab({ operator, stationName, setErrorMessage, selectedS
         operator,
         note: `تم إزالة المعدة`
       });
+      (window as any).logUserActivity?.('delete', 'معدات غسيل المرشحات والبلورات', `تم حذف معدة الغسيل: ${washDeletePumpModal.name}`);
       setWashDeletePumpModal(null);
     } catch (e: any) {
       console.error("Error deleting wash pump:", e);
@@ -395,6 +400,7 @@ export function WashPumpsTab({ operator, stationName, setErrorMessage, selectedS
     try {
       setErrorMessage('');
       await updateDoc(doc(db, 'stations', selectedStationId, 'washPumps', pumpId), { name: newName });
+      (window as any).logUserActivity?.('edit', 'معدات غسيل المرشحات والبلورات', `تم تعديل اسم معدة الغسيل إلى: ${newName}`);
     } catch (e: any) {
       console.error("Error renaming wash pump:", e);
       setErrorMessage(`حدث خطأ أثناء إعادة تسمية المعدة: ${e.message || e}`);
@@ -536,6 +542,12 @@ export function WashPumpsTab({ operator, stationName, setErrorMessage, selectedS
         dateStr: selectedWashDate,
         rows: updatedRows
       });
+
+      let fieldLabel: string = field;
+      if (field === 'voltage') fieldLabel = 'الجهد الكهربائي';
+      else if (field === 'notes') fieldLabel = 'الملاحظات';
+      else if (field === 'totalFlow') fieldLabel = 'إجمالي التصرف';
+      (window as any).logUserActivity?.('edit', 'تقرير غسيل المرشحات والبلورات', `تعديل حقل (${fieldLabel}) في الساعة رقم (${rowIndex + 1}) ليصبح: ${value}`);
     } catch (e: any) {
       console.error("Error saving wash daily sheet cell:", e);
       setErrorMessage(`حدث خطأ أثناء حفظ التعديل: ${e.message || e}`);
@@ -560,6 +572,11 @@ export function WashPumpsTab({ operator, stationName, setErrorMessage, selectedS
         dateStr: selectedWashDate,
         rows: updatedRows
       });
+
+      const pumpObj = washPumps.find(p => p.id === pumpId);
+      const pumpDisplayName = pumpObj ? pumpObj.name : `معدة ${pumpId}`;
+      const fieldLabel = field === 'flow' ? 'التصرف' : 'الامبير';
+      (window as any).logUserActivity?.('edit', 'تقرير غسيل المرشحات والبلورات', `تعديل حقل (${fieldLabel}) لـ (${pumpDisplayName}) في الساعة رقم (${rowIndex + 1}) ليصبح: ${value}`);
     } catch (e: any) {
       console.error("Error saving wash daily sheet pump cell:", e);
       setErrorMessage(`حدث خطأ أثناء حفظ تعديل بيانات المعدة: ${e.message || e}`);
@@ -785,6 +802,7 @@ export function WashPumpsTab({ operator, stationName, setErrorMessage, selectedS
                         onChange={async (e) => {
                           const val = e.target.value === '' ? null : parseFloat(e.target.value);
                           await updateDoc(doc(db, 'stations', selectedStationId, 'washPumps', pump.id), { discharge: val });
+                          (window as any).logUserActivity?.('edit', 'تغيير مواصفات معدة غسيل', `تعديل تصرف معدة الغسيل (${pump.name}) إلى: ${val !== null ? `${val} ل/ث` : 'فارغ'}`);
                         }}
                         className="w-10 bg-transparent text-text-main text-center text-[11px] font-black outline-none border-b border-border-custom/30 focus:border-brand-blue"
                       />
@@ -804,6 +822,7 @@ export function WashPumpsTab({ operator, stationName, setErrorMessage, selectedS
                         onChange={async (e) => {
                           const val = e.target.value === '' ? null : parseFloat(e.target.value);
                           await updateDoc(doc(db, 'stations', selectedStationId, 'washPumps', pump.id), { pressure: val });
+                          (window as any).logUserActivity?.('edit', 'تغيير مواصفات معدة غسيل', `تعديل ضغط معدة الغسيل (${pump.name}) إلى: ${val !== null ? `${val} بار` : 'فارغ'}`);
                         }}
                         className="w-10 bg-transparent text-text-main text-center text-[11px] font-black outline-none border-b border-border-custom/30 focus:border-brand-blue"
                       />
@@ -823,6 +842,7 @@ export function WashPumpsTab({ operator, stationName, setErrorMessage, selectedS
                         onChange={async (e) => {
                           const val = e.target.value === '' ? null : parseFloat(e.target.value);
                           await updateDoc(doc(db, 'stations', selectedStationId, 'washPumps', pump.id), { amperage: val });
+                          (window as any).logUserActivity?.('edit', 'تغيير مواصفات معدة غسيل', `تعديل أمبير معدة الغسيل (${pump.name}) إلى: ${val !== null ? `${val} أمبير` : 'فارغ'}`);
                         }}
                         className="w-10 bg-transparent text-text-main text-center text-[11px] font-black outline-none border-b border-border-custom/30 focus:border-brand-blue"
                       />

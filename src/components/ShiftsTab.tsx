@@ -240,6 +240,9 @@ export function ShiftsTab({
   const saveMonthlyShift = async (updatedShift: any) => {
     try {
       await setDoc(doc(db, 'stations', selectedStationId, 'monthly_shifts', selectedMonth), updatedShift);
+      if ((window as any).logUserActivity) {
+        (window as any).logUserActivity('update', 'جدول الورديات', `تم حفظ وتحديث جدول ورديات شهر ${selectedMonth}`);
+      }
     } catch (error: any) {
       console.error("Error saving monthly shifts:", error);
       setErrorMessage(`فشل في حفظ جدول الورديات: ${error.message}`);

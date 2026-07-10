@@ -171,6 +171,17 @@ export function UsersTab({
       // Show temporary success message
       setSuccessMessage(isEditing ? 'تم حفظ تعديلات الحساب بنجاح!' : 'تم إضافة الحساب الجديد بنجاح!');
       setErrorMessage('');
+      
+      if ((window as any).logUserActivity) {
+        (window as any).logUserActivity(
+          isEditing ? 'update' : 'create',
+          'المستخدمين',
+          isEditing 
+            ? `تعديل بيانات حساب المستخدم (${name.trim()}) ذو الصلاحية (${role === 'admin' ? 'مدير' : 'مناوب'})` 
+            : `إنشاء حساب مستخدم جديد باسم (${name.trim()}) وبصلاحية (${role === 'admin' ? 'مدير' : 'مناوب'})`
+        );
+      }
+
       setTimeout(() => setSuccessMessage(''), 4000);
 
       // Reset form
@@ -233,6 +244,15 @@ export function UsersTab({
       setDeleteConfirmUser(null);
       setSuccessMessage(`تم حذف حساب المستخدم "${userName}" بنجاح.`);
       setErrorMessage('');
+
+      if ((window as any).logUserActivity) {
+        (window as any).logUserActivity(
+          'delete',
+          'المستخدمين',
+          `حذف حساب المستخدم (${userName}) ذو الصلاحية (${deleteConfirmUser.role === 'admin' ? 'مدير' : 'مناوب'})`
+        );
+      }
+
       setTimeout(() => setSuccessMessage(''), 4000);
     } catch (err: any) {
       console.error("Error deleting user:", err);
