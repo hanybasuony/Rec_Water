@@ -299,15 +299,18 @@ export function WashPumpsTab({ operator, stationName, setErrorMessage, selectedS
         if (isBlower1Or2 && !isExcludedStation(stationName)) {
           try {
             const unitsSnap = await getDocs(collection(db, 'stations', selectedStationId, 'treatmentUnits'));
-            const updatePromises = unitsSnap.docs.map(uDoc => 
-              updateDoc(doc(db, 'stations', selectedStationId, 'treatmentUnits', uDoc.id), {
-                status: 'backwashing'
-              })
-            );
+            const updatePromises = unitsSnap.docs.map(uDoc => {
+              const uData = uDoc.data();
+              const isClarifier = uData.type === 'clarifier' || uData.type === 'clarifier_rect';
+              const targetStatus = isClarifier ? 'out_of_service' : 'backwashing';
+              return updateDoc(doc(db, 'stations', selectedStationId, 'treatmentUnits', uDoc.id), {
+                status: targetStatus
+              });
+            });
             await Promise.all(updatePromises);
-            (window as any).logUserActivity?.('update', 'وحدات المعالجة', `تغيير حالة جميع وحدات المعالجة تلقائياً إلى (غسيل عكسي) بسبب بدء تشغيل ${pump.name}`);
+            (window as any).logUserActivity?.('update', 'وحدات المعالجة', `تغيير حالة الفلاتر تلقائياً إلى (غسيل عكسي) والمروبات إلى (توقف) بسبب بدء تشغيل ${pump.name}`);
           } catch (err: any) {
-            console.error("Error setting units to backwash:", err);
+            console.error("Error setting units status on blower start:", err);
           }
         }
       } else {
