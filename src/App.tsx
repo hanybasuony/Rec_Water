@@ -29,7 +29,9 @@ import {
   Shield,
   Sliders,
   Database,
-  Building2
+  Building2,
+  Power,
+  AlertTriangle
 } from 'lucide-react';
 import { 
   collection, 
@@ -57,6 +59,7 @@ import { TreatmentUnitsTab } from './components/TreatmentUnitsTab';
 import { UsersTab } from './components/UsersTab';
 import { LogsTab } from './components/LogsTab';
 import { AdminReportTab } from './components/AdminReportTab';
+import { BackupRestoreTab } from './components/BackupRestoreTab';
 import { LoginScreen } from './components/LoginScreen';
 
 const logoUrl = new URL('./assets/images/hcww_logo_icon_1783489841266.jpg', import.meta.url).href;
@@ -113,7 +116,7 @@ export default function App() {
   const [selectedDate, setSelectedDate] = useState<string>(getTodayStr());
   
   // UI states
-  const [activeTab, setActiveTab] = useState<'report' | 'shifts' | 'control' | 'filtered' | 'wash' | 'booster' | 'treatment' | 'users' | 'logs' | 'admin_report'>('report');
+  const [activeTab, setActiveTab] = useState<'report' | 'shifts' | 'control' | 'filtered' | 'wash' | 'booster' | 'treatment' | 'users' | 'logs' | 'admin_report' | 'backup'>('report');
   const [filterPumpId, setFilterPumpId] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [stopPumpModal, setStopPumpModal] = useState<Pump | null>(null);
@@ -123,6 +126,13 @@ export default function App() {
   const [showPdfModal, setShowPdfModal] = useState<boolean>(false);
   const [isExportingPdf, setIsExportingPdf] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string>('');
+
+  // Emergency station shutdown states
+  const [showShutdownModal, setShowShutdownModal] = useState<boolean>(false);
+  const [shutdownReason, setShutdownReason] = useState<string>('');
+  const [shutdownLoading, setShutdownLoading] = useState<boolean>(false);
+  const [shutdownLoadingText, setShutdownLoadingText] = useState<string>('');
+  const [shutdownSuccessMessage, setShutdownSuccessMessage] = useState<string | null>(null);
 
   const [selectedMonth, setSelectedMonth] = useState<string>(() => {
     const today = new Date();
@@ -921,6 +931,79 @@ export default function App() {
     }
   };
 
+  const shutdownReasonLabels: { [key: string]: string } = {
+    power_outage: 'انقطاع التيار الكهربائي',
+    canal_cleaning: 'التطهير في الترعة (المجرى المائي)',
+    network_maintenance: 'صيانة بالشبكات الخارجية',
+    internal_maintenance: 'صيانة داخلية بالمحطة'
+  };
+
+  const handleShutdownEntireStation = async (reasonCode: string) => {
+    const reasonLabel = shutdownReasonLabels[reasonCode] || reasonCode;
+    const now = Date.now();
+    let affectedCount = 0;
+
+    try {
+      setErrorMessage('');
+      setShutdownLoading(true);
+      setShutdownLoadingText('جاري إيقاف جميع الطلمبات والمعدات بالمحطة...');
+
+      const collectionsToStop = [
+        { path: 'pumps', eventPath: 'events', label: 'طلمبة عكرة' },
+        { path: 'filteredPumps', eventPath: 'filteredEvents', label: 'طلمبة مرشحة' },
+        { path: 'washPumps', eventPath: 'washEvents', label: 'طلمبة غسيل/بلاور' },
+        { path: 'boosterPumps', eventPath: 'boosterEvents', label: 'طلمبة بوستر' },
+        { path: 'boosterInjectors', eventPath: 'boosterEvents', label: 'جهاز حقن كلور', isInjector: true }
+      ];
+
+      for (const col of collectionsToStop) {
+        const colRef = collection(db, 'stations', selectedStationId, col.path);
+        const snap = await getDocs(colRef);
+        
+        for (const d of snap.docs) {
+          const data = d.data();
+          if (data.status === 'running') {
+            const elapsed = data.currentStart ? (now - data.currentStart) / 1000 : 0;
+            const updatedTotalSeconds = (data.totalSeconds || 0) + elapsed;
+            
+            // Stop the equipment
+            await updateDoc(doc(db, 'stations', selectedStationId, col.path, d.id), {
+              status: 'stopped',
+              totalSeconds: updatedTotalSeconds,
+              currentStart: null
+            });
+
+            // Write stop event
+            const eventId = uid();
+            await setDoc(doc(db, 'stations', selectedStationId, col.eventPath, eventId), {
+              id: eventId,
+              pumpId: d.id,
+              pumpName: data.name || col.label,
+              type: 'stop',
+              timestamp: now,
+              operator: operator || currentUser?.name || 'مشرف النظام',
+              note: `توقف كامل للمحطة بسبب: ${reasonLabel}`,
+              ...(col.isInjector ? { isInjector: true } : {})
+            });
+
+            affectedCount++;
+          }
+        }
+      }
+
+      // Log general activity
+      logUserActivity('update', 'إيقاف طوارئ كامل للمحطة', `إيقاف تشغيل المحطة بالكامل لسبب: ${reasonLabel}. تم إيقاف عدد (${affectedCount}) من المعدات النشطة.`);
+
+      setShutdownSuccessMessage(`تم إيقاف المحطة بالكامل بنجاح! تم إيقاف جميع المعدات والملحقات النشطة (عدد: ${affectedCount}) وتسجيل الأحداث بسجل التشغيل بنجاح.`);
+      setShowShutdownModal(false);
+    } catch (err: any) {
+      console.error('Error during station shutdown:', err);
+      setErrorMessage(`حدث خطأ أثناء إيقاف المحطة بالكامل: ${err.message || err}`);
+    } finally {
+      setShutdownLoading(false);
+    }
+  };
+
   // Helper calculation functions passed to dashboard/reports
   const getHourTimeRange = (hourLabel: string, dateStr: string) => {
     const [year, month, day] = dateStr.split('-').map(Number);
@@ -1390,10 +1473,12 @@ export default function App() {
   return (
     <div className="max-w-7xl mx-auto px-4 py-8" id="appRoot">
       {/* Unified Premium Dashboard Header */}
-      <header className="bg-gradient-to-b from-[#131922] to-[#1a212c] border border-border-custom shadow-2xl rounded-2xl p-6 mb-8 relative overflow-hidden no-print" id="mainHeader" dir="rtl">
-        {/* Subtle Decorative Grid Glow */}
-        <div className="absolute top-0 right-0 w-96 h-96 bg-brand-cyan/5 rounded-full blur-3xl pointer-events-none -mr-20 -mt-20"></div>
-        <div className="absolute bottom-0 left-0 w-80 h-80 bg-brand-amber/5 rounded-full blur-3xl pointer-events-none -ml-20 -mb-20"></div>
+      <header className="bg-gradient-to-b from-[#131922] to-[#1a212c] border border-border-custom shadow-2xl rounded-2xl p-6 mb-8 relative overflow-visible no-print" id="mainHeader" dir="rtl">
+        {/* Subtle Decorative Grid Glow clipped inside a helper div */}
+        <div className="absolute inset-0 rounded-2xl overflow-hidden pointer-events-none z-0">
+          <div className="absolute top-0 right-0 w-96 h-96 bg-brand-cyan/5 rounded-full blur-3xl -mr-20 -mt-20"></div>
+          <div className="absolute bottom-0 left-0 w-80 h-80 bg-brand-amber/5 rounded-full blur-3xl -ml-20 -mb-20"></div>
+        </div>
         
         {/* Header Top Section: Logo, Title & Current Station Display Card */}
         <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-6 pb-6 border-b border-border-custom/50 relative z-10">
@@ -1455,7 +1540,7 @@ export default function App() {
           </div>
           
           {/* Tile 2: Station Selection / Locked Status */}
-          <div className="bg-[#10151d] border border-border-custom/80 hover:border-border-custom rounded-xl p-4 transition-colors relative flex flex-col justify-between">
+          <div className={`bg-[#10151d] border border-border-custom/80 hover:border-border-custom rounded-xl p-4 transition-colors relative flex flex-col justify-between ${isStationSelectorOpen ? 'z-30' : 'z-10'}`}>
             <span className="text-[10px] uppercase font-black tracking-widest text-text-dim mb-2 block">المحطة الحالية</span>
             
             {currentUser?.role === 'admin' ? (
@@ -1605,10 +1690,48 @@ export default function App() {
         </div>
       )}
 
+      {shutdownSuccessMessage && (
+        <div className="bg-emerald-950/40 border border-emerald-500/40 text-emerald-200 px-4 py-3.5 rounded-xl mb-6 flex justify-between items-start text-sm no-print animate-pulse" dir="rtl">
+          <div>
+            <h4 className="font-bold mb-1 text-emerald-400 flex items-center gap-1.5">
+              <Check className="w-4 h-4 text-emerald-400" />
+              تم إيقاف المحطة بالكامل بنجاح
+            </h4>
+            <p className="text-xs text-emerald-300/90">{shutdownSuccessMessage}</p>
+          </div>
+          <button onClick={() => setShutdownSuccessMessage(null)} className="text-emerald-400 font-bold px-2 py-1 text-xs bg-emerald-950/60 rounded cursor-pointer shrink-0">إغلاق</button>
+        </div>
+      )}
+
+      {/* Emergency Station Shutdown Control Banner */}
+      <div className="bg-gradient-to-r from-red-950/45 to-[#120a0d] border border-red-500/30 p-4 rounded-2xl mb-8 flex flex-col md:flex-row items-center justify-between gap-4 shadow-xl no-print" dir="rtl">
+        <div className="flex items-center gap-3 text-right">
+          <div className="p-2.5 rounded-xl bg-red-500/10 border border-red-500/20 text-red-400 shrink-0">
+            <AlertTriangle className="w-5 h-5 animate-pulse" />
+          </div>
+          <div>
+            <h3 className="text-sm font-black text-red-300">التحكم الطارئ: إيقاف المحطة بالكامل</h3>
+            <p className="text-[11px] text-text-dim mt-0.5 leading-relaxed">إيقاف فوري وتلقائي لجميع الطلمبات والمعدات وأجهزة حقن الكلور قيد التشغيل حالياً دفعة واحدة لظروف طارئة (مثل انقطاع الكهرباء، تطهير الترعة، أعمال الصيانة).</p>
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={() => {
+            setShutdownSuccessMessage(null);
+            setShutdownReason('');
+            setShowShutdownModal(true);
+          }}
+          className="px-5 py-2.5 bg-red-600 hover:bg-red-500 text-white font-black text-xs rounded-xl shadow-lg hover:shadow-red-900/30 cursor-pointer flex items-center gap-2 transition-all shrink-0 border border-red-500/20"
+        >
+          <Power className="w-3.5 h-3.5" />
+          إيقاف المحطة بالكامل تلقائياً
+        </button>
+      </div>
+
       {/* Professional Segmented Navigation Tabs */}
       <div className="bg-[#0e131b] border border-border-custom/80 p-1.5 rounded-2xl flex flex-wrap gap-1.5 justify-stretch shadow-2xl mb-8 no-print" dir="rtl">
         {(currentUser?.role === 'admin' 
-          ? ['report', 'admin_report', 'shifts', 'control', 'filtered', 'wash', 'booster', 'treatment', 'users', 'logs'] as const
+          ? ['report', 'admin_report', 'shifts', 'control', 'filtered', 'wash', 'booster', 'treatment', 'users', 'logs', 'backup'] as const
           : ['report', 'shifts', 'control', 'filtered', 'wash', 'booster', 'treatment', 'logs'] as const
         ).map((tab) => {
           const isActive = activeTab === tab;
@@ -1624,7 +1747,8 @@ export default function App() {
             booster: 'border-indigo-500 text-indigo-400 bg-indigo-500/10 shadow-[0_0_15px_rgba(99,102,241,0.15)]',
             treatment: 'border-cyan-400 text-cyan-300 bg-cyan-400/10 shadow-[0_0_15px_rgba(34,211,238,0.15)]',
             users: 'border-brand-amber text-brand-amber bg-brand-amber/10 shadow-[0_0_15px_rgba(245,158,11,0.15)]',
-            logs: 'border-brand-cyan text-brand-cyan bg-brand-cyan/10 shadow-[0_0_15px_rgba(6,182,212,0.15)]'
+            logs: 'border-brand-cyan text-brand-cyan bg-brand-cyan/10 shadow-[0_0_15px_rgba(6,182,212,0.15)]',
+            backup: 'border-brand-amber text-brand-amber bg-brand-amber/10 shadow-[0_0_15px_rgba(245,158,11,0.15)]'
           };
 
           return (
@@ -1703,6 +1827,12 @@ export default function App() {
                 <>
                   <Database className={`w-4 h-4 flex-shrink-0 transition-transform group-hover:scale-110 ${isActive ? 'text-brand-cyan' : 'text-text-dim'}`} />
                   <span>سجل النشاطات</span>
+                </>
+              )}
+              {tab === 'backup' && (
+                <>
+                  <Database className={`w-4 h-4 flex-shrink-0 transition-transform group-hover:scale-110 ${isActive ? 'text-brand-amber' : 'text-text-dim'}`} />
+                  <span>النسخ والاسترجاع</span>
                 </>
               )}
             </button>
@@ -2046,6 +2176,14 @@ export default function App() {
         />
       )}
 
+      {activeTab === 'backup' && currentUser?.role === 'admin' && (
+        <BackupRestoreTab 
+          selectedStationId={selectedStationId} 
+          stations={stations} 
+          currentUser={currentUser}
+        />
+      )}
+
       {/* Footer corporate logo and labels */}
       <footer className="w-full text-center text-[10px] text-text-dim mt-8 pt-6 border-t border-border-custom/50 z-10 leading-loose no-print" dir="rtl">
         <p>© ٢٠٢٦ الشركة القابضة لمياه الشرب والصرف الصحي - قطاع تكنولوجيا المعلومات</p>
@@ -2172,6 +2310,90 @@ export default function App() {
               <button onClick={() => handleDeleteStation(showDeleteStationModal)} className="btn bg-brand-red text-white px-4 py-2 rounded-md text-xs font-bold cursor-pointer">تأكيد الحذف</button>
             </div>
           </div>
+        </div>
+      )}
+
+      {/* Emergency Station Shutdown Modal */}
+      {showShutdownModal && (
+        <div className="fixed inset-0 bg-black/80 flex items-center justify-center z-50 p-4" dir="rtl">
+          <div className="bg-panel border border-red-500/35 rounded-2xl p-6 w-full max-w-md shadow-2xl animate-in fade-in zoom-in duration-200">
+            <div className="flex items-center gap-3 text-red-400 mb-4">
+              <AlertTriangle className="w-6 h-6 animate-pulse" />
+              <h3 className="text-base font-black text-text-main">تأكيد إيقاف المحطة بالكامل تلقائياً</h3>
+            </div>
+            
+            <p className="text-text-dim text-xs mb-4 leading-relaxed">
+              تنبيه: سيؤدي هذا الإجراء إلى إيقاف تشغيل <strong>جميع المعدات قيد العمل حالياً بالمحطة دفعة واحدة</strong>، بما في ذلك الطلمبات العكرة، طلمبات المرشحة، طلمبات الغسيل والبلاورات، طلمبات البوستر، وأجهزة حقن الكلور. سيتم حساب وتسجيل فترات التشغيل بدقة وتسجيل الأحداث بشكل تلقائي في السجل.
+            </p>
+
+            <div className="mb-5">
+              <label className="block text-xs font-bold text-text-main mb-2">يرجى تحديد سبب الإيقاف الكامل للمحطة:</label>
+              <div className="space-y-2">
+                {[
+                  { id: 'power_outage', label: 'انقطاع التيار الكهربائي' },
+                  { id: 'canal_cleaning', label: 'التطهير في الترعة (المجرى المائي)' },
+                  { id: 'network_maintenance', label: 'صيانة بالشبكات الخارجية' },
+                  { id: 'internal_maintenance', label: 'صيانة داخلية بالمحطة' }
+                ].map((reason) => (
+                  <label 
+                    key={reason.id} 
+                    className={`flex items-center gap-3 p-3 rounded-xl border transition-all cursor-pointer ${
+                      shutdownReason === reason.id 
+                        ? 'bg-red-500/10 border-red-500/50 text-red-200 font-bold' 
+                        : 'bg-panel-alt border-border-custom hover:bg-[#1a2332] text-text-dim'
+                    }`}
+                  >
+                    <input 
+                      type="radio" 
+                      name="shutdown_reason" 
+                      value={reason.id} 
+                      checked={shutdownReason === reason.id}
+                      onChange={() => setShutdownReason(reason.id)}
+                      className="accent-red-500 cursor-pointer w-4 h-4"
+                    />
+                    <span className="text-xs">{reason.label}</span>
+                  </label>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2.5">
+              <button 
+                type="button"
+                onClick={() => setShowShutdownModal(false)} 
+                className="btn bg-panel-alt border border-border-custom text-text-main px-4 py-2.5 rounded-xl text-xs font-bold cursor-pointer"
+              >
+                إلغاء وتراجع
+              </button>
+              <button 
+                type="button"
+                disabled={!shutdownReason}
+                onClick={() => handleShutdownEntireStation(shutdownReason)} 
+                className={`btn px-5 py-2.5 rounded-xl text-xs font-black flex items-center gap-1.5 transition-all ${
+                  shutdownReason 
+                    ? 'bg-red-600 hover:bg-red-500 text-white cursor-pointer shadow-lg hover:shadow-red-900/40' 
+                    : 'bg-red-950/20 text-red-500/40 border border-red-500/10 cursor-not-allowed'
+                }`}
+              >
+                <Power className="w-3.5 h-3.5" />
+                تأكيد الإيقاف التلقائي الشامل
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Shutdown Action Loading overlay */}
+      {shutdownLoading && (
+        <div className="fixed inset-0 bg-black/85 flex flex-col items-center justify-center z-50 p-4" dir="rtl">
+          <div className="relative mb-6">
+            <div className="w-16 h-16 rounded-full border-4 border-red-500/20 border-t-red-600 animate-spin"></div>
+            <div className="absolute inset-0 flex items-center justify-center">
+              <Power className="w-6 h-6 text-red-500 animate-pulse" />
+            </div>
+          </div>
+          <h3 className="text-sm font-black text-text-main text-center max-w-xs leading-relaxed">{shutdownLoadingText}</h3>
+          <p className="text-[10px] text-text-dim mt-2 text-center">يرجى الانتظار، يتم الآن مزامنة وتحديث حالة جميع معدات المحطة بدقة وسرعة...</p>
         </div>
       )}
     </div>

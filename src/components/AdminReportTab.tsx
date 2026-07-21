@@ -83,7 +83,7 @@ export function AdminReportTab({
           });
 
           // 2. Fetch Treatment Units
-          const unitsRef = collection(db, 'stations', station.id, 'treatment_units');
+          const unitsRef = collection(db, 'stations', station.id, 'treatmentUnits');
           const unitsSnap = await getDocs(unitsRef);
           const treatmentUnits: TreatmentUnit[] = [];
           unitsSnap.forEach(d => {

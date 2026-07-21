@@ -24,7 +24,8 @@ import {
   deleteDoc, 
   query, 
   orderBy, 
-  limit 
+  limit,
+  getDocs
 } from 'firebase/firestore';
 import { db } from '../firebase';
 import { Pump, PumpEvent, DailySheet, DailySheetRow } from '../types';
@@ -62,6 +63,30 @@ function renderOdometer(seconds: number, compact = false) {
   );
 }
 
+function isExcludedStation(name: string): boolean {
+  if (!name) return false;
+  const clean = (str: string) => {
+    return str
+      .replace(/[أإآا]/g, 'ا')
+      .replace(/ة/g, 'ه')
+      .replace(/\s+/g, '')
+      .trim();
+  };
+  
+  const cleanName = clean(name);
+  const excludedKeywords = [
+    clean('محطة مياه الكشلة'),
+    clean('محطة مياه محلة ابوعلي'),
+    clean('محطة مياه دسوق'),
+    clean('محطة مياه محلة ابوعلي المدمجة'),
+    clean('الكشلة'),
+    clean('محلة ابوعلي'),
+    clean('دسوق'),
+    clean('محلة ابوعلي المدمجة')
+  ];
+  
+  return excludedKeywords.some(keyword => cleanName.includes(keyword));
+}
 
 interface WashPumpsTabProps {
   operator: string;
@@ -267,6 +292,24 @@ export function WashPumpsTab({ operator, stationName, setErrorMessage, selectedS
           note: ''
         });
         (window as any).logUserActivity?.('update', 'معدات غسيل المرشحات والبلورات', `بدء تشغيل معدة الغسيل: ${pump.name}`);
+
+        // Check if starting blower 1 or 2
+        const isBlower1Or2 = pump.name.includes('بلاور 1') || pump.name.includes('بلاور 2') || 
+                             pump.name.toLowerCase().includes('blower 1') || pump.name.toLowerCase().includes('blower 2');
+        if (isBlower1Or2 && !isExcludedStation(stationName)) {
+          try {
+            const unitsSnap = await getDocs(collection(db, 'stations', selectedStationId, 'treatmentUnits'));
+            const updatePromises = unitsSnap.docs.map(uDoc => 
+              updateDoc(doc(db, 'stations', selectedStationId, 'treatmentUnits', uDoc.id), {
+                status: 'backwashing'
+              })
+            );
+            await Promise.all(updatePromises);
+            (window as any).logUserActivity?.('update', 'وحدات المعالجة', `تغيير حالة جميع وحدات المعالجة تلقائياً إلى (غسيل عكسي) بسبب بدء تشغيل ${pump.name}`);
+          } catch (err: any) {
+            console.error("Error setting units to backwash:", err);
+          }
+        }
       } else {
         setWashStopPumpModal(pump);
         setWashStopNote('');
@@ -298,6 +341,25 @@ export function WashPumpsTab({ operator, stationName, setErrorMessage, selectedS
         note: washStopNote.trim()
       });
       (window as any).logUserActivity?.('update', 'معدات غسيل المرشحات والبلورات', `إيقاف تشغيل معدة الغسيل: ${washStopPumpModal.name}${washStopNote.trim() ? ` بملحوظة: ${washStopNote.trim()}` : ''}`);
+
+      // Check if stopping wash pump 1 or 2
+      const isWashPump1Or2 = washStopPumpModal.name.includes('طلمبة غسيل 1') || washStopPumpModal.name.includes('طلمبة غسيل 2') ||
+                             washStopPumpModal.name.toLowerCase().includes('wash pump 1') || washStopPumpModal.name.toLowerCase().includes('wash pump 2');
+      if (isWashPump1Or2 && !isExcludedStation(stationName)) {
+        try {
+          const unitsSnap = await getDocs(collection(db, 'stations', selectedStationId, 'treatmentUnits'));
+          const updatePromises = unitsSnap.docs.map(uDoc => 
+            updateDoc(doc(db, 'stations', selectedStationId, 'treatmentUnits', uDoc.id), {
+              status: 'active'
+            })
+          );
+          await Promise.all(updatePromises);
+          (window as any).logUserActivity?.('update', 'وحدات المعالجة', `تغيير حالة جميع وحدات المعالجة تلقائياً إلى (نشط / يعمل) بسبب إيقاف تشغيل ${washStopPumpModal.name}`);
+        } catch (err: any) {
+          console.error("Error setting units to active:", err);
+        }
+      }
+
       setWashStopPumpModal(null);
     } catch (e: any) {
       console.error("Error stopping wash pump:", e);
