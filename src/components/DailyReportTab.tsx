@@ -1739,7 +1739,7 @@ export function DailyReportTab({
                                 <td className="py-2 px-3 text-center">
                                   {isFilter ? (
                                     <div className="flex justify-center gap-3 font-mono text-[10px]">
-                                      <span>فقد الشحنة: <strong className="text-brand-amber">{unit.lossOfHead ?? '—'}</strong> م</span>
+                                      <span>فقد الشحنة: <strong className="text-brand-amber">{unit.lossOfHead ?? getDynamicLossOfHead(unit)}</strong> م</span>
                                       <span className="text-text-dim">|</span>
                                       <span>معدل الترشيح: <strong className="text-brand-cyan">{unit.filtrationRate ?? '—'}</strong> م/س</span>
                                     </div>
