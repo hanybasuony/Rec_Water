@@ -25,6 +25,7 @@ import {
 } from 'firebase/firestore';
 import { db } from '../firebase';
 import { Pump, PumpEvent, DailySheet, DailySheetRow, MonthlyShift, ChlorineInjector, TreatmentUnit } from '../types';
+import { getDynamicDefaultTurbidityAndAlum, getDynamicLossOfHead } from './TreatmentUnitsTab';
 
 interface DailyReportTabProps {
   dailySheet: DailySheet | null;
@@ -1721,30 +1722,54 @@ export function DailyReportTab({
                               )}
                             </div>
                           </td>
-                          <td className="py-2 px-3 font-mono text-center">{unit.turbidityIn ?? '—'}</td>
-                          <td className="py-2 px-3 font-mono text-center">{unit.turbidityOut ?? '—'}</td>
-                          <td className="py-2 px-3 text-center">
-                            {isFilter ? (
-                              <div className="flex justify-center gap-3 font-mono text-[10px]">
-                                <span>فقد الشحنة: <strong className="text-brand-amber">{unit.lossOfHead ?? '—'}</strong> م</span>
-                                <span className="text-text-dim">|</span>
-                                <span>معدل الترشيح: <strong className="text-brand-cyan">{unit.filtrationRate ?? '—'}</strong> م/س</span>
-                              </div>
-                            ) : (
-                              <div className="flex flex-col gap-1 items-center justify-center font-mono text-[10px]">
-                                <div className="flex justify-center gap-3">
-                                  <span>جرعة الشبة: <strong className="text-brand-red">{unit.alumDose ?? '—'}</strong> PPM</span>
-                                  <span className="text-text-dim">|</span>
-                                  <span>سحب الروبة: <strong className="text-brand-cyan">{unit.sludgeBlowdown ? 'مفتوح' : 'مغلق'}</strong></span>
-                                </div>
-                                {unit.calculatedSludgeWet !== undefined && unit.calculatedSludgeWet !== null && (
-                                  <div className="text-brand-green/90 font-black mt-0.5">
-                                    💧 كمية نزح الرواسب: <strong className="text-brand-green font-black">{unit.calculatedSludgeWet}</strong> م³/يوم
-                                  </div>
-                                )}
-                              </div>
-                            )}
-                          </td>
+                          {(() => {
+                            const dynamic = getDynamicDefaultTurbidityAndAlum(unit);
+                            const displayTurbIn = unit.turbidityIn ?? (isFilter ? dynamic.filterTurbIn : dynamic.clarifierTurbIn);
+                            const displayTurbOut = unit.turbidityOut ?? (isFilter ? dynamic.filterTurbOut : dynamic.clarifierTurbOut);
+                            const displayAlum = unit.alumDose ?? dynamic.alumDose;
+
+                            return (
+                              <>
+                                <td className="py-2 px-3 font-mono text-center">
+                                  {displayTurbIn} {unit.turbidityIn === null || unit.turbidityIn === undefined ? <span className="text-[8px] text-brand-cyan block font-sans">تلقائي</span> : null}
+                                </td>
+                                <td className="py-2 px-3 font-mono text-center">
+                                  {displayTurbOut} {unit.turbidityOut === null || unit.turbidityOut === undefined ? <span className="text-[8px] text-brand-cyan block font-sans">تلقائي</span> : null}
+                                </td>
+                                <td className="py-2 px-3 text-center">
+                                  {isFilter ? (
+                                    <div className="flex justify-center gap-3 font-mono text-[10px]">
+                                      <span>فقد الشحنة: <strong className="text-brand-amber">{unit.lossOfHead ?? '—'}</strong> م</span>
+                                      <span className="text-text-dim">|</span>
+                                      <span>معدل الترشيح: <strong className="text-brand-cyan">{unit.filtrationRate ?? '—'}</strong> م/س</span>
+                                    </div>
+                                  ) : (
+                                    <div className="flex flex-col gap-1 items-center justify-center font-mono text-[10px]">
+                                      <div className="flex justify-center gap-3">
+                                        <span>جرعة الشبة: <strong className="text-brand-red">{displayAlum}</strong> PPM</span>
+                                        <span className="text-text-dim">|</span>
+                                        <span>تطهير ونزح: <strong className="text-brand-cyan">{unit.sludgeBlowdown ? 'نشط' : 'مغلق'}</strong></span>
+                                      </div>
+                                      {(unit.purgeStartTime || unit.purgeEndTime) && (
+                                        <div className="text-[9px] text-brand-amber font-bold">
+                                          🕒 النزح: {unit.purgeStartTime ?? '—'} إلى {unit.purgeEndTime ?? '—'} (غلق المحابس)
+                                        </div>
+                                      )}
+                                      {(unit.purgeSludgeVolume !== undefined && unit.purgeSludgeVolume !== null) ? (
+                                        <div className="text-brand-green/90 font-black mt-0.5">
+                                          💧 كمية نزح الروبة: <strong className="text-brand-green font-black">{unit.purgeSludgeVolume}</strong> م³
+                                        </div>
+                                      ) : (unit.calculatedSludgeWet !== undefined && unit.calculatedSludgeWet !== null) ? (
+                                        <div className="text-brand-green/90 font-black mt-0.5">
+                                          💧 كمية نزح الرواسب (محسوبة): <strong className="text-brand-green font-black">{unit.calculatedSludgeWet}</strong> م³/يوم
+                                        </div>
+                                      ) : null}
+                                    </div>
+                                  )}
+                                </td>
+                              </>
+                            );
+                          })()}
                         </tr>
                       );
                     })

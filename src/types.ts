@@ -109,14 +109,28 @@ export interface TreatmentUnit {
   order?: number;
   backwashStartTime?: string | null;
   backwashEndTime?: string | null;
+  backwashStartTimestamp?: number | null;
+  activeStartTimestamp?: number | null;
   backwashNotes?: string | null;
+  backwashWaterVolume?: number | null;
+  backwashFlowRate?: number | null;
   maintenanceNotes?: string | null;
   stopNotes?: string | null;
   clarifierFlow?: number | null;
   operatingHours?: number | null;
   sludgeSolidsPercent?: number | null;
+  manualHourlySludgeRate?: number | null;
   calculatedSludgeDry?: number | null;
   calculatedSludgeWet?: number | null;
+  clarifierShape?: 'rectangular' | 'circular';
+  clarifierLength?: number | null;
+  clarifierWidth?: number | null;
+  clarifierDiameter?: number | null;
+  clarifierDepth?: number | null;
+  clarifierVolume?: number | null;
+  purgeStartTime?: string | null;
+  purgeEndTime?: string | null;
+  purgeSludgeVolume?: number | null;
 }
 
 export interface MonthlyShift {

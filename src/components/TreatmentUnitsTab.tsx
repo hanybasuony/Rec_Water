@@ -13,7 +13,8 @@ import {
   Droplet,
   Beaker,
   Compass,
-  GripVertical
+  GripVertical,
+  Waves
 } from 'lucide-react';
 import { 
   collection, 
@@ -38,6 +39,234 @@ function uid(): string {
   return Math.random().toString(36).slice(2, 10);
 }
 
+function getArabicCurrentTime(): string {
+  const d = new Date();
+  const hours = d.getHours();
+  const minutes = d.getMinutes().toString().padStart(2, '0');
+  const ampm = hours >= 12 ? 'م' : 'ص';
+  const h12 = hours % 12 === 0 ? 12 : hours % 12;
+  const hStr = h12 < 10 ? `0${h12}` : `${h12}`;
+  return `${hStr}:${minutes} ${ampm}`;
+}
+
+function parseTimeToMinutes(timeStr: string | null | undefined): number | null {
+  if (!timeStr) return null;
+  let s = timeStr.trim().replace(/[٠١٢٣٤٥٦٧٨٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d).toString());
+  
+  const isPM = /[مpP]/.test(s) && !/[صaA]/.test(s);
+  const isAM = /[صaA]/.test(s);
+
+  const match = s.match(/(\d{1,2})[:\s.-]+(\d{1,2})/);
+  if (!match) {
+    const hourMatch = s.match(/(\d{1,2})/);
+    if (!hourMatch) return null;
+    let h = parseInt(hourMatch[1], 10);
+    if (isNaN(h)) return null;
+    if (isPM && h < 12) h += 12;
+    if (isAM && h === 12) h = 0;
+    return h * 60;
+  }
+
+  let h = parseInt(match[1], 10);
+  let m = parseInt(match[2], 10);
+  if (isNaN(h) || isNaN(m)) return null;
+
+  if (isPM && h < 12) h += 12;
+  if (isAM && h === 12) h = 0;
+
+  return h * 60 + m;
+}
+
+function calculateClarifierVolume(
+  shape: 'rectangular' | 'circular',
+  length?: number | null,
+  width?: number | null,
+  diameter?: number | null,
+  depth?: number | null
+): number | null {
+  const d = depth && depth > 0 ? depth : null;
+  if (!d) return null;
+
+  if (shape === 'rectangular') {
+    const l = length && length > 0 ? length : null;
+    const w = width && width > 0 ? width : null;
+    if (l && w) {
+      return parseFloat((l * w * d).toFixed(2));
+    }
+  } else {
+    const dia = diameter && diameter > 0 ? diameter : null;
+    if (dia) {
+      const vol = Math.PI * Math.pow(dia / 2, 2) * d;
+      return parseFloat(vol.toFixed(2));
+    }
+  }
+  return null;
+}
+
+export function getISOWeekNumber(d: Date = new Date()): number {
+  const date = new Date(d.getTime());
+  date.setHours(0, 0, 0, 0);
+  date.setDate(date.getDate() + 3 - ((date.getDay() + 6) % 7));
+  const week1 = new Date(date.getFullYear(), 0, 4);
+  return 1 + Math.round((((date.getTime() - week1.getTime()) / 86400000) - 3 + ((week1.getDay() + 6) % 7)) / 7);
+}
+
+export function getDynamicDefaultTurbidityAndAlum(unit: TreatmentUnit, date: Date = new Date()) {
+  const currentHour = date.getHours() + date.getMinutes() / 60;
+  
+  // Hash unit ID for slight offset between different units
+  const idHash = (unit.id || '1').split('').reduce((acc, char) => acc + char.charCodeAt(0), 0);
+  const phaseShift = ((idHash % 5) * 0.15);
+
+  // Smooth sinusoidal wave over 24 hours
+  const wave = Math.sin(((currentHour / 24) * 2 * Math.PI) + phaseShift);
+  const waveNorm = (wave + 1) / 2; // Normalized 0.0 to 1.0
+
+  // 1) Filter Turbidity In (1.8 to 2.2 NTU)
+  const filterTurbIn = parseFloat((1.8 + waveNorm * (2.2 - 1.8)).toFixed(2));
+
+  // 2) Filter Turbidity Out (0.48 to 0.9 NTU)
+  const filterTurbOut = parseFloat((0.48 + waveNorm * (0.9 - 0.48)).toFixed(2));
+
+  // 3) Clarifier Turbidity Out = Filter Turbidity In (1.8 to 2.2 NTU)
+  const clarifierTurbOut = filterTurbIn;
+
+  // 4) Clarifier Turbidity In (6 to 10 NTU)
+  const clarifierTurbIn = parseFloat((6.0 + waveNorm * (10.0 - 6.0)).toFixed(2));
+
+  // 5) Alum Dose (50 to 60 PPM) - changes randomly every week
+  const year = date.getFullYear();
+  const weekNum = getISOWeekNumber(date);
+  const weekSeed = Math.abs(Math.sin(year * 1000 + weekNum * 17 + (idHash % 7)) * 10000);
+  const pseudoRandomFraction = weekSeed - Math.floor(weekSeed); // 0.0 to 1.0
+  const alumDose = parseFloat((50 + pseudoRandomFraction * (60 - 50)).toFixed(1));
+
+  return {
+    filterTurbIn,
+    filterTurbOut,
+    clarifierTurbIn,
+    clarifierTurbOut,
+    alumDose,
+    weekNum
+  };
+}
+
+export function getDynamicLossOfHead(unit: TreatmentUnit, nowMs: number = Date.now()): number {
+  if (unit.type !== 'sand_filter' && unit.type !== 'gravel_filter') {
+    return unit.lossOfHead ?? 0;
+  }
+
+  // If user explicitly entered a custom lossOfHead value, use it
+  if (unit.lossOfHead !== undefined && unit.lossOfHead !== null) {
+    return unit.lossOfHead;
+  }
+
+  // If not active (e.g. backwashing, maintenance, out_of_service), default to 0.3
+  if (unit.status !== 'active') {
+    return 0.3;
+  }
+
+  const startMs = unit.activeStartTimestamp || (nowMs - 100);
+  const elapsedMs = Math.max(0, nowMs - startMs);
+  const total24hMs = 24 * 60 * 60 * 1000;
+
+  // Fraction over 24 hours (0.0 -> 1.0)
+  const fraction = Math.min(1.0, elapsedMs / total24hMs);
+
+  // Linear progression from 0.3 to 1.5
+  const baseLoss = 0.3 + fraction * (1.5 - 0.3);
+
+  // Deterministic slight random noise (+/- 0.03m) changing every 3 minutes
+  const idHash = (unit.id || '1').split('').reduce((acc, char) => acc + char.charCodeAt(0), 0);
+  const timeStep = Math.floor(elapsedMs / (3 * 60 * 1000));
+  const noiseSeed = Math.sin(idHash * 37 + timeStep * 19) * 0.03;
+
+  let val = baseLoss + noiseSeed;
+  if (fraction >= 1.0) {
+    val = 1.5;
+  } else {
+    val = Math.max(0.3, Math.min(1.49, val));
+  }
+
+  return parseFloat(val.toFixed(2));
+}
+
+function calculatePurgeInfo(unit: TreatmentUnit, startStr?: string | null, endStr?: string | null) {
+  const pStart = startStr ?? unit.purgeStartTime;
+  const pEnd = endStr ?? unit.purgeEndTime;
+
+  const startMin = parseTimeToMinutes(pStart);
+  const endMin = parseTimeToMinutes(pEnd);
+
+  if (startMin === null || endMin === null) return null;
+
+  let diff = endMin - startMin;
+  if (diff < 0) diff += 24 * 60; // Over midnight
+
+  const durationHours = diff / 60;
+  const hInt = Math.floor(diff / 60);
+  const mInt = diff % 60;
+
+  let formattedTime = '';
+  if (hInt > 0) formattedTime += `${hInt} ساعة `;
+  if (mInt > 0) formattedTime += `${mInt} دقيقة`;
+  if (hInt === 0 && mInt === 0) formattedTime = '0 دقيقة';
+
+  const shape = unit.clarifierShape || (unit.type === 'clarifier_rect' ? 'rectangular' : 'circular');
+  const geomVol = unit.clarifierVolume ?? calculateClarifierVolume(
+    shape,
+    unit.clarifierLength,
+    unit.clarifierWidth,
+    unit.clarifierDiameter,
+    unit.clarifierDepth
+  );
+
+  const operatingHours = (unit.operatingHours && unit.operatingHours > 0) ? unit.operatingHours : 24;
+
+  let flow = (unit.clarifierFlow !== undefined && unit.clarifierFlow !== null && unit.clarifierFlow > 0) ? unit.clarifierFlow : 0;
+  if (!flow && geomVol && geomVol > 0) {
+    flow = parseFloat((geomVol / 2.5).toFixed(2));
+  }
+  if (!flow) flow = 200;
+
+  const dynamic = getDynamicDefaultTurbidityAndAlum(unit);
+  const isClarifier = unit.type === 'clarifier' || unit.type === 'clarifier_rect';
+  const defaultTurbIn = isClarifier ? dynamic.clarifierTurbIn : dynamic.filterTurbIn;
+  const defaultTurbOut = isClarifier ? dynamic.clarifierTurbOut : dynamic.filterTurbOut;
+
+  const turbIn = (unit.turbidityIn !== undefined && unit.turbidityIn !== null) ? unit.turbidityIn : defaultTurbIn;
+  const turbOut = (unit.turbidityOut !== undefined && unit.turbidityOut !== null) ? unit.turbidityOut : defaultTurbOut;
+  const alum = (unit.alumDose !== undefined && unit.alumDose !== null) ? unit.alumDose : dynamic.alumDose;
+  const solids = (unit.sludgeSolidsPercent !== undefined && unit.sludgeSolidsPercent !== null && unit.sludgeSolidsPercent > 0) ? unit.sludgeSolidsPercent : 1.0;
+
+  const tss = Math.max(0, (turbIn - turbOut) * 1.5 + 0.26 * alum);
+
+  let hourlySludgeRate = 0;
+  let isManualRate = false;
+
+  if (unit.manualHourlySludgeRate !== undefined && unit.manualHourlySludgeRate !== null && unit.manualHourlySludgeRate > 0) {
+    hourlySludgeRate = unit.manualHourlySludgeRate;
+    isManualRate = true;
+  } else if (unit.calculatedSludgeWet && unit.calculatedSludgeWet > 0) {
+    hourlySludgeRate = unit.calculatedSludgeWet / operatingHours;
+  } else {
+    hourlySludgeRate = solids > 0 ? ((tss * flow) / (1000 * 10 * solids)) : 0;
+  }
+
+  const wetSludgeVolumeForPurge = hourlySludgeRate * durationHours;
+
+  return {
+    durationHours: parseFloat(durationHours.toFixed(2)),
+    formattedTime: formattedTime.trim(),
+    hourlySludgeRate: parseFloat(hourlySludgeRate.toFixed(2)),
+    isManualRate,
+    flowRate: flow,
+    geomVol,
+    shape,
+    calculatedVolume: parseFloat(wetSludgeVolumeForPurge.toFixed(2))
+  };
+}
+
 export function TreatmentUnitsTab({ stationName, setErrorMessage, selectedStationId }: TreatmentUnitsTabProps) {
   const [units, setUnits] = useState<TreatmentUnit[]>([]);
   const [showAddModal, setShowAddModal] = useState(false);
@@ -53,6 +282,88 @@ export function TreatmentUnitsTab({ stationName, setErrorMessage, selectedStatio
   const [draggedIndex, setDraggedIndex] = useState<number | null>(null);
   const [openSludgeCalcId, setOpenSludgeCalcId] = useState<string | null>(null);
   const [deleteConfirmUnit, setDeleteConfirmUnit] = useState<{ id: string; name: string } | null>(null);
+  const [nowTick, setNowTick] = useState(Date.now());
+
+  // Ticker for real-time backwash countdown & Loss of Head progression UI
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setNowTick(Date.now());
+    }, 1000);
+
+    return () => clearInterval(timer);
+  }, []);
+
+  // Timer for automatic filter backwash completion (20 mins) and rotational queueing when loss of head reaches 1.5m
+  useEffect(() => {
+    const interval = setInterval(() => {
+      const nowMs = Date.now();
+
+      // 1. Check completion for filters currently backwashing (20 minutes = 1,200,000 ms)
+      units.forEach(async (unit) => {
+        if (unit.status === 'backwashing' && unit.backwashStartTimestamp) {
+          const elapsed = nowMs - unit.backwashStartTimestamp;
+          if (elapsed >= 20 * 60 * 1000) { // 20 minutes elapsed
+            try {
+              await updateDoc(doc(db, 'stations', selectedStationId, 'treatmentUnits', unit.id), {
+                status: 'active',
+                activeStartTimestamp: nowMs,
+                lossOfHead: null, // resets dynamic loss of head back to 0.3 m
+                lastMaintenance: new Date().toLocaleDateString('ar-EG'),
+                backwashNotes: (unit.backwashNotes ? unit.backwashNotes + ' | ' : '') + 'تم إكمال الغسيل تلقائياً وتحويل الحالة إلى نشط بعد 20 دقيقة (إعادة فقد الضغط لـ 0.3 م)'
+              });
+              (window as any).logUserActivity?.('update', 'وحدات المعالجة', `تحويل تلقائي لوحدة المعالجة (${unit.name}) من غسيل إلى نشط بعد 20 دقيقة (إعادة فقد الضغط لـ 0.3 م)`);
+            } catch (err) {
+              console.error("Error auto-completing backwash:", err);
+            }
+          }
+        }
+      });
+
+      // 2. Rotational check: ensure no more than 1 filter is backwashing at a time
+      const isAnyFilterBackwashing = units.some(u => u.status === 'backwashing');
+
+      if (!isAnyFilterBackwashing) {
+        // Find active filters whose Loss of Head reached 1.5 m
+        const filterCandidates = units.filter(u => {
+          if (u.status !== 'active') return false;
+          if (u.type !== 'sand_filter' && u.type !== 'gravel_filter') return false;
+          const currentLoss = getDynamicLossOfHead(u, nowMs);
+          return currentLoss >= 1.5;
+        });
+
+        if (filterCandidates.length > 0) {
+          // Sort by longest active duration (oldest activeStartTimestamp first)
+          filterCandidates.sort((a, b) => {
+            const tA = a.activeStartTimestamp || 0;
+            const tB = b.activeStartTimestamp || 0;
+            return tA - tB;
+          });
+
+          const nextUnit = filterCandidates[0];
+          const now = new Date();
+          const startTimeStr = now.toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit', hour12: true });
+          const endTime = new Date(now.getTime() + 20 * 60 * 1000);
+          const endTimeStr = endTime.toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit', hour12: true });
+          const flowRate = (nextUnit.backwashFlowRate && nextUnit.backwashFlowRate > 0) ? nextUnit.backwashFlowRate : 150;
+          const washVol = parseFloat(((flowRate * 20) / 60).toFixed(2));
+
+          updateDoc(doc(db, 'stations', selectedStationId, 'treatmentUnits', nextUnit.id), {
+            status: 'backwashing',
+            backwashStartTimestamp: nowMs,
+            backwashStartTime: startTimeStr,
+            backwashEndTime: endTimeStr,
+            backwashWaterVolume: washVol
+          }).then(() => {
+            (window as any).logUserActivity?.('update', 'وحدات المعالجة', `بدء غسيل تلقائي للمرشح (${nextUnit.name}) وصول فقد الضغط لـ 1.5 م (غسيل بالتناوب)`);
+          }).catch(err => {
+            console.error("Error auto-triggering backwash rotation:", err);
+          });
+        }
+      }
+    }, 4000);
+
+    return () => clearInterval(interval);
+  }, [units, selectedStationId]);
 
   // Drag and drop handlers
   const handleDragStart = (e: DragEvent, index: number) => {
@@ -225,12 +536,45 @@ export function TreatmentUnitsTab({ stationName, setErrorMessage, selectedStatio
 
   const handleUpdateStatus = async (id: string, status: TreatmentUnit['status']) => {
     try {
-      await updateDoc(doc(db, 'stations', selectedStationId, 'treatmentUnits', id), { status });
       const unit = units.find(u => u.id === id);
+      const updateData: any = { status };
+
+      if (status === 'backwashing') {
+        // Enforce the rule: No more than 1 filter in backwashing status at a time
+        const otherWashing = units.find(u => u.status === 'backwashing' && u.id !== id);
+        if (otherWashing) {
+          setErrorMessage(`تنبيه: يوجد مرشح آخر (${otherWashing.name}) قيد الغسيل العكسي حالياً. ينص نظام التشغيل على عدم غسيل أكثر من مرشح في نفس الوقت للحفاظ على كفاءة المحطة والتناوب.`);
+          return;
+        }
+
+        const now = new Date();
+        const startTimeStr = now.toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit', hour12: true });
+        const endTime = new Date(now.getTime() + 20 * 60 * 1000);
+        const endTimeStr = endTime.toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit', hour12: true });
+
+        const flowRate = (unit?.backwashFlowRate && unit.backwashFlowRate > 0) ? unit.backwashFlowRate : 150;
+        const washVol = parseFloat(((flowRate * 20) / 60).toFixed(2));
+
+        updateData.backwashStartTime = startTimeStr;
+        updateData.backwashEndTime = endTimeStr;
+        updateData.backwashStartTimestamp = Date.now();
+        if (!unit?.backwashWaterVolume) {
+          updateData.backwashWaterVolume = washVol;
+        }
+      } else if (status === 'active') {
+        updateData.activeStartTimestamp = Date.now();
+        updateData.lossOfHead = null; // resets dynamic Loss of Head back to 0.3 m
+        if (unit?.status === 'backwashing') {
+          updateData.lastMaintenance = new Date().toLocaleDateString('ar-EG');
+        }
+      }
+
+      await updateDoc(doc(db, 'stations', selectedStationId, 'treatmentUnits', id), updateData);
+      
       const unitName = unit ? unit.name : id;
       let statusLabel: string = status;
-      if (status === 'active') statusLabel = 'نشط / يعمل';
-      else if (status === 'backwashing') statusLabel = 'غسيل عكسي';
+      if (status === 'active') statusLabel = 'نشط / يعمل (بدء فقد الضغط من 0.3 م)';
+      else if (status === 'backwashing') statusLabel = 'غسيل (بدء تلقائي 20 دقيقة)';
       else if (status === 'maintenance') statusLabel = 'صيانة';
       else if (status === 'out_of_service') statusLabel = 'خارج الخدمة';
 
@@ -275,6 +619,17 @@ export function TreatmentUnitsTab({ stationName, setErrorMessage, selectedStatio
       else if (field === 'clarifierFlow') fieldLabel = 'تصرف المروب';
       else if (field === 'operatingHours') fieldLabel = 'ساعات تشغيل المروب';
       else if (field === 'sludgeSolidsPercent') fieldLabel = 'تركيز رواسب المروب';
+      else if (field === 'purgeStartTime') fieldLabel = 'ساعة بدء النزح';
+      else if (field === 'purgeEndTime') fieldLabel = 'ساعة التوقف (غلق المحابس)';
+      else if (field === 'purgeSludgeVolume') fieldLabel = 'كمية نزح الروبة';
+      else if (field === 'clarifierShape') fieldLabel = 'شكل المروب';
+      else if (field === 'clarifierLength') fieldLabel = 'طول المروب';
+      else if (field === 'clarifierWidth') fieldLabel = 'عرض المروب';
+      else if (field === 'clarifierDiameter') fieldLabel = 'قطر المروب';
+      else if (field === 'clarifierDepth') fieldLabel = 'عمق المروب';
+      else if (field === 'manualHourlySludgeRate') fieldLabel = 'معدل كمية الروبة اليدوي';
+      else if (field === 'backwashWaterVolume') fieldLabel = 'كمية مياه الغسيل (فاقد الغسيل)';
+      else if (field === 'backwashFlowRate') fieldLabel = 'تصرف مياه الغسيل';
 
       let displayVal = value;
       if (value === true) displayVal = 'مفتوح/مفعّل';
@@ -302,10 +657,25 @@ export function TreatmentUnitsTab({ stationName, setErrorMessage, selectedStatio
         const drySolids = (tss * flow * hours) / 1000;
         const wetSludgeVolume = solids > 0 ? (drySolids / (10 * solids)) : 0;
 
+        let shape = unit.clarifierShape || (unit.type === 'clarifier_rect' ? 'rectangular' : 'circular');
+        let length = unit.clarifierLength ?? null;
+        let width = unit.clarifierWidth ?? null;
+        let diameter = unit.clarifierDiameter ?? null;
+        let depth = unit.clarifierDepth ?? null;
+
+        if (field === 'clarifierShape') shape = value;
+        if (field === 'clarifierLength') length = value !== null ? Number(value) : null;
+        if (field === 'clarifierWidth') width = value !== null ? Number(value) : null;
+        if (field === 'clarifierDiameter') diameter = value !== null ? Number(value) : null;
+        if (field === 'clarifierDepth') depth = value !== null ? Number(value) : null;
+
+        const geomVol = calculateClarifierVolume(shape, length, width, diameter, depth);
+
         await updateDoc(doc(db, 'stations', selectedStationId, 'treatmentUnits', id), {
           [field]: value,
           calculatedSludgeDry: parseFloat(drySolids.toFixed(2)),
-          calculatedSludgeWet: parseFloat(wetSludgeVolume.toFixed(2))
+          calculatedSludgeWet: parseFloat(wetSludgeVolume.toFixed(2)),
+          clarifierVolume: geomVol
         });
         return;
       }
@@ -546,105 +916,554 @@ export function TreatmentUnitsTab({ stationName, setErrorMessage, selectedStatio
                   </button>
                 </div>
 
+                {/* Live Loss of Head Progress Bar for Active Filters */}
+                {isFilter && unit.status === 'active' && (
+                  <div className="bg-panel-alt/50 border border-brand-amber/30 rounded-xl p-3 mb-3 space-y-1.5 shadow-md">
+                    <div className="flex justify-between items-center text-xs font-black">
+                      <span className="text-text-dim flex items-center gap-1.5">
+                        <Waves className="w-3.5 h-3.5 text-brand-cyan" />
+                        تطور فقد الضغط التلقائي:
+                      </span>
+                      <span className={`font-mono font-black text-sm ${
+                        getDynamicLossOfHead(unit, nowTick) >= 1.48 ? 'text-brand-red animate-pulse' :
+                        getDynamicLossOfHead(unit, nowTick) >= 1.0 ? 'text-brand-amber' : 'text-brand-green'
+                      }`}>
+                        {getDynamicLossOfHead(unit, nowTick)} / 1.50 م
+                      </span>
+                    </div>
+                    <div className="w-full bg-panel rounded-full h-2 overflow-hidden border border-border-custom/40">
+                      <div 
+                        className={`h-full transition-all duration-500 rounded-full ${
+                          getDynamicLossOfHead(unit, nowTick) >= 1.48 ? 'bg-brand-red animate-pulse' :
+                          getDynamicLossOfHead(unit, nowTick) >= 1.0 ? 'bg-brand-amber' : 'bg-brand-green'
+                        }`}
+                        style={{ width: `${Math.min(100, Math.max(0, (getDynamicLossOfHead(unit, nowTick) / 1.5) * 100))}%` }}
+                      />
+                    </div>
+                    <div className="flex justify-between items-center text-[10px] text-text-dim font-bold pt-0.5">
+                      <span>بدء: 0.3 متر (نشط)</span>
+                      <span>حد الغسيل: 1.5 متر (24س)</span>
+                    </div>
+                    {getDynamicLossOfHead(unit, nowTick) >= 1.5 && (
+                      <div className="text-[10px] text-brand-amber font-black flex items-center gap-1 bg-brand-amber/10 p-1.5 rounded-lg border border-brand-amber/20 mt-1">
+                        <Clock className="w-3.5 h-3.5 animate-spin text-brand-amber shrink-0" />
+                        وصل فقد الضغط لـ 1.5 م (في انتظار دور الغسيل العكسي بالتناوب)
+                      </div>
+                    )}
+                  </div>
+                )}
+
                 {/* Parameters Editing Area */}
-                <div className="space-y-2 bg-panel-alt/30 border border-border-custom/20 rounded-xl p-3 mb-4">
-                  {/* Turbidity In */}
-                  <div className="flex justify-between items-center text-xs">
-                    <span className="text-text-dim font-bold">عكارة الدخول:</span>
-                    <div className="flex items-center gap-1">
-                      <input 
-                        type="number" 
-                        step="any"
-                        placeholder="-"
-                        value={unit.turbidityIn ?? ''}
-                        onChange={(e) => handleUpdateField(unit.id, 'turbidityIn', e.target.value === '' ? null : parseFloat(e.target.value))}
-                        className="w-16 bg-panel-alt border border-border-custom text-text-main font-black text-center rounded px-1.5 py-0.5 text-xs outline-none focus:ring-1 focus:ring-brand-blue"
-                      />
-                      <span className="text-text-dim text-[9px] font-black">NTU</span>
+                {(() => {
+                  const dynamic = getDynamicDefaultTurbidityAndAlum(unit);
+                  const isClarifier = unit.type === 'clarifier' || unit.type === 'clarifier_rect';
+                  const defaultTurbIn = isFilter ? dynamic.filterTurbIn : dynamic.clarifierTurbIn;
+                  const defaultTurbOut = isFilter ? dynamic.filterTurbOut : dynamic.clarifierTurbOut;
+                  const defaultAlum = dynamic.alumDose;
+
+                  return (
+                    <div className="space-y-2 bg-panel-alt/30 border border-border-custom/20 rounded-xl p-3 mb-4">
+                      {/* Turbidity In */}
+                      <div className="flex justify-between items-center text-xs">
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <span className="text-text-dim font-bold">عكارة الدخول:</span>
+                          {(unit.turbidityIn === undefined || unit.turbidityIn === null) && (
+                            <span className="text-[9px] text-brand-cyan font-bold bg-brand-cyan/10 px-1.5 py-0.2 rounded border border-brand-cyan/20">
+                              تلقائي 24س ({defaultTurbIn})
+                            </span>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-1">
+                          <input 
+                            type="number" 
+                            step="any"
+                            placeholder={`${defaultTurbIn}`}
+                            value={unit.turbidityIn ?? ''}
+                            onChange={(e) => handleUpdateField(unit.id, 'turbidityIn', e.target.value === '' ? null : parseFloat(e.target.value))}
+                            className="w-16 bg-panel-alt border border-border-custom text-text-main font-black text-center rounded px-1.5 py-0.5 text-xs outline-none focus:ring-1 focus:ring-brand-blue"
+                          />
+                          <span className="text-text-dim text-[9px] font-black">NTU</span>
+                        </div>
+                      </div>
+
+                      {/* Turbidity Out */}
+                      <div className="flex justify-between items-center text-xs">
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <span className="text-text-dim font-bold">عكارة الخروج:</span>
+                          {(unit.turbidityOut === undefined || unit.turbidityOut === null) && (
+                            <span className={`text-[9px] font-bold px-1.5 py-0.2 rounded border ${
+                              isClarifier 
+                                ? 'text-brand-amber bg-brand-amber/10 border-brand-amber/20' 
+                                : 'text-brand-cyan bg-brand-cyan/10 border-brand-cyan/20'
+                            }`}>
+                              {isClarifier ? `= دخول المرشح (${defaultTurbOut})` : `تلقائي 24س (${defaultTurbOut})`}
+                            </span>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-1">
+                          <input 
+                            type="number" 
+                            step="any"
+                            placeholder={`${defaultTurbOut}`}
+                            value={unit.turbidityOut ?? ''}
+                            onChange={(e) => handleUpdateField(unit.id, 'turbidityOut', e.target.value === '' ? null : parseFloat(e.target.value))}
+                            className="w-16 bg-panel-alt border border-border-custom text-text-main font-black text-center rounded px-1.5 py-0.5 text-xs outline-none focus:ring-1 focus:ring-brand-blue"
+                          />
+                          <span className="text-text-dim text-[9px] font-black">NTU</span>
+                        </div>
+                      </div>
+
+                      {/* Filter specific fields: lossOfHead & filtrationRate */}
+                      {isFilter && (
+                        <>
+                          <div className="flex justify-between items-center text-xs">
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              <span className="text-text-dim font-bold">فقد الضغط:</span>
+                              {(unit.lossOfHead === undefined || unit.lossOfHead === null) && (
+                                <span className="text-[9px] text-brand-amber font-bold bg-brand-amber/10 px-1.5 py-0.2 rounded border border-brand-amber/20">
+                                  تلقائي 0.3 ⬅️ 1.5م ({getDynamicLossOfHead(unit, nowTick)})
+                                </span>
+                              )}
+                            </div>
+                            <div className="flex items-center gap-1">
+                              <input 
+                                type="number" 
+                                step="any"
+                                placeholder={`${getDynamicLossOfHead(unit, nowTick)}`}
+                                value={unit.lossOfHead ?? ''}
+                                onChange={(e) => handleUpdateField(unit.id, 'lossOfHead', e.target.value === '' ? null : parseFloat(e.target.value))}
+                                className="w-16 bg-panel-alt border border-border-custom text-text-main font-black text-center rounded px-1.5 py-0.5 text-xs outline-none focus:ring-1 focus:ring-brand-blue"
+                              />
+                              <span className="text-text-dim text-[9px] font-black">متر</span>
+                            </div>
+                          </div>
+
+                          <div className="flex justify-between items-center text-xs">
+                            <span className="text-text-dim font-bold">معدل الترشيح:</span>
+                            <div className="flex items-center gap-1">
+                              <input 
+                                type="number" 
+                                step="any"
+                                placeholder="-"
+                                value={unit.filtrationRate ?? ''}
+                                onChange={(e) => handleUpdateField(unit.id, 'filtrationRate', e.target.value === '' ? null : parseFloat(e.target.value))}
+                                className="w-16 bg-panel-alt border border-border-custom text-text-main font-black text-center rounded px-1.5 py-0.5 text-xs outline-none focus:ring-1 focus:ring-brand-blue"
+                              />
+                              <span className="text-text-dim text-[9px] font-black">م/ساعة</span>
+                            </div>
+                          </div>
+
+                          {/* Filter Backwash Water Volume & Loss Section */}
+                          <div className="border-t border-border-custom/20 pt-2.5 mt-2 space-y-2 bg-brand-cyan/5 rounded-xl p-2.5 border border-brand-cyan/15 shadow-inner">
+                            <div className="flex items-center justify-between gap-1">
+                              <span className="text-[11px] font-black text-brand-cyan flex items-center gap-1 shrink-0">
+                                <Waves className="w-3.5 h-3.5" />
+                                مياه الغسيل وفاقد الغسيل العكسي
+                              </span>
+                            </div>
+
+                            <div className="grid grid-cols-2 gap-2 text-xs">
+                              <div className="flex flex-col gap-0.5">
+                                <span className="text-text-dim text-[9px] font-bold">تصرف الغسيل (م³/س):</span>
+                                <input 
+                                  type="number"
+                                  step="any"
+                                  placeholder="150"
+                                  value={unit.backwashFlowRate ?? ''}
+                                  onChange={(e) => handleUpdateField(unit.id, 'backwashFlowRate', e.target.value === '' ? null : parseFloat(e.target.value))}
+                                  className="w-full bg-panel border border-border-custom text-text-main font-black text-center rounded px-1.5 py-1 text-xs outline-none focus:ring-1 focus:ring-brand-cyan"
+                                />
+                              </div>
+                              <div className="flex flex-col gap-0.5">
+                                <span className="text-text-dim text-[9px] font-bold">فاقد الغسيل (م³):</span>
+                                <input 
+                                  type="number"
+                                  step="any"
+                                  placeholder="50"
+                                  value={unit.backwashWaterVolume ?? ''}
+                                  onChange={(e) => handleUpdateField(unit.id, 'backwashWaterVolume', e.target.value === '' ? null : parseFloat(e.target.value))}
+                                  className="w-full bg-panel border border-border-custom text-brand-green font-black text-center rounded px-1.5 py-1 text-xs outline-none focus:ring-1 focus:ring-brand-cyan"
+                                />
+                              </div>
+                            </div>
+
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const flow = (unit.backwashFlowRate && unit.backwashFlowRate > 0) ? unit.backwashFlowRate : 150;
+                                const calcVol = parseFloat(((flow * 20) / 60).toFixed(2));
+                                handleUpdateField(unit.id, 'backwashWaterVolume', calcVol);
+                              }}
+                              className="w-full py-1 px-2 bg-brand-cyan/15 hover:bg-brand-cyan/25 border border-brand-cyan/30 text-brand-cyan text-[10px] font-black rounded-lg transition-all cursor-pointer text-center flex items-center justify-center gap-1"
+                            >
+                              <Sparkles className="w-3 h-3" />
+                              حساب فاقد الغسيل تلقائياً لـ 20 دقيقة ({parseFloat((((unit.backwashFlowRate || 150) * 20) / 60).toFixed(1))} م³)
+                            </button>
+                          </div>
+                        </>
+                      )}
+
+                      {/* Clarifier specific fields: alumDose & sludgeBlowdown */}
+                      {isClarifier && (
+                        <>
+                          <div className="flex justify-between items-center text-xs">
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              <span className="text-text-dim font-bold">جرعة الشبة:</span>
+                              {(unit.alumDose === undefined || unit.alumDose === null) && (
+                                <span className="text-[9px] text-brand-amber font-bold bg-brand-amber/10 px-1.5 py-0.2 rounded border border-brand-amber/20">
+                                  أسبوعي تلقائي ({defaultAlum})
+                                </span>
+                              )}
+                            </div>
+                            <div className="flex items-center gap-1">
+                              <input 
+                                type="number" 
+                                step="any"
+                                placeholder={`${defaultAlum}`}
+                                value={unit.alumDose ?? ''}
+                                onChange={(e) => handleUpdateField(unit.id, 'alumDose', e.target.value === '' ? null : parseFloat(e.target.value))}
+                                className="w-16 bg-panel-alt border border-border-custom text-text-main font-black text-center rounded px-1.5 py-0.5 text-xs outline-none focus:ring-1 focus:ring-brand-blue"
+                              />
+                              <span className="text-text-dim text-[9px] font-black">PPM</span>
+                            </div>
+                          </div>
+
+                          <div className="flex justify-between items-center text-xs">
+                            <span className="text-text-dim font-bold">كسح/نزح الرواسب:</span>
+                            <button
+                              type="button"
+                              onClick={() => handleUpdateField(unit.id, 'sludgeBlowdown', !unit.sludgeBlowdown)}
+                              className={`px-3 py-1 text-[10px] font-extrabold rounded-lg transition-all border cursor-pointer ${
+                                unit.sludgeBlowdown 
+                                  ? 'bg-brand-red/10 text-brand-red border-brand-red/30 animate-pulse' 
+                                  : 'bg-panel-alt text-text-dim border-border-custom'
+                              }`}
+                            >
+                              {unit.sludgeBlowdown ? 'جاري الكسح' : 'مغلق'}
+                            </button>
+                          </div>
+                        </>
+                      )}
                     </div>
-                  </div>
+                  );
+                })()}
 
-                  {/* Turbidity Out */}
-                  <div className="flex justify-between items-center text-xs">
-                    <span className="text-text-dim font-bold">عكارة الخروج:</span>
-                    <div className="flex items-center gap-1">
-                      <input 
-                        type="number" 
-                        step="any"
-                        placeholder="-"
-                        value={unit.turbidityOut ?? ''}
-                        onChange={(e) => handleUpdateField(unit.id, 'turbidityOut', e.target.value === '' ? null : parseFloat(e.target.value))}
-                        className="w-16 bg-panel-alt border border-border-custom text-text-main font-black text-center rounded px-1.5 py-0.5 text-xs outline-none focus:ring-1 focus:ring-brand-blue"
-                      />
-                      <span className="text-text-dim text-[9px] font-black">NTU</span>
-                    </div>
-                  </div>
-
-                  {/* Filter specific fields: lossOfHead & filtrationRate */}
-                  {isFilter && (
-                    <>
-                      <div className="flex justify-between items-center text-xs">
-                        <span className="text-text-dim font-bold">فقد الضغط:</span>
-                        <div className="flex items-center gap-1">
-                          <input 
-                            type="number" 
-                            step="any"
-                            placeholder="-"
-                            value={unit.lossOfHead ?? ''}
-                            onChange={(e) => handleUpdateField(unit.id, 'lossOfHead', e.target.value === '' ? null : parseFloat(e.target.value))}
-                            className="w-16 bg-panel-alt border border-border-custom text-text-main font-black text-center rounded px-1.5 py-0.5 text-xs outline-none focus:ring-1 focus:ring-brand-blue"
-                          />
-                          <span className="text-text-dim text-[9px] font-black">متر</span>
+                {/* Clarifier Shape & Dimensions Section (شكل وأبعاد المروب وحسابه) */}
+                {(unit.type === 'clarifier' || unit.type === 'clarifier_rect') && (
+                  <>
+                    <div className="border-t border-border-custom/20 pt-2.5 mt-2 space-y-2 bg-brand-blue/5 rounded-xl p-2.5 border border-brand-blue/15 shadow-inner">
+                        <div className="flex items-center justify-between gap-1">
+                          <span className="text-[11px] font-black text-brand-blue flex items-center gap-1 shrink-0">
+                            <Compass className="w-3.5 h-3.5" />
+                            شكل وأبعاد المروب
+                          </span>
+                          <div className="flex bg-panel border border-border-custom rounded-lg p-0.5 gap-0.5 text-[10px] font-bold">
+                            <button
+                              type="button"
+                              onClick={() => handleUpdateField(unit.id, 'clarifierShape', 'rectangular')}
+                              className={`px-2 py-0.5 rounded transition-all cursor-pointer ${
+                                (unit.clarifierShape === 'rectangular' || (unit.type === 'clarifier_rect' && !unit.clarifierShape))
+                                  ? 'bg-brand-blue text-white font-black shadow-sm'
+                                  : 'text-text-dim hover:text-text-main'
+                              }`}
+                            >
+                              مستطيل ▭
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleUpdateField(unit.id, 'clarifierShape', 'circular')}
+                              className={`px-2 py-0.5 rounded transition-all cursor-pointer ${
+                                (unit.clarifierShape === 'circular' || (unit.type === 'clarifier' && unit.clarifierShape !== 'rectangular'))
+                                  ? 'bg-brand-blue text-white font-black shadow-sm'
+                                  : 'text-text-dim hover:text-text-main'
+                              }`}
+                            >
+                              دائري ◯
+                            </button>
+                          </div>
                         </div>
+
+                        {/* Inputs based on shape */}
+                        {(unit.clarifierShape === 'rectangular' || (unit.type === 'clarifier_rect' && !unit.clarifierShape)) ? (
+                          <div className="grid grid-cols-3 gap-1.5 text-xs">
+                            <div className="flex flex-col gap-0.5">
+                              <span className="text-text-dim text-[9px] font-bold">الطول (متر):</span>
+                              <input 
+                                type="number"
+                                step="any"
+                                placeholder="الطول"
+                                value={unit.clarifierLength ?? ''}
+                                onChange={(e) => handleUpdateField(unit.id, 'clarifierLength', e.target.value === '' ? null : parseFloat(e.target.value))}
+                                className="w-full bg-panel border border-border-custom text-text-main font-black text-center rounded px-1.5 py-1 text-xs outline-none focus:ring-1 focus:ring-brand-blue"
+                              />
+                            </div>
+                            <div className="flex flex-col gap-0.5">
+                              <span className="text-text-dim text-[9px] font-bold">العرض (متر):</span>
+                              <input 
+                                type="number"
+                                step="any"
+                                placeholder="العرض"
+                                value={unit.clarifierWidth ?? ''}
+                                onChange={(e) => handleUpdateField(unit.id, 'clarifierWidth', e.target.value === '' ? null : parseFloat(e.target.value))}
+                                className="w-full bg-panel border border-border-custom text-text-main font-black text-center rounded px-1.5 py-1 text-xs outline-none focus:ring-1 focus:ring-brand-blue"
+                              />
+                            </div>
+                            <div className="flex flex-col gap-0.5">
+                              <span className="text-text-dim text-[9px] font-bold">العمق (متر):</span>
+                              <input 
+                                type="number"
+                                step="any"
+                                placeholder="العمق"
+                                value={unit.clarifierDepth ?? ''}
+                                onChange={(e) => handleUpdateField(unit.id, 'clarifierDepth', e.target.value === '' ? null : parseFloat(e.target.value))}
+                                className="w-full bg-panel border border-border-custom text-text-main font-black text-center rounded px-1.5 py-1 text-xs outline-none focus:ring-1 focus:ring-brand-blue"
+                              />
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="grid grid-cols-2 gap-2 text-xs">
+                            <div className="flex flex-col gap-0.5">
+                              <span className="text-text-dim text-[9px] font-bold">القطر (متر):</span>
+                              <input 
+                                type="number"
+                                step="any"
+                                placeholder="القطر"
+                                value={unit.clarifierDiameter ?? ''}
+                                onChange={(e) => handleUpdateField(unit.id, 'clarifierDiameter', e.target.value === '' ? null : parseFloat(e.target.value))}
+                                className="w-full bg-panel border border-border-custom text-text-main font-black text-center rounded px-1.5 py-1 text-xs outline-none focus:ring-1 focus:ring-brand-blue"
+                              />
+                            </div>
+                            <div className="flex flex-col gap-0.5">
+                              <span className="text-text-dim text-[9px] font-bold">العمق (متر):</span>
+                              <input 
+                                type="number"
+                                step="any"
+                                placeholder="العمق"
+                                value={unit.clarifierDepth ?? ''}
+                                onChange={(e) => handleUpdateField(unit.id, 'clarifierDepth', e.target.value === '' ? null : parseFloat(e.target.value))}
+                                className="w-full bg-panel border border-border-custom text-text-main font-black text-center rounded px-1.5 py-1 text-xs outline-none focus:ring-1 focus:ring-brand-blue"
+                              />
+                            </div>
+                          </div>
+                        )}
+
+                        {/* Calculated Geometric Volume */}
+                        {unit.clarifierVolume !== undefined && unit.clarifierVolume !== null && unit.clarifierVolume > 0 && (
+                          <div className="flex justify-between items-center text-[10px] font-bold bg-brand-blue/10 border border-brand-blue/20 rounded-lg p-1.5 text-brand-blue">
+                            <span>حجم المروب المحسوب من الأبعاد:</span>
+                            <span className="font-mono font-black text-white bg-brand-blue/30 px-2 py-0.5 rounded-md">
+                              {unit.clarifierVolume} م³
+                            </span>
+                          </div>
+                        )}
                       </div>
 
-                      <div className="flex justify-between items-center text-xs">
-                        <span className="text-text-dim font-bold">معدل الترشيح:</span>
-                        <div className="flex items-center gap-1">
-                          <input 
-                            type="number" 
-                            step="any"
-                            placeholder="-"
-                            value={unit.filtrationRate ?? ''}
-                            onChange={(e) => handleUpdateField(unit.id, 'filtrationRate', e.target.value === '' ? null : parseFloat(e.target.value))}
-                            className="w-16 bg-panel-alt border border-border-custom text-text-main font-black text-center rounded px-1.5 py-0.5 text-xs outline-none focus:ring-1 focus:ring-brand-blue"
-                          />
-                          <span className="text-text-dim text-[9px] font-black">م/ساعة</span>
-                        </div>
-                      </div>
-                    </>
-                  )}
+                      {/* Purging & Sludge Drainage Section (بند تطهير المروب ونزح الرواسب) */}
+                      <div className="border-t border-border-custom/20 pt-2.5 mt-2 space-y-2 bg-brand-cyan/5 rounded-xl p-2.5 border border-brand-cyan/15 shadow-inner">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[11px] font-black text-brand-cyan flex items-center gap-1 shrink-0">
+                            <Droplet className="w-3.5 h-3.5" />
+                            بند التطهير ونزح الرواسب
+                          </span>
 
-                  {/* Clarifier specific fields: alumDose & sludgeBlowdown */}
-                  {(unit.type === 'clarifier' || unit.type === 'clarifier_rect') && (
-                    <>
-                      <div className="flex justify-between items-center text-xs">
-                        <span className="text-text-dim font-bold">جرعة الشبة:</span>
-                        <div className="flex items-center gap-1">
-                          <input 
-                            type="number" 
-                            step="any"
-                            placeholder="-"
-                            value={unit.alumDose ?? ''}
-                            onChange={(e) => handleUpdateField(unit.id, 'alumDose', e.target.value === '' ? null : parseFloat(e.target.value))}
-                            className="w-16 bg-panel-alt border border-border-custom text-text-main font-black text-center rounded px-1.5 py-0.5 text-xs outline-none focus:ring-1 focus:ring-brand-blue"
-                          />
-                          <span className="text-text-dim text-[9px] font-black">PPM</span>
+                          {/* زر بدء/إيقاف النزح وبدء الحساب */}
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              const isStarting = !unit.sludgeBlowdown;
+                              const currentTime = getArabicCurrentTime();
+                              if (isStarting) {
+                                // بدء النزح
+                                await handleUpdateField(unit.id, 'sludgeBlowdown', true);
+                                await handleUpdateField(unit.id, 'purgeStartTime', currentTime);
+                              } else {
+                                // إيقاف النزح
+                                await handleUpdateField(unit.id, 'sludgeBlowdown', false);
+                                await handleUpdateField(unit.id, 'purgeEndTime', currentTime);
+                                // حساب واعتماد كمية النزح من الوقت المدخل إن وجدت
+                                const pInfo = calculatePurgeInfo(unit, unit.purgeStartTime, currentTime);
+                                if (pInfo) {
+                                  await handleUpdateField(unit.id, 'purgeSludgeVolume', pInfo.calculatedVolume);
+                                } else if (unit.calculatedSludgeWet !== undefined && unit.calculatedSludgeWet !== null) {
+                                  await handleUpdateField(unit.id, 'purgeSludgeVolume', unit.calculatedSludgeWet);
+                                }
+                              }
+                            }}
+                            className={`px-2.5 py-1 text-[10px] font-black rounded-lg transition-all border cursor-pointer flex items-center gap-1 shadow-sm ${
+                              unit.sludgeBlowdown 
+                                ? 'bg-brand-red text-white border-brand-red animate-pulse' 
+                                : 'bg-brand-cyan/20 text-brand-cyan border-brand-cyan/40 hover:bg-brand-cyan/30'
+                            }`}
+                          >
+                            <Clock className="w-3 h-3" />
+                            {unit.sludgeBlowdown ? '⏹️ إيقاف النزح (غلق المحابس)' : '▶️ بدء النزح (حساب الوقت)'}
+                          </button>
                         </div>
-                      </div>
 
-                      <div className="flex justify-between items-center text-xs">
-                        <span className="text-text-dim font-bold">كسح/نزح الرواسب:</span>
-                        <button
-                          onClick={() => handleUpdateField(unit.id, 'sludgeBlowdown', !unit.sludgeBlowdown)}
-                          className={`px-3 py-1 text-[10px] font-extrabold rounded-lg transition-all border cursor-pointer ${
-                            unit.sludgeBlowdown 
-                              ? 'bg-brand-red/10 text-brand-red border-brand-red/30' 
-                              : 'bg-panel-alt text-text-dim border-border-custom'
-                          }`}
-                        >
-                          {unit.sludgeBlowdown ? 'جاري الكسح' : 'مغلق'}
-                        </button>
+                        <div className="grid grid-cols-2 gap-2 text-xs">
+                          {/* ساعة بدء النزح */}
+                          <div className="flex flex-col gap-1">
+                            <div className="flex justify-between items-center">
+                              <span className="text-text-dim text-[10px] font-bold">ساعة بدء النزح:</span>
+                              <button
+                                type="button"
+                                onClick={() => handleUpdateField(unit.id, 'purgeStartTime', getArabicCurrentTime())}
+                                className="text-[9px] font-bold text-brand-cyan hover:text-white bg-brand-cyan/10 hover:bg-brand-cyan/30 px-1.5 py-0.5 rounded transition-colors flex items-center gap-1 cursor-pointer"
+                                title="تعيين الوقت الحالي لبدء النزح"
+                              >
+                                <Clock className="w-3 h-3" />
+                                <span>الآن</span>
+                              </button>
+                            </div>
+                            <input 
+                              type="text" 
+                              placeholder="مثال: 08:00 ص"
+                              value={unit.purgeStartTime ?? ''}
+                              onChange={(e) => handleUpdateField(unit.id, 'purgeStartTime', e.target.value)}
+                              className="w-full bg-panel border border-border-custom text-text-main font-black text-center rounded px-1.5 py-1 text-xs outline-none focus:ring-1 focus:ring-brand-cyan"
+                            />
+                          </div>
+
+                          {/* ساعة التوقف (غلق المحابس) */}
+                          <div className="flex flex-col gap-1">
+                            <div className="flex justify-between items-center">
+                              <span className="text-text-dim text-[10px] font-bold">ساعة التوقف (غلق):</span>
+                              <button
+                                type="button"
+                                onClick={() => handleUpdateField(unit.id, 'purgeEndTime', getArabicCurrentTime())}
+                                className="text-[9px] font-bold text-brand-amber hover:text-white bg-brand-amber/10 hover:bg-brand-amber/30 px-1.5 py-0.5 rounded transition-colors flex items-center gap-1 cursor-pointer"
+                                title="تعيين الوقت الحالي لإيقاف النزح وغلق المحابس"
+                              >
+                                <Clock className="w-3 h-3" />
+                                <span>الآن</span>
+                              </button>
+                            </div>
+                            <input 
+                              type="text" 
+                              placeholder="مثال: 09:30 ص"
+                              value={unit.purgeEndTime ?? ''}
+                              onChange={(e) => handleUpdateField(unit.id, 'purgeEndTime', e.target.value)}
+                              className="w-full bg-panel border border-border-custom text-text-main font-black text-center rounded px-1.5 py-1 text-xs outline-none focus:ring-1 focus:ring-brand-cyan"
+                            />
+                          </div>
+                        </div>
+
+                        {/* نتيجة الحساب اليدوي/التلقائي لأوقات النزح */}
+                        {(() => {
+                          const purgeInfo = calculatePurgeInfo(unit);
+                          if (!purgeInfo) return null;
+                          return (
+                            <div className="bg-brand-cyan/10 border border-brand-cyan/30 rounded-xl p-2.5 text-xs text-right space-y-1.5 mt-1 shadow-sm">
+                              <div className="flex justify-between items-center text-[11px] font-bold text-brand-cyan">
+                                <span className="flex items-center gap-1">
+                                  <Clock className="w-3.5 h-3.5" />
+                                  مدة النزح المحسوبة:
+                                </span>
+                                <span className="font-mono text-white bg-brand-cyan/20 px-2 py-0.5 rounded-md border border-brand-cyan/30 font-black">
+                                  {purgeInfo.formattedTime} ({purgeInfo.durationHours} ساعة)
+                                </span>
+                              </div>
+
+                              {purgeInfo.geomVol !== null && purgeInfo.geomVol > 0 && (
+                                <div className="flex justify-between items-center text-[10px] font-bold text-brand-blue">
+                                  <span>📐 حجم المروب التصميمي:</span>
+                                  <span className="font-mono text-white bg-brand-blue/20 px-2 py-0.5 rounded-md border border-brand-blue/30 font-black">
+                                    {purgeInfo.geomVol} م³
+                                  </span>
+                                </div>
+                              )}
+
+                              <div className="flex justify-between items-center text-[10px] font-bold text-text-dim">
+                                <span>🌊 تصرف المروب (Q):</span>
+                                <span className="font-mono text-white bg-panel px-2 py-0.5 rounded-md border border-border-custom font-black">
+                                  {purgeInfo.flowRate} م³/ساعة
+                                </span>
+                              </div>
+
+                              <div className="flex justify-between items-center text-[11px] font-bold text-brand-amber">
+                                <span className="flex items-center gap-1">
+                                  <span>⏱️ معدل كمية الروبة:</span>
+                                  {purgeInfo.isManualRate && (
+                                    <span className="text-[9px] bg-brand-amber/30 text-white px-1.5 py-0.2 rounded font-black">
+                                      يدوي ✏️
+                                    </span>
+                                  )}
+                                </span>
+                                <span className="font-mono font-black text-white bg-brand-amber/20 px-2 py-0.5 rounded-md border border-brand-amber/30">
+                                  {purgeInfo.hourlySludgeRate} م³/ساعة
+                                </span>
+                              </div>
+
+                              {/* Manual Hourly Sludge Rate Input */}
+                              <div className="flex flex-col gap-1 text-xs bg-panel/60 border border-border-custom/30 rounded-lg p-2 my-1">
+                                <div className="flex justify-between items-center">
+                                  <span className="text-text-dim text-[10px] font-bold">إدخال معدل كمية الروبة يدوي (م³/ساعة):</span>
+                                  {unit.manualHourlySludgeRate ? (
+                                    <button
+                                      type="button"
+                                      onClick={() => handleUpdateField(unit.id, 'manualHourlySludgeRate', null)}
+                                      className="text-[9px] text-brand-cyan hover:underline font-bold cursor-pointer"
+                                      title="إعادة التعيين للمعدل المحسوب"
+                                    >
+                                      🔄 إلغاء اليدوي
+                                    </button>
+                                  ) : null}
+                                </div>
+                                <input 
+                                  type="number"
+                                  step="any"
+                                  placeholder="أدخل معدل الروبة بالمتر المكعب / ساعة"
+                                  value={unit.manualHourlySludgeRate ?? ''}
+                                  onChange={(e) => handleUpdateField(unit.id, 'manualHourlySludgeRate', e.target.value === '' ? null : parseFloat(e.target.value))}
+                                  className="w-full bg-panel border border-border-custom text-brand-amber font-black text-center rounded px-2 py-1 text-xs outline-none focus:ring-1 focus:ring-brand-amber"
+                                />
+                              </div>
+
+                              <div className="flex justify-between items-center text-[11px] font-bold text-brand-green">
+                                <span>💧 إجمالي كمية النزح لـ ({purgeInfo.durationHours} ساعة):</span>
+                                <span className="font-mono font-black text-white bg-brand-green/20 px-2 py-0.5 rounded-md border border-brand-green/30">
+                                  {purgeInfo.calculatedVolume} م³
+                                </span>
+                              </div>
+
+                              <button
+                                type="button"
+                                onClick={() => handleUpdateField(unit.id, 'purgeSludgeVolume', purgeInfo.calculatedVolume)}
+                                className="w-full mt-1 py-1.5 px-3 bg-brand-cyan text-slate-900 hover:bg-brand-cyan/90 font-black text-[11px] rounded-lg transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-md"
+                              >
+                                <Sparkles className="w-3.5 h-3.5" />
+                                اعتماد {purgeInfo.calculatedVolume} م³ كإجمالي كمية النزح (بناءً على حجم المروب)
+                              </button>
+                            </div>
+                          );
+                        })()}
+
+                        <div className="flex flex-col gap-1 text-xs pt-1.5 border-t border-border-custom/10">
+                          <div className="flex justify-between items-center">
+                            <span className="text-text-dim text-[10px] font-bold">كمية نزح الروبة (م³):</span>
+                            {unit.calculatedSludgeWet !== undefined && unit.calculatedSludgeWet !== null && (
+                              <button
+                                type="button"
+                                onClick={() => handleUpdateField(unit.id, 'purgeSludgeVolume', unit.calculatedSludgeWet)}
+                                className="text-[9px] font-bold text-brand-cyan hover:underline flex items-center gap-0.5 cursor-pointer"
+                                title="تطبيق النتيجة المحسوبة من حاسبة نزح الرواسب"
+                              >
+                                ⚡ تطبيق الحاسبة ({unit.calculatedSludgeWet} م³)
+                              </button>
+                            )}
+                          </div>
+                          <div className="flex items-center gap-1.5">
+                            <input 
+                              type="number"
+                              step="any"
+                              placeholder={unit.calculatedSludgeWet ? `المحسوبة: ${unit.calculatedSludgeWet}` : "أدخل كمية النزح بالمتر المكعب"}
+                              value={unit.purgeSludgeVolume ?? ''}
+                              onChange={(e) => handleUpdateField(unit.id, 'purgeSludgeVolume', e.target.value === '' ? null : parseFloat(e.target.value))}
+                              className="w-full bg-panel border border-border-custom text-brand-green font-black text-center rounded px-2 py-1 text-xs outline-none focus:ring-1 focus:ring-brand-cyan"
+                            />
+                            <span className="text-text-dim text-[10px] font-black shrink-0">م³</span>
+                          </div>
+                        </div>
                       </div>
 
                       {/* Sludge discharge calculator */}
@@ -715,12 +1534,21 @@ export function TreatmentUnitsTab({ stationName, setErrorMessage, selectedStatio
                                   {unit.calculatedSludgeDry ?? '0'} كجم/يوم
                                 </span>
                               </div>
-                              <div className="flex justify-between text-text-main font-black bg-brand-cyan/5 rounded p-1 border border-brand-cyan/10">
-                                <span className="text-brand-cyan">حجم الروبة الرطبة:</span>
+                              <div className="flex justify-between text-text-main font-black bg-brand-cyan/5 rounded p-1 border border-brand-cyan/10 items-center">
+                                <span className="text-brand-cyan">حجم الروبة الرطبة المحسوبة:</span>
                                 <span className="font-mono text-brand-green">
                                   {unit.calculatedSludgeWet ?? '0'} م³/يوم
                                 </span>
                               </div>
+                              {unit.calculatedSludgeWet !== undefined && unit.calculatedSludgeWet !== null && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleUpdateField(unit.id, 'purgeSludgeVolume', unit.calculatedSludgeWet)}
+                                  className="w-full mt-1.5 py-1 px-2 bg-brand-cyan/10 hover:bg-brand-cyan/20 border border-brand-cyan/30 text-brand-cyan text-[10px] font-black rounded transition-all cursor-pointer text-center flex items-center justify-center gap-1"
+                                >
+                                  ⚡ اعتماد {unit.calculatedSludgeWet} م³ ككمية نزح الروبة لبند التطهير
+                                </button>
+                              )}
                             </div>
                           </div>
                         )}
@@ -730,31 +1558,58 @@ export function TreatmentUnitsTab({ stationName, setErrorMessage, selectedStatio
 
                   {/* State specific inputs for washing times / maintenance / stop notes */}
                   {unit.status === 'backwashing' && (
-                    <div className="border-t border-border-custom/25 pt-2.5 mt-2.5 space-y-2">
-                      <div className="text-[10px] font-black text-brand-cyan mb-1.5 flex items-center gap-1">
-                        <Clock className="w-3 h-3" />
-                        تفاصيل الغسيل العكسي:
+                    <div className="border-t border-border-custom/25 pt-2.5 mt-2.5 space-y-2 bg-brand-cyan/10 border border-brand-cyan/30 rounded-xl p-3 shadow-lg">
+                      <div className="text-[11px] font-black text-brand-cyan flex items-center justify-between">
+                        <span className="flex items-center gap-1">
+                          <Clock className="w-4 h-4 animate-spin" />
+                          دورة الغسيل العكسي النشطة (20 دقيقة):
+                        </span>
                       </div>
+
+                      {/* Live countdown display */}
+                      {unit.backwashStartTimestamp && (
+                        <div className="bg-panel/90 p-2 rounded-lg border border-brand-cyan/30 text-center shadow-inner">
+                          <span className="text-[10px] text-text-dim font-bold block mb-0.5">⏱️ الوقت المتبقي لتحويل حالة المرشح إلى نشط تلقائياً:</span>
+                          <span className="text-sm font-mono font-black text-brand-cyan">
+                            {(() => {
+                              const elapsed = Math.max(0, nowTick - unit.backwashStartTimestamp);
+                              const remainingMs = Math.max(0, 20 * 60 * 1000 - elapsed);
+                              const mins = Math.floor(remainingMs / 60000);
+                              const secs = Math.floor((remainingMs % 60000) / 1000);
+                              return `${mins} دقيقة و ${secs < 10 ? '0' : ''}${secs} ثانية`;
+                            })()}
+                          </span>
+                        </div>
+                      )}
+
                       <div className="flex justify-between items-center text-xs">
-                        <span className="text-text-dim font-bold">وقت بدء الغسيل:</span>
+                        <span className="text-text-dim font-bold">وقت بدء الغسيل (تلقائي):</span>
                         <input 
                           type="text" 
-                          placeholder="مثال: 10:30 ص"
+                          placeholder="00:00 ص"
                           value={unit.backwashStartTime ?? ''}
                           onChange={(e) => handleUpdateField(unit.id, 'backwashStartTime', e.target.value)}
-                          className="w-24 bg-panel-alt border border-border-custom text-text-main font-black text-center rounded px-1.5 py-0.5 text-xs outline-none focus:ring-1 focus:ring-brand-blue"
+                          className="w-24 bg-panel border border-border-custom text-text-main font-black text-center rounded px-1.5 py-0.5 text-xs outline-none focus:ring-1 focus:ring-brand-blue"
                         />
                       </div>
                       <div className="flex justify-between items-center text-xs">
-                        <span className="text-text-dim font-bold">وقت انتهاء الغسيل:</span>
+                        <span className="text-text-dim font-bold">وقت الانتهاء (+20 دقيقة):</span>
                         <input 
                           type="text" 
-                          placeholder="مثال: 11:00 ص"
+                          placeholder="00:20 ص"
                           value={unit.backwashEndTime ?? ''}
                           onChange={(e) => handleUpdateField(unit.id, 'backwashEndTime', e.target.value)}
-                          className="w-24 bg-panel-alt border border-border-custom text-text-main font-black text-center rounded px-1.5 py-0.5 text-xs outline-none focus:ring-1 focus:ring-brand-blue"
+                          className="w-24 bg-panel border border-border-custom text-text-main font-black text-center rounded px-1.5 py-0.5 text-xs outline-none focus:ring-1 focus:ring-brand-blue"
                         />
                       </div>
+
+                      <div className="flex justify-between items-center text-xs bg-panel/60 p-2 rounded-lg border border-border-custom/20">
+                        <span className="text-text-dim font-bold text-[10px]">كمية مياه الغسيل (فاقد غسيل):</span>
+                        <span className="font-mono font-black text-brand-green">
+                          {unit.backwashWaterVolume ?? parseFloat((((unit.backwashFlowRate || 150) * 20) / 60).toFixed(1))} م³
+                        </span>
+                      </div>
+
                       <div className="flex flex-col gap-1 text-xs">
                         <span className="text-text-dim font-bold">ملاحظات الغسيل:</span>
                         <input 
@@ -762,7 +1617,7 @@ export function TreatmentUnitsTab({ stationName, setErrorMessage, selectedStatio
                           placeholder="ملاحظات حول جودة الغسيل..."
                           value={unit.backwashNotes ?? ''}
                           onChange={(e) => handleUpdateField(unit.id, 'backwashNotes', e.target.value)}
-                          className="w-full bg-panel-alt border border-border-custom text-text-main font-medium rounded px-2 py-1 text-xs outline-none focus:ring-1 focus:ring-brand-blue"
+                          className="w-full bg-panel border border-border-custom text-text-main font-medium rounded px-2 py-1 text-xs outline-none focus:ring-1 focus:ring-brand-blue"
                         />
                       </div>
                     </div>
@@ -821,7 +1676,6 @@ export function TreatmentUnitsTab({ stationName, setErrorMessage, selectedStatio
                     className="w-24 bg-transparent border-none text-text-main text-left text-[11px] font-black outline-none focus:border-b focus:border-border-custom/50"
                   />
                 </div>
-              </div>
 
               {/* Card Footer status block */}
               <div className="mt-4 pt-3 border-t border-border-custom/20 flex justify-between items-center">
