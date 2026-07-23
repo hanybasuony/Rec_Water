@@ -153,6 +153,8 @@ export function getDynamicDefaultTurbidityAndAlum(unit: TreatmentUnit, date: Dat
   };
 }
 
+const fallbackStartMsCache: Record<string, number> = {};
+
 export function getDynamicLossOfHead(unit: TreatmentUnit, nowMs: number = Date.now()): number {
   if (unit.type !== 'sand_filter' && unit.type !== 'gravel_filter') {
     return unit.lossOfHead ?? 0;
@@ -165,12 +167,22 @@ export function getDynamicLossOfHead(unit: TreatmentUnit, nowMs: number = Date.n
 
   // If not active (e.g. backwashing, maintenance, out_of_service), default to 0.3
   if (unit.status !== 'active') {
+    delete fallbackStartMsCache[unit.id];
     return 0.3;
   }
 
-  const idHash = (unit.id || '1').split('').reduce((acc, char) => acc + char.charCodeAt(0), 0);
-  const fallbackOffsetMs = (idHash % 10) * 1800 * 1000;
-  const startMs = unit.activeStartTimestamp || (nowMs - fallbackOffsetMs);
+  let startMs = unit.activeStartTimestamp;
+  if (!startMs) {
+    if (!fallbackStartMsCache[unit.id]) {
+      const idHash = (unit.id || '1').split('').reduce((acc, char) => acc + char.charCodeAt(0), 0);
+      const fallbackOffsetMs = (idHash % 10) * 1800 * 1000;
+      fallbackStartMsCache[unit.id] = nowMs - fallbackOffsetMs;
+    }
+    startMs = fallbackStartMsCache[unit.id];
+  } else {
+    delete fallbackStartMsCache[unit.id];
+  }
+
   const elapsedMs = Math.max(0, nowMs - startMs);
   const total24hMs = 24 * 60 * 60 * 1000;
 
