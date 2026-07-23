@@ -105,6 +105,8 @@ export interface TreatmentUnit {
   alumDose?: number | null;
   sludgeBlowdown?: boolean;
   lastMaintenance?: string;
+  lastBackwashTime?: string | null;
+  backwashCount?: number | null;
   notes?: string;
   order?: number;
   backwashStartTime?: string | null;

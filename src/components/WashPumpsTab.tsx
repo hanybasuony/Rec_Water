@@ -30,6 +30,7 @@ import {
 import { db } from '../firebase';
 import { Pump, PumpEvent, DailySheet, DailySheetRow } from '../types';
 import { EditableCell } from './EditableCell';
+import { processBackwashAutomationForStation } from '../lib/backwashAutomation';
 
 const DEFAULT_HOURS = [
   "8:00 ص", "9:00 ص", "10:00 ص", "11:00 ص", "12:00 م", "1:00 م", "2:00 م", "3:00 م",
@@ -155,13 +156,14 @@ export function WashPumpsTab({ operator, stationName, setErrorMessage, selectedS
     }
   };
 
-  // Live timer tick for active pumps
+  // Live timer tick for active pumps & backwash automation sequence
   useEffect(() => {
     const timer = setInterval(() => {
       setTick(t => t + 1);
+      processBackwashAutomationForStation(selectedStationId);
     }, 1000);
     return () => clearInterval(timer);
-  }, []);
+  }, [selectedStationId]);
 
   // Real-time listener for Wash Pumps
   useEffect(() => {

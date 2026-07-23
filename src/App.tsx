@@ -61,6 +61,7 @@ import { LogsTab } from './components/LogsTab';
 import { AdminReportTab } from './components/AdminReportTab';
 import { BackupRestoreTab } from './components/BackupRestoreTab';
 import { LoginScreen } from './components/LoginScreen';
+import { processBackwashAutomationForStation } from './lib/backwashAutomation';
 
 const logoUrl = new URL('./assets/images/hcww_logo_icon_1783489841266.jpg', import.meta.url).href;
 
@@ -201,6 +202,15 @@ export default function App() {
     });
     return () => unsubscribe();
   }, []);
+
+  // Continuous background timer for Filter Backwash Automation (Blower & Wash Pump sequences)
+  useEffect(() => {
+    if (!selectedStationId) return;
+    const interval = setInterval(() => {
+      processBackwashAutomationForStation(selectedStationId);
+    }, 2000);
+    return () => clearInterval(interval);
+  }, [selectedStationId]);
 
   // One-time automatic migration logic from legacy root collections to subcollections under main-station
   useEffect(() => {

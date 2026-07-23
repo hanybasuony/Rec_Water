@@ -29,6 +29,7 @@ import {
 } from 'firebase/firestore';
 import { db } from '../firebase';
 import { TreatmentUnit, Pump } from '../types';
+import { processBackwashAutomationForStation } from '../lib/backwashAutomation';
 
 interface TreatmentUnitsTabProps {
   stationName: string;
@@ -167,22 +168,18 @@ export function getDynamicLossOfHead(unit: TreatmentUnit, nowMs: number = Date.n
     return 0.3;
   }
 
-  const startMs = unit.activeStartTimestamp || (nowMs - 100);
+  const idHash = (unit.id || '1').split('').reduce((acc, char) => acc + char.charCodeAt(0), 0);
+  const fallbackOffsetMs = (idHash % 10) * 1800 * 1000;
+  const startMs = unit.activeStartTimestamp || (nowMs - fallbackOffsetMs);
   const elapsedMs = Math.max(0, nowMs - startMs);
   const total24hMs = 24 * 60 * 60 * 1000;
 
   // Fraction over 24 hours (0.0 -> 1.0)
   const fraction = Math.min(1.0, elapsedMs / total24hMs);
 
-  // Linear progression from 0.3 to 1.5
-  const baseLoss = 0.3 + fraction * (1.5 - 0.3);
+  // Strictly monotonic linear progression from 0.30 m to 1.50 m (no fluctuation/decrease)
+  let val = 0.3 + fraction * (1.5 - 0.3);
 
-  // Deterministic slight random noise (+/- 0.03m) changing every 3 minutes
-  const idHash = (unit.id || '1').split('').reduce((acc, char) => acc + char.charCodeAt(0), 0);
-  const timeStep = Math.floor(elapsedMs / (3 * 60 * 1000));
-  const noiseSeed = Math.sin(idHash * 37 + timeStep * 19) * 0.03;
-
-  let val = baseLoss + noiseSeed;
   if (fraction >= 1.0) {
     val = 1.5;
   } else {
@@ -349,8 +346,8 @@ async function processBackwashAutomation(
       }
     }
 
-    // Phase 1: t = 0 to 2 min -> Blower ON (runs alone), Wash Pump OFF
-    if (elapsedMin < 2) {
+    // Phase 1: t = 0 to 6 min -> Blower ON (starts t=0, runs alone for 6 min), Wash Pump OFF
+    if (elapsedMin < 6) {
       if (assignedBlower && assignedBlower.status !== 'running') {
         await updateDoc(doc(db, 'stations', selectedStationId, 'washPumps', assignedBlower.id), {
           status: 'running',
@@ -364,7 +361,7 @@ async function processBackwashAutomation(
           type: 'start',
           timestamp: nowMs,
           operator: 'آلي (نظام الغسيل العكسي)',
-          note: `تشغيل آلي مع بدء غسيل المرشح (${unit.name}) - مرحلة 1 (0-2 دقيقة)`
+          note: `تشغيل آلي مع بدء غسيل المرشح (${unit.name}) - مرحلة 1: البلاور فقط لمدة 10 دقائق (0-6 دقائق منفرد)`
         });
       }
       if (assignedWashPump && assignedWashPump.status === 'running') {
@@ -376,8 +373,8 @@ async function processBackwashAutomation(
         });
       }
     }
-    // Phase 2: t = 2 to 6 min -> Blower ON + Wash Pump ON (runs together for 4 mins)
-    else if (elapsedMin >= 2 && elapsedMin < 6) {
+    // Phase 2: t = 6 to 10 min -> Blower ON + Wash Pump ON (Overlap for 4 min, Blower total 10 min)
+    else if (elapsedMin >= 6 && elapsedMin < 10) {
       if (assignedBlower && assignedBlower.status !== 'running') {
         await updateDoc(doc(db, 'stations', selectedStationId, 'washPumps', assignedBlower.id), {
           status: 'running',
@@ -397,12 +394,12 @@ async function processBackwashAutomation(
           type: 'start',
           timestamp: nowMs,
           operator: 'آلي (نظام الغسيل العكسي)',
-          note: `تشغيل آلي للغسيل المائي مع البلاور عند الدقيقة 2 للمرشح (${unit.name}) - (2-6 دقائق)`
+          note: `تشغيل آلي لطلمبة الغسيل عند الدقيقة 6 للمرشح (${unit.name}) - تعمل لمدة 14 دقيقة حتى الدقيقة 20`
         });
       }
     }
-    // Phase 3: t = 6 to 16 min -> Blower OFF (stopped after 6 min), Wash Pump ON
-    else if (elapsedMin >= 6 && elapsedMin < 16) {
+    // Phase 3: t = 10 to 20 min -> Blower OFF (stopped at t=10 min), Wash Pump ON (continues till t=20 min)
+    else if (elapsedMin >= 10 && elapsedMin < 20) {
       if (assignedBlower && assignedBlower.status === 'running') {
         const runSec = assignedBlower.currentStart ? (nowMs - assignedBlower.currentStart) / 1000 : 0;
         await updateDoc(doc(db, 'stations', selectedStationId, 'washPumps', assignedBlower.id), {
@@ -418,7 +415,7 @@ async function processBackwashAutomation(
           type: 'stop',
           timestamp: nowMs,
           operator: 'آلي (نظام الغسيل العكسي)',
-          note: `إيقاف آلي للبلاور عند الدقيقة 6 لغسيل المرشح (${unit.name})`
+          note: `إيقاف آلي للبلاور عند الدقيقة 10 من غسيل المرشح (${unit.name}) بعد اكتمال 10 دقائق تشغيل`
         });
       }
       if (assignedWashPump && assignedWashPump.status !== 'running') {
@@ -428,8 +425,8 @@ async function processBackwashAutomation(
         });
       }
     }
-    // Phase 4: t >= 16 min -> Wash Pump OFF, Filter -> Active (Loss of head resets to 0.3 m)
-    else if (elapsedMin >= 16) {
+    // Phase 4: t >= 20 min -> Wash Pump OFF (completed 14 min run), Filter -> Active (Loss of head resets to 0.3 m)
+    else if (elapsedMin >= 20) {
       if (assignedBlower && assignedBlower.status === 'running') {
         const runSec = assignedBlower.currentStart ? (nowMs - assignedBlower.currentStart) / 1000 : 0;
         await updateDoc(doc(db, 'stations', selectedStationId, 'washPumps', assignedBlower.id), {
@@ -453,10 +450,11 @@ async function processBackwashAutomation(
           type: 'stop',
           timestamp: nowMs,
           operator: 'آلي (نظام الغسيل العكسي)',
-          note: `إيقاف آلي لطلمبة الغسيل عند الدقيقة 16 واكتفاء المرشح (${unit.name})`
+          note: `إيقاف آلي لطلمبة الغسيل عند الدقيقة 20 بعد تشغيل 14 دقيقة واكتفاء المرشح (${unit.name})`
         });
       }
 
+      const nowStr = new Date(nowMs).toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit', hour12: true });
       await updateDoc(doc(db, 'stations', selectedStationId, 'treatmentUnits', unit.id), {
         status: 'active',
         activeStartTimestamp: nowMs,
@@ -466,7 +464,9 @@ async function processBackwashAutomation(
         backwashWashPumpId: null,
         backwashWashPumpName: null,
         lastMaintenance: new Date().toLocaleDateString('ar-EG'),
-        backwashNotes: (unit.backwashNotes ? unit.backwashNotes + ' | ' : '') + `اكتمال الغسيل التلقائي بنجاح باستخدام (${assignedBlower?.name || 'بلاور'} و ${assignedWashPump?.name || 'طلمبة غسيل'}) وإعادة فقد الضغط لـ 0.3 م`
+        lastBackwashTime: nowStr,
+        backwashCount: (unit.backwashCount || 0) + 1,
+        backwashNotes: (unit.backwashNotes ? unit.backwashNotes + ' | ' : '') + `اكتمال الغسيل التلقائي بنجاح (10 د بلاور + 14 د طلمبة غسيل) باستخدام (${assignedBlower?.name || 'بلاور'} و ${assignedWashPump?.name || 'طلمبة غسيل'}) وإعادة فقد الضغط لـ 0.3 م`
       });
 
       (window as any).logUserActivity?.('update', 'وحدات المعالجة', `تحويل تلقائي للمرشح (${unit.name}) من غسيل إلى نشط بعد الانتهاء من أزمنة التشغيل وإعادة فقد الضغط لـ 0.3 م`);
@@ -508,11 +508,7 @@ export function TreatmentUnitsTab({ stationName, setErrorMessage, selectedStatio
       const nowMs = Date.now();
 
       // 1. Process backwash automation for filters currently backwashing (blower & wash pump sequence)
-      units.forEach((unit) => {
-        if (unit.status === 'backwashing' && unit.backwashStartTimestamp) {
-          processBackwashAutomation(unit, selectedStationId, nowMs);
-        }
-      });
+      processBackwashAutomationForStation(selectedStationId);
 
       // 2. Rotational check: ensure no more than 1 filter is backwashing at a time
       const isAnyFilterBackwashing = units.some(u => u.status === 'backwashing');
@@ -537,10 +533,10 @@ export function TreatmentUnitsTab({ stationName, setErrorMessage, selectedStatio
           const nextUnit = filterCandidates[0];
           const now = new Date();
           const startTimeStr = now.toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit', hour12: true });
-          const endTime = new Date(now.getTime() + 16 * 60 * 1000);
+          const endTime = new Date(now.getTime() + 20 * 60 * 1000);
           const endTimeStr = endTime.toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit', hour12: true });
           const flowRate = (nextUnit.backwashFlowRate && nextUnit.backwashFlowRate > 0) ? nextUnit.backwashFlowRate : 150;
-          const washVol = parseFloat(((flowRate * 16) / 60).toFixed(2));
+          const washVol = parseFloat(((flowRate * 14) / 60).toFixed(2));
 
           updateDoc(doc(db, 'stations', selectedStationId, 'treatmentUnits', nextUnit.id), {
             status: 'backwashing',
@@ -761,10 +757,16 @@ export function TreatmentUnitsTab({ stationName, setErrorMessage, selectedStatio
         updateData.lossOfHead = null; // resets dynamic Loss of Head back to 0.3 m
         if (unit?.status === 'backwashing') {
           updateData.lastMaintenance = new Date().toLocaleDateString('ar-EG');
+          updateData.lastBackwashTime = new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit', hour12: true });
+          updateData.backwashCount = (unit.backwashCount || 0) + 1;
         }
       }
 
       await updateDoc(doc(db, 'stations', selectedStationId, 'treatmentUnits', id), updateData);
+      
+      if (status === 'backwashing') {
+        processBackwashAutomationForStation(selectedStationId);
+      }
       
       const unitName = unit ? unit.name : id;
       let statusLabel: string = status;
@@ -920,6 +922,8 @@ export function TreatmentUnitsTab({ stationName, setErrorMessage, selectedStatio
   const totalSand = units.filter(u => u.type === 'sand_filter').length;
   const totalClarifiers = units.filter(u => u.type === 'clarifier' || u.type === 'clarifier_rect').length;
   const activeUnits = units.filter(u => u.status === 'active').length;
+  const backwashingUnits = units.filter(u => u.status === 'backwashing').length;
+  const stoppedUnits = units.filter(u => u.status === 'maintenance' || u.status === 'out_of_service').length;
 
   return (
     <div className="space-y-6" dir="rtl">
@@ -942,55 +946,81 @@ export function TreatmentUnitsTab({ stationName, setErrorMessage, selectedStatio
       </div>
 
       {/* KPI Stats Panel */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3.5">
         {/* KPI: Sand Filters */}
-        <div className="bg-gradient-to-br from-panel-alt/60 to-[#0e2d3b]/20 border border-brand-cyan/20 rounded-2xl p-4 flex items-center gap-3.5 shadow-lg shadow-brand-cyan/5 hover:border-brand-cyan/40 transition-all duration-300">
-          <div className="bg-brand-cyan/15 text-brand-cyan p-2.5 rounded-xl shrink-0">
-            <Sparkles className="w-5.5 h-5.5" />
+        <div className="bg-gradient-to-br from-panel-alt/60 to-[#0e2d3b]/20 border border-brand-cyan/20 rounded-2xl p-3.5 flex items-center gap-3 shadow-lg shadow-brand-cyan/5 hover:border-brand-cyan/40 transition-all duration-300">
+          <div className="bg-brand-cyan/15 text-brand-cyan p-2 rounded-xl shrink-0">
+            <Sparkles className="w-5 h-5" />
           </div>
           <div>
             <span className="text-text-dim text-[10px] font-black tracking-wide block mb-1">المرشحات الرملية</span>
-            <strong className="text-2xl font-[900] text-brand-cyan block font-sans leading-none tracking-tight">
-              {totalSand} <span className="text-xs font-bold text-text-dim">وحدات</span>
+            <strong className="text-xl font-[900] text-brand-cyan block font-sans leading-none tracking-tight">
+              {totalSand} <span className="text-[10px] font-bold text-text-dim">وحدات</span>
             </strong>
           </div>
         </div>
 
         {/* KPI: Gravel Filters */}
-        <div className="bg-gradient-to-br from-panel-alt/60 to-[#36210f]/20 border border-brand-amber/20 rounded-2xl p-4 flex items-center gap-3.5 shadow-lg shadow-brand-amber/5 hover:border-brand-amber/40 transition-all duration-300">
-          <div className="bg-brand-amber/15 text-brand-amber p-2.5 rounded-xl shrink-0">
-            <Layers className="w-5.5 h-5.5" />
+        <div className="bg-gradient-to-br from-panel-alt/60 to-[#36210f]/20 border border-brand-amber/20 rounded-2xl p-3.5 flex items-center gap-3 shadow-lg shadow-brand-amber/5 hover:border-brand-amber/40 transition-all duration-300">
+          <div className="bg-brand-amber/15 text-brand-amber p-2 rounded-xl shrink-0">
+            <Layers className="w-5 h-5" />
           </div>
           <div>
             <span className="text-text-dim text-[10px] font-black tracking-wide block mb-1">المرشحات الزلطية</span>
-            <strong className="text-2xl font-[900] text-brand-amber block font-sans leading-none tracking-tight">
-              {totalGravel} <span className="text-xs font-bold text-text-dim">وحدات</span>
+            <strong className="text-xl font-[900] text-brand-amber block font-sans leading-none tracking-tight">
+              {totalGravel} <span className="text-[10px] font-bold text-text-dim">وحدات</span>
             </strong>
           </div>
         </div>
 
         {/* KPI: Clarifiers */}
-        <div className="bg-gradient-to-br from-panel-alt/60 to-[#3a151b]/20 border border-brand-red/20 rounded-2xl p-4 flex items-center gap-3.5 shadow-lg shadow-brand-red/5 hover:border-brand-red/40 transition-all duration-300">
-          <div className="bg-brand-red/15 text-brand-red p-2.5 rounded-xl shrink-0">
-            <Beaker className="w-5.5 h-5.5" />
+        <div className="bg-gradient-to-br from-panel-alt/60 to-[#3a151b]/20 border border-brand-red/20 rounded-2xl p-3.5 flex items-center gap-3 shadow-lg shadow-brand-red/5 hover:border-brand-red/40 transition-all duration-300">
+          <div className="bg-brand-red/15 text-brand-red p-2 rounded-xl shrink-0">
+            <Beaker className="w-5 h-5" />
           </div>
           <div>
             <span className="text-text-dim text-[10px] font-black tracking-wide block mb-1">المروبات (المروقات)</span>
-            <strong className="text-2xl font-[900] text-brand-red block font-sans leading-none tracking-tight">
-              {totalClarifiers} <span className="text-xs font-bold text-text-dim">وحدات</span>
+            <strong className="text-xl font-[900] text-brand-red block font-sans leading-none tracking-tight">
+              {totalClarifiers} <span className="text-[10px] font-bold text-text-dim">وحدات</span>
             </strong>
           </div>
         </div>
 
         {/* KPI: Active count */}
-        <div className="bg-gradient-to-br from-panel-alt/60 to-[#0e3b26]/20 border border-brand-green/20 rounded-2xl p-4 flex items-center gap-3.5 shadow-lg shadow-brand-green/5 hover:border-brand-green/40 transition-all duration-300">
-          <div className="bg-brand-green/15 text-brand-green p-2.5 rounded-xl shrink-0">
-            <Activity className="w-5.5 h-5.5" />
+        <div className="bg-gradient-to-br from-panel-alt/60 to-[#0e3b26]/20 border border-brand-green/20 rounded-2xl p-3.5 flex items-center gap-3 shadow-lg shadow-brand-green/5 hover:border-brand-green/40 transition-all duration-300">
+          <div className="bg-brand-green/15 text-brand-green p-2 rounded-xl shrink-0">
+            <Activity className="w-5 h-5" />
           </div>
           <div>
-            <span className="text-text-dim text-[10px] font-black tracking-wide block mb-1">إجمالي الوحدات النشطة</span>
-            <strong className="text-2xl font-[900] text-brand-green block font-sans leading-none tracking-tight">
-              {activeUnits} <span className="text-xs font-bold text-text-dim">وحدات</span>
+            <span className="text-text-dim text-[10px] font-black tracking-wide block mb-1">وحدات نشطة (تشغيل)</span>
+            <strong className="text-xl font-[900] text-brand-green block font-sans leading-none tracking-tight">
+              {activeUnits} <span className="text-[10px] font-bold text-text-dim">وحدات</span>
+            </strong>
+          </div>
+        </div>
+
+        {/* KPI: Backwash count */}
+        <div className="bg-gradient-to-br from-panel-alt/60 to-[#083b40]/20 border border-brand-cyan/25 rounded-2xl p-3.5 flex items-center gap-3 shadow-lg shadow-brand-cyan/5 hover:border-brand-cyan/40 transition-all duration-300">
+          <div className="bg-brand-cyan/15 text-brand-cyan p-2 rounded-xl shrink-0 animate-pulse">
+            <Droplet className="w-5 h-5" />
+          </div>
+          <div>
+            <span className="text-text-dim text-[10px] font-black tracking-wide block mb-1">وحدات (قيد الغسيل)</span>
+            <strong className="text-xl font-[900] text-brand-cyan block font-sans leading-none tracking-tight">
+              {backwashingUnits} <span className="text-[10px] font-bold text-text-dim">وحدات</span>
+            </strong>
+          </div>
+        </div>
+
+        {/* KPI: Stopped / Maintenance count */}
+        <div className="bg-gradient-to-br from-panel-alt/60 to-[#3b1a20]/20 border border-brand-red/25 rounded-2xl p-3.5 flex items-center gap-3 shadow-lg shadow-brand-red/5 hover:border-brand-red/40 transition-all duration-300">
+          <div className="bg-brand-red/15 text-brand-red p-2 rounded-xl shrink-0">
+            <AlertCircle className="w-5 h-5 text-brand-red" />
+          </div>
+          <div>
+            <span className="text-text-dim text-[10px] font-black tracking-wide block mb-1">وحدات (توقف / صيانة)</span>
+            <strong className="text-xl font-[900] text-brand-red block font-sans leading-none tracking-tight">
+              {stoppedUnits} <span className="text-[10px] font-bold text-text-dim">وحدات</span>
             </strong>
           </div>
         </div>
@@ -1145,6 +1175,30 @@ export function TreatmentUnitsTab({ stationName, setErrorMessage, selectedStatio
                         وصل فقد الضغط لـ 1.5 م (في انتظار دور الغسيل العكسي بالتناوب)
                       </div>
                     )}
+                  </div>
+                )}
+
+                {/* Backwash Stats Box for Filters (توقيت آخر غسلة وعدد مرات الغسيل) */}
+                {isFilter && (
+                  <div className="grid grid-cols-2 gap-2 bg-brand-cyan/5 border border-brand-cyan/20 rounded-xl p-2.5 mb-3 text-xs shadow-sm">
+                    <div className="flex items-center gap-2">
+                      <Clock className="w-4 h-4 text-brand-cyan shrink-0" />
+                      <div className="flex flex-col">
+                        <span className="text-[10px] text-text-dim font-bold">توقيت آخر غسلة:</span>
+                        <span className="font-mono font-black text-brand-cyan text-[11px]">
+                          {unit.lastBackwashTime || unit.lastMaintenance || unit.backwashEndTime || 'لم تغسل بعد'}
+                        </span>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2 border-r border-border-custom/20 pr-2">
+                      <Droplet className="w-4 h-4 text-brand-blue shrink-0" />
+                      <div className="flex flex-col">
+                        <span className="text-[10px] text-text-dim font-bold">عدد مرات الغسيل:</span>
+                        <span className="font-mono font-black text-brand-blue text-[11px]">
+                          {unit.backwashCount || 0} مرات
+                        </span>
+                      </div>
+                    </div>
                   </div>
                 )}
 
@@ -1778,53 +1832,84 @@ export function TreatmentUnitsTab({ stationName, setErrorMessage, selectedStatio
                         </div>
                       </div>
 
-                      {/* Phase Sequence Status */}
+                      {/* Phase Sequence Status & Countdown Timer */}
                       {unit.backwashStartTimestamp && (() => {
                         const elapsedSec = Math.max(0, (nowTick - unit.backwashStartTimestamp) / 1000);
                         const elapsedMin = elapsedSec / 60;
                         
                         let phaseText = '';
                         let phaseStep = 1;
-                        if (elapsedMin < 2) {
-                          phaseText = 'مرحلة 1: تشغيل البلاور فقط (تنظيف بالهواء) 💨';
+                        if (elapsedMin < 6) {
+                          phaseText = 'مرحلة 1: تشغيل البلاور فقط (تنظيف بالهواء 0-6د) 💨';
                           phaseStep = 1;
-                        } else if (elapsedMin < 6) {
-                          phaseText = 'مرحلة 2: تشغيل البلاور + طلمبة الغسيل معاً 💨🌊';
+                        } else if (elapsedMin < 10) {
+                          phaseText = 'مرحلة 2: تشغيل البلاور + طلمبة الغسيل معاً (6-10د) 💨🌊';
                           phaseStep = 2;
-                        } else if (elapsedMin < 16) {
-                          phaseText = 'مرحلة 3: إيقاف البلاور واستمرار طلمبة الغسيل 🌊';
+                        } else if (elapsedMin < 20) {
+                          phaseText = 'مرحلة 3: إيقاف البلاور واستمرار طلمبة الغسيل (10-20د) 🌊';
                           phaseStep = 3;
                         } else {
                           phaseText = 'مرحلة 4: إيقاف طلمبة الغسيل وإعادة المرشح إلى وضع نشط 🟢';
                           phaseStep = 4;
                         }
 
-                        const remainingSec = Math.max(0, 16 * 60 - elapsedSec);
+                        const totalBackwashSec = 20 * 60; // 20 minutes = 1200 seconds
+                        const remainingSec = Math.max(0, totalBackwashSec - elapsedSec);
                         const remMins = Math.floor(remainingSec / 60);
                         const remSecs = Math.floor(remainingSec % 60);
+                        const progressPercent = Math.min(100, Math.max(0, ((totalBackwashSec - remainingSec) / totalBackwashSec) * 100));
 
                         return (
-                          <div className="bg-panel/90 p-2.5 rounded-xl border border-brand-cyan/30 space-y-2 shadow-inner">
-                            <div className="flex justify-between items-center text-xs font-black">
-                              <span className="text-brand-cyan flex items-center gap-1">
-                                <Sparkles className="w-3.5 h-3.5 animate-pulse" />
-                                {phaseText}
+                          <div className="bg-gradient-to-br from-[#0c242f]/95 to-[#081b24]/95 p-3 rounded-xl border border-brand-cyan/40 space-y-2.5 shadow-xl relative overflow-hidden">
+                            {/* Decorative ambient glow */}
+                            <div className="absolute -top-10 -right-10 w-24 h-24 bg-brand-cyan/10 rounded-full blur-xl pointer-events-none" />
+
+                            <div className="flex items-center justify-between text-xs font-black border-b border-brand-cyan/20 pb-2">
+                              <span className="text-brand-cyan flex items-center gap-1.5">
+                                <Clock className="w-4 h-4 animate-spin text-brand-cyan" />
+                                تايمر تناقصي (المتبقي في الغسيل):
                               </span>
-                              <span className="font-mono text-white bg-brand-cyan/20 px-2 py-0.5 rounded text-[11px]">
-                                {remMins}:{remSecs < 10 ? '0' : ''}{remSecs}
+                              <span className="text-[10px] text-brand-cyan/80 font-mono font-bold bg-brand-cyan/15 px-2 py-0.5 rounded border border-brand-cyan/25">
+                                {progressPercent.toFixed(0)}% مكتمل
                               </span>
                             </div>
 
-                            {/* Phase progress bar */}
-                            <div className="grid grid-cols-3 gap-1 pt-1 text-[9px] text-center font-bold">
-                              <div className={`p-1 rounded ${phaseStep >= 1 ? 'bg-brand-cyan text-slate-900 font-black' : 'bg-panel-alt text-text-dim'}`}>
-                                0-2د (بلاور)
+                            {/* Digital Countdown Timer Display */}
+                            <div className="flex items-center justify-between bg-panel/90 p-2.5 rounded-lg border border-brand-cyan/30">
+                              <div className="flex flex-col">
+                                <span className="text-[10px] text-text-dim font-bold">المرحلة الحالية:</span>
+                                <span className="text-[11px] font-black text-brand-cyan flex items-center gap-1">
+                                  <Sparkles className="w-3 h-3 animate-pulse text-brand-cyan" />
+                                  {phaseText}
+                                </span>
                               </div>
-                              <div className={`p-1 rounded ${phaseStep >= 2 ? 'bg-brand-blue text-white font-black' : 'bg-panel-alt text-text-dim'}`}>
-                                2-6د (بلاور+طلمبة)
+                              <div className="flex items-center gap-1 font-mono text-xl font-[900] text-white bg-brand-cyan/20 px-3 py-1 rounded-lg border border-brand-cyan/40 shadow-inner tracking-widest animate-pulse">
+                                <span>{remMins < 10 ? `0${remMins}` : remMins}</span>
+                                <span className="text-brand-cyan animate-ping">:</span>
+                                <span>{remSecs < 10 ? `0${remSecs}` : remSecs}</span>
                               </div>
-                              <div className={`p-1 rounded ${phaseStep >= 3 ? 'bg-brand-green text-slate-900 font-black' : 'bg-panel-alt text-text-dim'}`}>
-                                6-16د (طلمبة)
+                            </div>
+
+                            {/* Live Progress Bar */}
+                            <div className="space-y-1">
+                              <div className="w-full bg-panel rounded-full h-2 overflow-hidden border border-brand-cyan/20">
+                                <div 
+                                  className="h-full bg-gradient-to-r from-brand-cyan via-brand-blue to-brand-green transition-all duration-1000 rounded-full"
+                                  style={{ width: `${progressPercent}%` }}
+                                />
+                              </div>
+                            </div>
+
+                            {/* Phase progress timeline badges */}
+                            <div className="grid grid-cols-3 gap-1 pt-0.5 text-[9px] text-center font-bold">
+                              <div className={`p-1.5 rounded-lg border transition-all ${phaseStep === 1 ? 'bg-brand-cyan/20 border-brand-cyan text-brand-cyan font-black ring-1 ring-brand-cyan/50' : phaseStep > 1 ? 'bg-brand-cyan/10 border-brand-cyan/30 text-brand-cyan/70' : 'bg-panel-alt/40 border-border-custom/20 text-text-dim'}`}>
+                                0-6د (بلاور) 💨
+                              </div>
+                              <div className={`p-1.5 rounded-lg border transition-all ${phaseStep === 2 ? 'bg-brand-blue/20 border-brand-blue text-brand-blue font-black ring-1 ring-brand-blue/50' : phaseStep > 2 ? 'bg-brand-blue/10 border-brand-blue/30 text-brand-blue/70' : 'bg-panel-alt/40 border-border-custom/20 text-text-dim'}`}>
+                                6-10د (مشترك) 💨🌊
+                              </div>
+                              <div className={`p-1.5 rounded-lg border transition-all ${phaseStep === 3 ? 'bg-brand-green/20 border-brand-green text-brand-green font-black ring-1 ring-brand-green/50' : phaseStep > 3 ? 'bg-brand-green/10 border-brand-green/30 text-brand-green/70' : 'bg-panel-alt/40 border-border-custom/20 text-text-dim'}`}>
+                                10-20د (طلمبة) 🌊
                               </div>
                             </div>
                           </div>
