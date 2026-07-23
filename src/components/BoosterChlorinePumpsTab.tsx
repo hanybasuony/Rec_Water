@@ -12,7 +12,10 @@ import {
   Activity, 
   Calendar, 
   Eye,
-  Droplet
+  Droplet,
+  Flame,
+  ShieldAlert,
+  Scale
 } from 'lucide-react';
 import { 
   collection, 
@@ -26,7 +29,7 @@ import {
   limit 
 } from 'firebase/firestore';
 import { db } from '../firebase';
-import { Pump, PumpEvent, DailySheet, DailySheetRow, ChlorineInjector } from '../types';
+import { Pump, PumpEvent, DailySheet, DailySheetRow, ChlorineInjector, ChlorineCylinder } from '../types';
 import { EditableCell } from './EditableCell';
 
 const DEFAULT_HOURS = [
@@ -104,6 +107,16 @@ export function BoosterChlorinePumpsTab({ operator, stationName, setErrorMessage
   const [showAddBoosterInjectorModal, setShowAddBoosterInjectorModal] = useState<boolean>(false);
   const [newBoosterInjectorName, setNewBoosterInjectorName] = useState<string>('');
   const [newBoosterInjectorDose, setNewBoosterInjectorDose] = useState<string>('');
+
+  // Chlorine Cylinders State
+  const [chlorineCylinders, setChlorineCylinders] = useState<ChlorineCylinder[]>([]);
+  const [showAddCylinderModal, setShowAddCylinderModal] = useState<boolean>(false);
+  const [newCylinderCode, setNewCylinderCode] = useState<string>('');
+  const [newCylinderCapacity, setNewCylinderCapacity] = useState<string>('1000');
+  const [newCylinderGasWeight, setNewCylinderGasWeight] = useState<string>('850');
+  const [newCylinderStatus, setNewCylinderStatus] = useState<ChlorineCylinder['status']>('in_service');
+  const [newCylinderPosition, setNewCylinderPosition] = useState<string>('قاعدة 1');
+  const [deleteCylinderModal, setDeleteCylinderModal] = useState<{ id: string; code: string } | null>(null);
 
   const [tick, setTick] = useState<number>(0);
 
@@ -191,6 +204,76 @@ export function BoosterChlorinePumpsTab({ operator, stationName, setErrorMessage
     });
     return () => unsubscribe();
   }, [selectedStationId, setErrorMessage]);
+
+  // Real-time listener for Chlorine Cylinders (قسم اسطوانات الكلور)
+  useEffect(() => {
+    const unsubscribe = onSnapshot(collection(db, 'stations', selectedStationId, 'chlorineCylinders'), async (snapshot) => {
+      if (snapshot.empty) {
+        const defaults: ChlorineCylinder[] = [
+          { id: 'cyl_1', code: 'اسطوانة كلور رقم (1)', capacityKg: 1000, currentGasWeightKg: 850, emptyWeightKg: 650, status: 'in_service', leakCheckStatus: 'safe', position: 'قاعدة 1 (الخدمة)', order: 1 },
+          { id: 'cyl_2', code: 'اسطوانة كلور رقم (2)', capacityKg: 1000, currentGasWeightKg: 1000, emptyWeightKg: 650, status: 'full', leakCheckStatus: 'safe', position: 'قاعدة 2 (ممتلئة)', order: 2 },
+          { id: 'cyl_3', code: 'برميل كلور احتياطي (3)', capacityKg: 800, currentGasWeightKg: 800, emptyWeightKg: 500, status: 'standby', leakCheckStatus: 'safe', position: 'قاعدة 3 (احتياطي)', order: 3 }
+        ];
+        for (const c of defaults) {
+          await setDoc(doc(db, 'stations', selectedStationId, 'chlorineCylinders', c.id), c);
+        }
+      } else {
+        const list = snapshot.docs.map(d => ({ id: d.id, ...d.data() } as ChlorineCylinder));
+        list.sort((a, b) => (a.order || 0) - (b.order || 0));
+        setChlorineCylinders(list);
+      }
+    }, (err) => {
+      setErrorMessage(`خطأ في جلب بيانات اسطوانات الكلور: ${err.message}`);
+    });
+    return () => unsubscribe();
+  }, [selectedStationId, setErrorMessage]);
+
+  // Chlorine Cylinder Handlers
+  const handleConfirmAddCylinder = async () => {
+    if (!newCylinderCode.trim()) {
+      setErrorMessage('يرجى إدخال اسم أو كود اسطوانة الكلور');
+      return;
+    }
+    const cId = uid();
+    const cap = parseFloat(newCylinderCapacity) || 1000;
+    const gas = parseFloat(newCylinderGasWeight) || 0;
+
+    const newObj: ChlorineCylinder = {
+      id: cId,
+      code: newCylinderCode.trim(),
+      capacityKg: cap,
+      currentGasWeightKg: gas,
+      status: newCylinderStatus,
+      leakCheckStatus: 'safe',
+      position: newCylinderPosition.trim() || 'قاعدة',
+      order: chlorineCylinders.length + 1
+    };
+
+    await setDoc(doc(db, 'stations', selectedStationId, 'chlorineCylinders', cId), newObj);
+    
+    // Log event
+    const evtId = uid();
+    await setDoc(doc(db, 'stations', selectedStationId, 'boosterEvents', evtId), {
+      id: evtId,
+      pumpId: cId,
+      pumpName: newObj.code,
+      type: 'add',
+      timestamp: Date.now(),
+      operator,
+      note: `إضافة اسطوانة/برميل كلور جديد (${newObj.code}) بسعة ${cap} كجم`
+    });
+
+    setShowAddCylinderModal(false);
+    setNewCylinderCode('');
+    setNewCylinderCapacity('1000');
+    setNewCylinderGasWeight('850');
+  };
+
+  const confirmDeleteCylinder = async () => {
+    if (!deleteCylinderModal) return;
+    await deleteDoc(doc(db, 'stations', selectedStationId, 'chlorineCylinders', deleteCylinderModal.id));
+    setDeleteCylinderModal(null);
+  };
 
   // Real-time listener for Booster Events
   useEffect(() => {
@@ -981,6 +1064,13 @@ export function BoosterChlorinePumpsTab({ operator, stationName, setErrorMessage
           إضافة جهاز حقن كلور جديد
         </button>
         <button
+          onClick={() => setShowAddCylinderModal(true)}
+          className="btn bg-amber-500/20 border border-amber-500/40 text-amber-300 hover:bg-amber-500/30 active:scale-95 transition-all flex items-center gap-2 text-sm font-bold px-4 py-2 rounded-md cursor-pointer"
+        >
+          <Flame className="w-4 h-4 text-amber-400" />
+          إضافة اسطوانة كلور جديدة
+        </button>
+        <button
           onClick={handleExportBoosterDailySheetCsv}
           className="btn bg-brand-green text-[#072412] hover:brightness-105 active:scale-95 transition-all flex items-center gap-2 text-sm font-bold px-4 py-2 rounded-md cursor-pointer"
         >
@@ -1278,6 +1368,143 @@ export function BoosterChlorinePumpsTab({ operator, stationName, setErrorMessage
         {boosterInjectors.length === 0 && (
           <div className="col-span-full bg-panel/30 border border-dashed border-border-custom rounded-xl py-12 text-center text-text-dim text-sm">
             لا توجد أجهزة حقن كلور مضافة بعد. اضغط على "إضافة جهاز حقن كلور جديد" للبدء.
+          </div>
+        )}
+      </main>
+
+      {/* Chlorine Cylinders & Drums Section (قسم اسطوانات وبراميل الكلور) */}
+      <div className="border-b border-border-custom/50 pb-2 mb-4 mt-8 flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-base font-extrabold text-amber-400 flex items-center gap-2">
+          <Flame className="w-5 h-5 text-amber-400" />
+          قسم اسطوانات وبراميل الكلور (عنبر الكلور)
+        </h2>
+        <div className="flex items-center gap-2 text-xs text-text-dim">
+          <span>إجمالي الغاز المتاح: <strong className="text-amber-300 font-mono">{chlorineCylinders.reduce((s, c) => s + (c.currentGasWeightKg || 0), 0)} كجم</strong></span>
+          <span className="bg-emerald-500/20 text-emerald-300 px-2 py-0.5 rounded-full border border-emerald-500/30 font-bold">
+            في الخدمة: {chlorineCylinders.filter(c => c.status === 'in_service').length}
+          </span>
+        </div>
+      </div>
+
+      <main className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 mb-10 no-print" id="chlorineCylindersGrid">
+        {chlorineCylinders.map((cyl) => {
+          const cap = cyl.capacityKg || 1000;
+          const gas = cyl.currentGasWeightKg || 0;
+          const pct = Math.min(100, Math.max(0, (gas / cap) * 100));
+          const isSafe = cyl.leakCheckStatus !== 'leak';
+
+          return (
+            <div
+              key={cyl.id}
+              className={`card bg-panel border rounded-xl p-4 space-y-3 relative shadow-lg overflow-hidden flex flex-col justify-between ${
+                cyl.status === 'in_service' 
+                  ? 'border-emerald-500/40 bg-emerald-950/10' 
+                  : cyl.status === 'full' 
+                  ? 'border-blue-500/40 bg-blue-950/10' 
+                  : 'border-border-custom'
+              }`}
+            >
+              <div>
+                <div className="flex items-center justify-between mb-2">
+                  <div className="flex items-center gap-2">
+                    <span className={`w-2.5 h-2.5 rounded-full ${cyl.status === 'in_service' ? 'bg-emerald-400 animate-pulse' : 'bg-gray-500'}`} />
+                    <input
+                      type="text"
+                      className="bg-transparent font-black text-white text-sm outline-none focus:border-b focus:border-amber-400 w-36"
+                      value={cyl.code}
+                      onChange={async (e) => {
+                        await updateDoc(doc(db, 'stations', selectedStationId, 'chlorineCylinders', cyl.id), { code: e.target.value });
+                      }}
+                    />
+                  </div>
+                  <span className="text-[10px] bg-panel-alt px-2 py-0.5 rounded text-text-dim border border-border-custom font-bold">
+                    {cyl.position || 'قاعدة'}
+                  </span>
+                </div>
+
+                {/* Level Gauge */}
+                <div className="space-y-1 bg-panel-alt/50 p-2.5 rounded-lg border border-border-custom/40 my-2">
+                  <div className="flex justify-between items-center text-[11px]">
+                    <span className="text-text-dim font-bold">غاز الكلور المتبقي:</span>
+                    <span className="font-mono text-amber-300 font-black">{gas} / {cap} كجم ({pct.toFixed(0)}%)</span>
+                  </div>
+                  <div className="w-full bg-panel rounded-full h-2 overflow-hidden border border-border-custom/40">
+                    <div 
+                      className={`h-full transition-all duration-300 rounded-full ${
+                        pct > 50 ? 'bg-emerald-400' : pct > 20 ? 'bg-amber-400' : 'bg-rose-500'
+                      }`}
+                      style={{ width: `${pct}%` }}
+                    />
+                  </div>
+                </div>
+
+                {/* Editable Gas Weight & Status */}
+                <div className="grid grid-cols-2 gap-2 text-xs my-2">
+                  <div>
+                    <label className="text-[10px] text-text-dim block font-bold mb-0.5">وزن الغاز (كجم):</label>
+                    <input
+                      type="number"
+                      className="w-full bg-panel border border-border-custom rounded px-2 py-1 text-center font-mono font-black text-amber-300 outline-none focus:border-amber-400"
+                      value={cyl.currentGasWeightKg ?? ''}
+                      onChange={async (e) => {
+                        const val = e.target.value === '' ? 0 : parseFloat(e.target.value);
+                        await updateDoc(doc(db, 'stations', selectedStationId, 'chlorineCylinders', cyl.id), { currentGasWeightKg: val });
+                      }}
+                    />
+                  </div>
+
+                  <div>
+                    <label className="text-[10px] text-text-dim block font-bold mb-0.5">الحالة التشغيلية:</label>
+                    <select
+                      className="w-full bg-panel border border-border-custom rounded px-1 py-1 text-[11px] font-bold text-white outline-none"
+                      value={cyl.status}
+                      onChange={async (e) => {
+                        await updateDoc(doc(db, 'stations', selectedStationId, 'chlorineCylinders', cyl.id), { status: e.target.value as any });
+                      }}
+                    >
+                      <option value="in_service">في الخدمة</option>
+                      <option value="full">ممتلئة</option>
+                      <option value="standby">احتياطي</option>
+                      <option value="empty">فارغة</option>
+                      <option value="maintenance">صيانة</option>
+                    </select>
+                  </div>
+                </div>
+
+                {/* Leak Check Status Toggle */}
+                <div className="flex items-center justify-between pt-1 text-xs">
+                  <span className="text-[10px] text-text-dim font-bold">فحص التسريب:</span>
+                  <button
+                    onClick={async () => {
+                      const nextStatus = isSafe ? 'leak' : 'safe';
+                      await updateDoc(doc(db, 'stations', selectedStationId, 'chlorineCylinders', cyl.id), { leakCheckStatus: nextStatus });
+                    }}
+                    className={`px-2 py-1 rounded text-[10px] font-black flex items-center gap-1 cursor-pointer ${
+                      isSafe ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30' : 'bg-rose-500/20 text-rose-300 border border-rose-500/40 animate-bounce'
+                    }`}
+                  >
+                    <ShieldAlert className={`w-3 h-3 ${isSafe ? 'text-emerald-400' : 'text-rose-400'}`} />
+                    {isSafe ? 'سليمة - لا يوجد تسريب' : 'تحذير: يوجد تسريب!'}
+                  </button>
+                </div>
+              </div>
+
+              {/* Card Footer Delete */}
+              <div className="flex justify-end pt-2 border-t border-border-custom/30 mt-2">
+                <button
+                  onClick={() => setDeleteCylinderModal({ id: cyl.id, code: cyl.code })}
+                  className="p-1 text-text-dim hover:text-rose-400 hover:bg-rose-500/10 rounded transition-colors cursor-pointer"
+                  title="حذف الاسطوانة"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+          );
+        })}
+        {chlorineCylinders.length === 0 && (
+          <div className="col-span-full bg-panel/30 border border-dashed border-border-custom rounded-xl py-8 text-center text-text-dim text-xs">
+            لا توجد اسطوانات كلور مضافة. اضغط على "إضافة اسطوانة كلور جديدة" للبدء.
           </div>
         )}
       </main>
@@ -1777,6 +2004,116 @@ export function BoosterChlorinePumpsTab({ operator, stationName, setErrorMessage
                 className="btn bg-brand-cyan text-[#0d2530] px-4 py-2 rounded-md text-xs font-bold cursor-pointer"
               >
                 تأكيد الإضافة
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {/* Add Chlorine Cylinder Modal */}
+      {showAddCylinderModal && (
+        <div className="fixed inset-0 bg-black/75 flex items-center justify-center z-50 p-4" dir="rtl">
+          <div className="bg-panel border border-border-custom rounded-xl p-6 w-full max-w-sm shadow-2xl">
+            <h3 className="text-base font-extrabold text-amber-400 mb-3 flex items-center gap-2">
+              <Flame className="w-5 h-5 text-amber-400" />
+              إضافة اسطوانة / برميل كلور جديد
+            </h3>
+            <div className="space-y-3 mb-5 text-xs">
+              <div>
+                <label className="block text-text-dim mb-1 font-bold">رقم / كود اسطوانة الكلور:</label>
+                <input
+                  type="text"
+                  placeholder="مثال: اسطوانة كلور رقم (4)"
+                  value={newCylinderCode}
+                  onChange={(e) => setNewCylinderCode(e.target.value)}
+                  className="w-full bg-panel-alt border border-border-custom text-text-main px-3 py-2 rounded-md text-sm outline-none focus:ring-1 focus:ring-amber-400 font-bold"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block text-text-dim mb-1 font-bold">السعة الكلية (كجم):</label>
+                  <input
+                    type="number"
+                    value={newCylinderCapacity}
+                    onChange={(e) => setNewCylinderCapacity(e.target.value)}
+                    className="w-full bg-panel-alt border border-border-custom text-text-main px-3 py-2 rounded-md text-sm outline-none focus:ring-1 focus:ring-amber-400 font-mono font-bold"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-text-dim mb-1 font-bold">غاز الكلور المتبقي (كجم):</label>
+                  <input
+                    type="number"
+                    value={newCylinderGasWeight}
+                    onChange={(e) => setNewCylinderGasWeight(e.target.value)}
+                    className="w-full bg-panel-alt border border-border-custom text-text-main px-3 py-2 rounded-md text-sm outline-none focus:ring-1 focus:ring-amber-400 font-mono font-bold"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-text-dim mb-1 font-bold">الموقف / رقم القاعدة:</label>
+                <input
+                  type="text"
+                  placeholder="مثال: قاعدة 4 - حارة A"
+                  value={newCylinderPosition}
+                  onChange={(e) => setNewCylinderPosition(e.target.value)}
+                  className="w-full bg-panel-alt border border-border-custom text-text-main px-3 py-2 rounded-md text-sm outline-none focus:ring-1 focus:ring-amber-400"
+                />
+              </div>
+
+              <div>
+                <label className="block text-text-dim mb-1 font-bold">الحالة التشغيلية:</label>
+                <select
+                  value={newCylinderStatus}
+                  onChange={(e) => setNewCylinderStatus(e.target.value as any)}
+                  className="w-full bg-panel-alt border border-border-custom text-text-main px-3 py-2 rounded-md text-sm outline-none font-bold"
+                >
+                  <option value="in_service">في الخدمة</option>
+                  <option value="full">ممتلئة</option>
+                  <option value="standby">احتياطي</option>
+                  <option value="empty">فارغة</option>
+                  <option value="maintenance">صيانة</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2.5">
+              <button
+                onClick={() => setShowAddCylinderModal(false)}
+                className="btn bg-panel-alt border border-border-custom text-text-main px-4 py-2 rounded-md text-xs font-bold cursor-pointer"
+              >
+                إلغاء
+              </button>
+              <button
+                onClick={handleConfirmAddCylinder}
+                className="btn bg-amber-500 hover:bg-amber-400 text-slate-950 font-black px-4 py-2 rounded-md text-xs cursor-pointer"
+              >
+                تأكيد الإضافة
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Delete Cylinder Modal */}
+      {deleteCylinderModal && (
+        <div className="fixed inset-0 bg-black/75 flex items-center justify-center z-50 p-4" dir="rtl">
+          <div className="bg-panel border border-border-custom rounded-xl p-6 w-full max-w-sm shadow-2xl">
+            <h3 className="text-base font-extrabold text-rose-400 mb-2">تأكيد حذف اسطوانة الكلور</h3>
+            <p className="text-text-dim text-xs mb-4">هل أنت متأكد من رغبتك في حذف "{deleteCylinderModal.code}"؟</p>
+            <div className="flex justify-end gap-2.5">
+              <button
+                onClick={() => setDeleteCylinderModal(null)}
+                className="btn bg-panel-alt border border-border-custom text-text-main px-4 py-2 rounded-md text-xs font-bold cursor-pointer"
+              >
+                إلغاء
+              </button>
+              <button
+                onClick={confirmDeleteCylinder}
+                className="btn bg-rose-500 text-white px-4 py-2 rounded-md text-xs font-bold cursor-pointer"
+              >
+                تأكيد الحذف
               </button>
             </div>
           </div>

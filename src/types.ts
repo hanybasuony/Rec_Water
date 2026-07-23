@@ -155,3 +155,75 @@ export interface MonthlyShift {
   operators3?: string[];
 }
 
+export interface ChlorineCylinder {
+  id: string;
+  code: string;
+  capacityKg: number;
+  emptyWeightKg?: number | null;
+  currentGasWeightKg: number;
+  status: 'in_service' | 'full' | 'empty' | 'standby' | 'maintenance';
+  leakCheckStatus?: 'safe' | 'checked' | 'warning' | 'leak';
+  position?: string;
+  lastRefillDate?: string;
+  notes?: string;
+  order?: number;
+}
+
+export interface AlumDosingPump {
+  id: string;
+  name: string;
+  status: 'running' | 'stopped';
+  currentStart: number | null;
+  totalSeconds: number;
+  doseLh?: number | null;
+  strokePercent?: number | null;
+  pressureBar?: number | null;
+  order?: number;
+}
+
+export interface AlumLiftingPump {
+  id: string;
+  name: string;
+  status: 'running' | 'stopped';
+  currentStart: number | null;
+  totalSeconds: number;
+  flowM3h?: number | null;
+  pressureBar?: number | null;
+  amperage?: number | null;
+  order?: number;
+}
+
+export interface AlumRawTank {
+  id: string;
+  name: string;
+  capacityM3: number;
+  currentVolumeM3: number;
+  concentrationPercent?: number | null;
+  status: 'active' | 'filling' | 'empty' | 'standby';
+  notes?: string;
+  order?: number;
+}
+
+export interface AlumSolutionTank {
+  id: string;
+  name: string;
+  capacityLiters: number;
+  currentLiters: number;
+  concentrationPercent?: number | null;
+  mixerStatus: 'running' | 'stopped';
+  status: 'dosing' | 'preparing' | 'ready' | 'empty';
+  notes?: string;
+  order?: number;
+}
+
+export interface AlumEvent {
+  id: string;
+  unitId: string;
+  unitName: string;
+  unitCategory: 'dosing' | 'lifting' | 'raw_tank' | 'solution_tank';
+  type: 'start' | 'stop' | 'refill' | 'mix_start' | 'mix_stop' | 'add' | 'delete' | 'update';
+  timestamp: number;
+  operator: string;
+  note: string;
+}
+

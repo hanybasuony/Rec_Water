@@ -31,7 +31,9 @@ import {
   Database,
   Building2,
   Power,
-  AlertTriangle
+  AlertTriangle,
+  FlaskConical,
+  Flame
 } from 'lucide-react';
 import { 
   collection, 
@@ -54,6 +56,7 @@ import { DailyReportTab } from './components/DailyReportTab';
 import { WashPumpsTab } from './components/WashPumpsTab';
 import { ShiftsTab } from './components/ShiftsTab';
 import { BoosterChlorinePumpsTab } from './components/BoosterChlorinePumpsTab';
+import { AlumHouseTab } from './components/AlumHouseTab';
 import { FilteredPumpsTab } from './components/FilteredPumpsTab';
 import { TreatmentUnitsTab } from './components/TreatmentUnitsTab';
 import { UsersTab } from './components/UsersTab';
@@ -117,7 +120,7 @@ export default function App() {
   const [selectedDate, setSelectedDate] = useState<string>(getTodayStr());
   
   // UI states
-  const [activeTab, setActiveTab] = useState<'report' | 'shifts' | 'control' | 'filtered' | 'wash' | 'booster' | 'treatment' | 'users' | 'logs' | 'admin_report' | 'backup'>('report');
+  const [activeTab, setActiveTab] = useState<'report' | 'shifts' | 'control' | 'filtered' | 'wash' | 'booster' | 'alum' | 'treatment' | 'users' | 'logs' | 'admin_report' | 'backup'>('report');
   const [filterPumpId, setFilterPumpId] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [stopPumpModal, setStopPumpModal] = useState<Pump | null>(null);
@@ -1741,8 +1744,8 @@ export default function App() {
       {/* Professional Segmented Navigation Tabs */}
       <div className="bg-[#0e131b] border border-border-custom/80 p-1.5 rounded-2xl flex flex-wrap gap-1.5 justify-stretch shadow-2xl mb-8 no-print" dir="rtl">
         {(currentUser?.role === 'admin' 
-          ? ['report', 'admin_report', 'shifts', 'control', 'filtered', 'wash', 'booster', 'treatment', 'users', 'logs', 'backup'] as const
-          : ['report', 'shifts', 'control', 'filtered', 'wash', 'booster', 'treatment', 'logs'] as const
+          ? ['report', 'admin_report', 'shifts', 'control', 'filtered', 'wash', 'booster', 'alum', 'treatment', 'users', 'logs', 'backup'] as const
+          : ['report', 'shifts', 'control', 'filtered', 'wash', 'booster', 'alum', 'treatment', 'logs'] as const
         ).map((tab) => {
           const isActive = activeTab === tab;
           
@@ -1754,7 +1757,8 @@ export default function App() {
             control: 'border-blue-500 text-blue-400 bg-blue-500/10 shadow-[0_0_15px_rgba(59,130,246,0.15)]',
             filtered: 'border-emerald-500 text-emerald-400 bg-emerald-500/10 shadow-[0_0_15px_rgba(16,185,129,0.15)]',
             wash: 'border-teal-500 text-teal-400 bg-teal-500/10 shadow-[0_0_15px_rgba(20,184,166,0.15)]',
-            booster: 'border-indigo-500 text-indigo-400 bg-indigo-500/10 shadow-[0_0_15px_rgba(99,102,241,0.15)]',
+            booster: 'border-amber-500 text-amber-400 bg-amber-500/10 shadow-[0_0_15px_rgba(245,158,11,0.15)]',
+            alum: 'border-purple-500 text-purple-400 bg-purple-500/10 shadow-[0_0_15px_rgba(168,85,247,0.15)]',
             treatment: 'border-cyan-400 text-cyan-300 bg-cyan-400/10 shadow-[0_0_15px_rgba(34,211,238,0.15)]',
             users: 'border-brand-amber text-brand-amber bg-brand-amber/10 shadow-[0_0_15px_rgba(245,158,11,0.15)]',
             logs: 'border-brand-cyan text-brand-cyan bg-brand-cyan/10 shadow-[0_0_15px_rgba(6,182,212,0.15)]',
@@ -1817,8 +1821,14 @@ export default function App() {
               )}
               {tab === 'booster' && (
                 <>
-                  <Activity className={`w-4 h-4 flex-shrink-0 transition-transform group-hover:scale-110 ${isActive ? 'text-indigo-400' : 'text-text-dim'}`} />
-                  <span>طلمبات بوستر</span>
+                  <Flame className={`w-4 h-4 flex-shrink-0 transition-transform group-hover:scale-110 ${isActive ? 'text-amber-400' : 'text-text-dim'}`} />
+                  <span>عنبر الكلور</span>
+                </>
+              )}
+              {tab === 'alum' && (
+                <>
+                  <FlaskConical className={`w-4 h-4 flex-shrink-0 transition-transform group-hover:scale-110 ${isActive ? 'text-purple-400' : 'text-text-dim'}`} />
+                  <span>عنبر الشبة</span>
                 </>
               )}
               {tab === 'treatment' && (
@@ -2152,6 +2162,10 @@ export default function App() {
 
       {activeTab === 'booster' && (
         <BoosterChlorinePumpsTab operator={operator} stationName={stationName} setErrorMessage={setErrorMessage} selectedStationId={selectedStationId} />
+      )}
+
+      {activeTab === 'alum' && (
+        <AlumHouseTab operator={currentUser?.name || operator} stationName={stationName} setErrorMessage={setErrorMessage} selectedStationId={selectedStationId} />
       )}
 
       {activeTab === 'treatment' && (
