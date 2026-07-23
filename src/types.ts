@@ -111,6 +111,10 @@ export interface TreatmentUnit {
   backwashEndTime?: string | null;
   backwashStartTimestamp?: number | null;
   activeStartTimestamp?: number | null;
+  backwashBlowerId?: string | null;
+  backwashBlowerName?: string | null;
+  backwashWashPumpId?: string | null;
+  backwashWashPumpName?: string | null;
   backwashNotes?: string | null;
   backwashWaterVolume?: number | null;
   backwashFlowRate?: number | null;

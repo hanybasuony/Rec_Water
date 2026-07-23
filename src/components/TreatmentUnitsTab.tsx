@@ -23,11 +23,12 @@ import {
   setDoc, 
   updateDoc, 
   deleteDoc,
+  getDocs,
   query,
   orderBy
 } from 'firebase/firestore';
 import { db } from '../firebase';
-import { TreatmentUnit } from '../types';
+import { TreatmentUnit, Pump } from '../types';
 
 interface TreatmentUnitsTabProps {
   stationName: string;
@@ -267,6 +268,214 @@ function calculatePurgeInfo(unit: TreatmentUnit, startStr?: string | null, endSt
   };
 }
 
+async function processBackwashAutomation(
+  unit: TreatmentUnit,
+  selectedStationId: string,
+  nowMs: number
+) {
+  if (unit.status !== 'backwashing' || !unit.backwashStartTimestamp) return;
+
+  const elapsed = nowMs - unit.backwashStartTimestamp;
+  const elapsedMin = elapsed / 60000;
+
+  try {
+    const washPumpsSnap = await getDocs(collection(db, 'stations', selectedStationId, 'washPumps'));
+    let allEquip: Pump[] = [];
+    if (washPumpsSnap.empty) {
+      const seeds = ['طلمبة غسيل 1', 'طلمبة غسيل 2', 'بلاور 1', 'بلاور 2'];
+      for (let idx = 0; idx < seeds.length; idx++) {
+        const pId = uid();
+        const pData: Pump = {
+          id: pId,
+          name: seeds[idx],
+          status: 'stopped',
+          currentStart: null,
+          totalSeconds: 0,
+          order: idx
+        };
+        await setDoc(doc(db, 'stations', selectedStationId, 'washPumps', pId), pData);
+        allEquip.push(pData);
+      }
+    } else {
+      allEquip = washPumpsSnap.docs.map(d => ({ id: d.id, ...d.data() } as Pump));
+    }
+
+    const blowers = allEquip.filter(p => p.name.includes('بلاور') || p.name.toLowerCase().includes('blower'));
+    const washPumps = allEquip.filter(p => p.name.includes('غسيل') || p.name.toLowerCase().includes('wash'));
+
+    blowers.sort((a, b) => a.name.localeCompare(b.name, 'ar'));
+    washPumps.sort((a, b) => a.name.localeCompare(b.name, 'ar'));
+
+    let assignedBlower = unit.backwashBlowerId ? blowers.find(b => b.id === unit.backwashBlowerId) : null;
+    let assignedWashPump = unit.backwashWashPumpId ? washPumps.find(p => p.id === unit.backwashWashPumpId) : null;
+
+    if (!assignedBlower || !assignedWashPump) {
+      const unitsSnap = await getDocs(collection(db, 'stations', selectedStationId, 'treatmentUnits'));
+      const allUnits = unitsSnap.docs.map(d => ({ id: d.id, ...d.data() } as TreatmentUnit));
+
+      const previousWithBlower = allUnits.filter(u => u.backwashBlowerId && u.id !== unit.id);
+      previousWithBlower.sort((a, b) => (b.backwashStartTimestamp || 0) - (a.backwashStartTimestamp || 0));
+      const lastBlowerId = previousWithBlower.length > 0 ? previousWithBlower[0].backwashBlowerId : null;
+
+      const previousWithPump = allUnits.filter(u => u.backwashWashPumpId && u.id !== unit.id);
+      previousWithPump.sort((a, b) => (b.backwashStartTimestamp || 0) - (a.backwashStartTimestamp || 0));
+      const lastPumpId = previousWithPump.length > 0 ? previousWithPump[0].backwashWashPumpId : null;
+
+      if (blowers.length > 0) {
+        if (lastBlowerId && blowers.length > 1) {
+          const lastIdx = blowers.findIndex(b => b.id === lastBlowerId);
+          assignedBlower = blowers[(lastIdx + 1) % blowers.length];
+        } else {
+          assignedBlower = blowers[0];
+        }
+      }
+
+      if (washPumps.length > 0) {
+        if (lastPumpId && washPumps.length > 1) {
+          const lastIdx = washPumps.findIndex(p => p.id === lastPumpId);
+          assignedWashPump = washPumps[(lastIdx + 1) % washPumps.length];
+        } else {
+          assignedWashPump = washPumps[0];
+        }
+      }
+
+      if (assignedBlower || assignedWashPump) {
+        await updateDoc(doc(db, 'stations', selectedStationId, 'treatmentUnits', unit.id), {
+          backwashBlowerId: assignedBlower?.id || null,
+          backwashBlowerName: assignedBlower?.name || null,
+          backwashWashPumpId: assignedWashPump?.id || null,
+          backwashWashPumpName: assignedWashPump?.name || null,
+        });
+      }
+    }
+
+    // Phase 1: t = 0 to 2 min -> Blower ON (runs alone), Wash Pump OFF
+    if (elapsedMin < 2) {
+      if (assignedBlower && assignedBlower.status !== 'running') {
+        await updateDoc(doc(db, 'stations', selectedStationId, 'washPumps', assignedBlower.id), {
+          status: 'running',
+          currentStart: nowMs
+        });
+        const evtId = uid();
+        await setDoc(doc(db, 'stations', selectedStationId, 'washEvents', evtId), {
+          id: evtId,
+          pumpId: assignedBlower.id,
+          pumpName: assignedBlower.name,
+          type: 'start',
+          timestamp: nowMs,
+          operator: 'آلي (نظام الغسيل العكسي)',
+          note: `تشغيل آلي مع بدء غسيل المرشح (${unit.name}) - مرحلة 1 (0-2 دقيقة)`
+        });
+      }
+      if (assignedWashPump && assignedWashPump.status === 'running') {
+        const runSec = assignedWashPump.currentStart ? (nowMs - assignedWashPump.currentStart) / 1000 : 0;
+        await updateDoc(doc(db, 'stations', selectedStationId, 'washPumps', assignedWashPump.id), {
+          status: 'stopped',
+          totalSeconds: (assignedWashPump.totalSeconds || 0) + runSec,
+          currentStart: null
+        });
+      }
+    }
+    // Phase 2: t = 2 to 6 min -> Blower ON + Wash Pump ON (runs together for 4 mins)
+    else if (elapsedMin >= 2 && elapsedMin < 6) {
+      if (assignedBlower && assignedBlower.status !== 'running') {
+        await updateDoc(doc(db, 'stations', selectedStationId, 'washPumps', assignedBlower.id), {
+          status: 'running',
+          currentStart: nowMs
+        });
+      }
+      if (assignedWashPump && assignedWashPump.status !== 'running') {
+        await updateDoc(doc(db, 'stations', selectedStationId, 'washPumps', assignedWashPump.id), {
+          status: 'running',
+          currentStart: nowMs
+        });
+        const evtId = uid();
+        await setDoc(doc(db, 'stations', selectedStationId, 'washEvents', evtId), {
+          id: evtId,
+          pumpId: assignedWashPump.id,
+          pumpName: assignedWashPump.name,
+          type: 'start',
+          timestamp: nowMs,
+          operator: 'آلي (نظام الغسيل العكسي)',
+          note: `تشغيل آلي للغسيل المائي مع البلاور عند الدقيقة 2 للمرشح (${unit.name}) - (2-6 دقائق)`
+        });
+      }
+    }
+    // Phase 3: t = 6 to 16 min -> Blower OFF (stopped after 6 min), Wash Pump ON
+    else if (elapsedMin >= 6 && elapsedMin < 16) {
+      if (assignedBlower && assignedBlower.status === 'running') {
+        const runSec = assignedBlower.currentStart ? (nowMs - assignedBlower.currentStart) / 1000 : 0;
+        await updateDoc(doc(db, 'stations', selectedStationId, 'washPumps', assignedBlower.id), {
+          status: 'stopped',
+          totalSeconds: (assignedBlower.totalSeconds || 0) + runSec,
+          currentStart: null
+        });
+        const evtId = uid();
+        await setDoc(doc(db, 'stations', selectedStationId, 'washEvents', evtId), {
+          id: evtId,
+          pumpId: assignedBlower.id,
+          pumpName: assignedBlower.name,
+          type: 'stop',
+          timestamp: nowMs,
+          operator: 'آلي (نظام الغسيل العكسي)',
+          note: `إيقاف آلي للبلاور عند الدقيقة 6 لغسيل المرشح (${unit.name})`
+        });
+      }
+      if (assignedWashPump && assignedWashPump.status !== 'running') {
+        await updateDoc(doc(db, 'stations', selectedStationId, 'washPumps', assignedWashPump.id), {
+          status: 'running',
+          currentStart: nowMs
+        });
+      }
+    }
+    // Phase 4: t >= 16 min -> Wash Pump OFF, Filter -> Active (Loss of head resets to 0.3 m)
+    else if (elapsedMin >= 16) {
+      if (assignedBlower && assignedBlower.status === 'running') {
+        const runSec = assignedBlower.currentStart ? (nowMs - assignedBlower.currentStart) / 1000 : 0;
+        await updateDoc(doc(db, 'stations', selectedStationId, 'washPumps', assignedBlower.id), {
+          status: 'stopped',
+          totalSeconds: (assignedBlower.totalSeconds || 0) + runSec,
+          currentStart: null
+        });
+      }
+      if (assignedWashPump && assignedWashPump.status === 'running') {
+        const runSec = assignedWashPump.currentStart ? (nowMs - assignedWashPump.currentStart) / 1000 : 0;
+        await updateDoc(doc(db, 'stations', selectedStationId, 'washPumps', assignedWashPump.id), {
+          status: 'stopped',
+          totalSeconds: (assignedWashPump.totalSeconds || 0) + runSec,
+          currentStart: null
+        });
+        const evtId = uid();
+        await setDoc(doc(db, 'stations', selectedStationId, 'washEvents', evtId), {
+          id: evtId,
+          pumpId: assignedWashPump.id,
+          pumpName: assignedWashPump.name,
+          type: 'stop',
+          timestamp: nowMs,
+          operator: 'آلي (نظام الغسيل العكسي)',
+          note: `إيقاف آلي لطلمبة الغسيل عند الدقيقة 16 واكتفاء المرشح (${unit.name})`
+        });
+      }
+
+      await updateDoc(doc(db, 'stations', selectedStationId, 'treatmentUnits', unit.id), {
+        status: 'active',
+        activeStartTimestamp: nowMs,
+        lossOfHead: null, // resets dynamic loss of head back to 0.3 m
+        backwashBlowerId: null,
+        backwashBlowerName: null,
+        backwashWashPumpId: null,
+        backwashWashPumpName: null,
+        lastMaintenance: new Date().toLocaleDateString('ar-EG'),
+        backwashNotes: (unit.backwashNotes ? unit.backwashNotes + ' | ' : '') + `اكتمال الغسيل التلقائي بنجاح باستخدام (${assignedBlower?.name || 'بلاور'} و ${assignedWashPump?.name || 'طلمبة غسيل'}) وإعادة فقد الضغط لـ 0.3 م`
+      });
+
+      (window as any).logUserActivity?.('update', 'وحدات المعالجة', `تحويل تلقائي للمرشح (${unit.name}) من غسيل إلى نشط بعد الانتهاء من أزمنة التشغيل وإعادة فقد الضغط لـ 0.3 م`);
+    }
+  } catch (err) {
+    console.error("Error processing backwash automation:", err);
+  }
+}
+
 export function TreatmentUnitsTab({ stationName, setErrorMessage, selectedStationId }: TreatmentUnitsTabProps) {
   const [units, setUnits] = useState<TreatmentUnit[]>([]);
   const [showAddModal, setShowAddModal] = useState(false);
@@ -293,29 +502,15 @@ export function TreatmentUnitsTab({ stationName, setErrorMessage, selectedStatio
     return () => clearInterval(timer);
   }, []);
 
-  // Timer for automatic filter backwash completion (20 mins) and rotational queueing when loss of head reaches 1.5m
+  // Timer for automatic filter backwash automation (equipment timeline) and rotational queueing when loss of head reaches 1.5m
   useEffect(() => {
     const interval = setInterval(() => {
       const nowMs = Date.now();
 
-      // 1. Check completion for filters currently backwashing (20 minutes = 1,200,000 ms)
-      units.forEach(async (unit) => {
+      // 1. Process backwash automation for filters currently backwashing (blower & wash pump sequence)
+      units.forEach((unit) => {
         if (unit.status === 'backwashing' && unit.backwashStartTimestamp) {
-          const elapsed = nowMs - unit.backwashStartTimestamp;
-          if (elapsed >= 20 * 60 * 1000) { // 20 minutes elapsed
-            try {
-              await updateDoc(doc(db, 'stations', selectedStationId, 'treatmentUnits', unit.id), {
-                status: 'active',
-                activeStartTimestamp: nowMs,
-                lossOfHead: null, // resets dynamic loss of head back to 0.3 m
-                lastMaintenance: new Date().toLocaleDateString('ar-EG'),
-                backwashNotes: (unit.backwashNotes ? unit.backwashNotes + ' | ' : '') + 'تم إكمال الغسيل تلقائياً وتحويل الحالة إلى نشط بعد 20 دقيقة (إعادة فقد الضغط لـ 0.3 م)'
-              });
-              (window as any).logUserActivity?.('update', 'وحدات المعالجة', `تحويل تلقائي لوحدة المعالجة (${unit.name}) من غسيل إلى نشط بعد 20 دقيقة (إعادة فقد الضغط لـ 0.3 م)`);
-            } catch (err) {
-              console.error("Error auto-completing backwash:", err);
-            }
-          }
+          processBackwashAutomation(unit, selectedStationId, nowMs);
         }
       });
 
@@ -342,10 +537,10 @@ export function TreatmentUnitsTab({ stationName, setErrorMessage, selectedStatio
           const nextUnit = filterCandidates[0];
           const now = new Date();
           const startTimeStr = now.toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit', hour12: true });
-          const endTime = new Date(now.getTime() + 20 * 60 * 1000);
+          const endTime = new Date(now.getTime() + 16 * 60 * 1000);
           const endTimeStr = endTime.toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit', hour12: true });
           const flowRate = (nextUnit.backwashFlowRate && nextUnit.backwashFlowRate > 0) ? nextUnit.backwashFlowRate : 150;
-          const washVol = parseFloat(((flowRate * 20) / 60).toFixed(2));
+          const washVol = parseFloat(((flowRate * 16) / 60).toFixed(2));
 
           updateDoc(doc(db, 'stations', selectedStationId, 'treatmentUnits', nextUnit.id), {
             status: 'backwashing',
@@ -360,7 +555,7 @@ export function TreatmentUnitsTab({ stationName, setErrorMessage, selectedStatio
           });
         }
       }
-    }, 4000);
+    }, 2000);
 
     return () => clearInterval(interval);
   }, [units, selectedStationId]);
@@ -1558,29 +1753,83 @@ export function TreatmentUnitsTab({ stationName, setErrorMessage, selectedStatio
 
                   {/* State specific inputs for washing times / maintenance / stop notes */}
                   {unit.status === 'backwashing' && (
-                    <div className="border-t border-border-custom/25 pt-2.5 mt-2.5 space-y-2 bg-brand-cyan/10 border border-brand-cyan/30 rounded-xl p-3 shadow-lg">
+                    <div className="border-t border-border-custom/25 pt-2.5 mt-2.5 space-y-2.5 bg-brand-cyan/10 border border-brand-cyan/30 rounded-xl p-3 shadow-lg">
                       <div className="text-[11px] font-black text-brand-cyan flex items-center justify-between">
                         <span className="flex items-center gap-1">
-                          <Clock className="w-4 h-4 animate-spin" />
-                          دورة الغسيل العكسي النشطة (20 دقيقة):
+                          <Clock className="w-4 h-4 animate-spin text-brand-cyan" />
+                          دورة الغسيل العكسي الآلية والتبادلية:
                         </span>
+                        {(unit.backwashBlowerName || unit.backwashWashPumpName) && (
+                          <span className="text-[9px] bg-brand-cyan/20 text-brand-cyan font-bold px-2 py-0.5 rounded border border-brand-cyan/30">
+                            🔄 تشغيل تبادلي
+                          </span>
+                        )}
                       </div>
 
-                      {/* Live countdown display */}
-                      {unit.backwashStartTimestamp && (
-                        <div className="bg-panel/90 p-2 rounded-lg border border-brand-cyan/30 text-center shadow-inner">
-                          <span className="text-[10px] text-text-dim font-bold block mb-0.5">⏱️ الوقت المتبقي لتحويل حالة المرشح إلى نشط تلقائياً:</span>
-                          <span className="text-sm font-mono font-black text-brand-cyan">
-                            {(() => {
-                              const elapsed = Math.max(0, nowTick - unit.backwashStartTimestamp);
-                              const remainingMs = Math.max(0, 20 * 60 * 1000 - elapsed);
-                              const mins = Math.floor(remainingMs / 60000);
-                              const secs = Math.floor((remainingMs % 60000) / 1000);
-                              return `${mins} دقيقة و ${secs < 10 ? '0' : ''}${secs} ثانية`;
-                            })()}
-                          </span>
+                      {/* Equipment Assignment Badges */}
+                      <div className="grid grid-cols-2 gap-1.5 text-[10px] font-bold">
+                        <div className="bg-panel/90 border border-border-custom/30 p-1.5 rounded-lg flex items-center justify-between">
+                          <span className="text-text-dim">💨 البلاور:</span>
+                          <span className="text-brand-cyan font-black">{unit.backwashBlowerName || 'بلاور 1 / 2 (آلي)'}</span>
                         </div>
-                      )}
+                        <div className="bg-panel/90 border border-border-custom/30 p-1.5 rounded-lg flex items-center justify-between">
+                          <span className="text-text-dim">🌊 طلمبة الغسيل:</span>
+                          <span className="text-brand-blue font-black">{unit.backwashWashPumpName || 'طلمبة غسيل 1 / 2 (آلي)'}</span>
+                        </div>
+                      </div>
+
+                      {/* Phase Sequence Status */}
+                      {unit.backwashStartTimestamp && (() => {
+                        const elapsedSec = Math.max(0, (nowTick - unit.backwashStartTimestamp) / 1000);
+                        const elapsedMin = elapsedSec / 60;
+                        
+                        let phaseText = '';
+                        let phaseStep = 1;
+                        if (elapsedMin < 2) {
+                          phaseText = 'مرحلة 1: تشغيل البلاور فقط (تنظيف بالهواء) 💨';
+                          phaseStep = 1;
+                        } else if (elapsedMin < 6) {
+                          phaseText = 'مرحلة 2: تشغيل البلاور + طلمبة الغسيل معاً 💨🌊';
+                          phaseStep = 2;
+                        } else if (elapsedMin < 16) {
+                          phaseText = 'مرحلة 3: إيقاف البلاور واستمرار طلمبة الغسيل 🌊';
+                          phaseStep = 3;
+                        } else {
+                          phaseText = 'مرحلة 4: إيقاف طلمبة الغسيل وإعادة المرشح إلى وضع نشط 🟢';
+                          phaseStep = 4;
+                        }
+
+                        const remainingSec = Math.max(0, 16 * 60 - elapsedSec);
+                        const remMins = Math.floor(remainingSec / 60);
+                        const remSecs = Math.floor(remainingSec % 60);
+
+                        return (
+                          <div className="bg-panel/90 p-2.5 rounded-xl border border-brand-cyan/30 space-y-2 shadow-inner">
+                            <div className="flex justify-between items-center text-xs font-black">
+                              <span className="text-brand-cyan flex items-center gap-1">
+                                <Sparkles className="w-3.5 h-3.5 animate-pulse" />
+                                {phaseText}
+                              </span>
+                              <span className="font-mono text-white bg-brand-cyan/20 px-2 py-0.5 rounded text-[11px]">
+                                {remMins}:{remSecs < 10 ? '0' : ''}{remSecs}
+                              </span>
+                            </div>
+
+                            {/* Phase progress bar */}
+                            <div className="grid grid-cols-3 gap-1 pt-1 text-[9px] text-center font-bold">
+                              <div className={`p-1 rounded ${phaseStep >= 1 ? 'bg-brand-cyan text-slate-900 font-black' : 'bg-panel-alt text-text-dim'}`}>
+                                0-2د (بلاور)
+                              </div>
+                              <div className={`p-1 rounded ${phaseStep >= 2 ? 'bg-brand-blue text-white font-black' : 'bg-panel-alt text-text-dim'}`}>
+                                2-6د (بلاور+طلمبة)
+                              </div>
+                              <div className={`p-1 rounded ${phaseStep >= 3 ? 'bg-brand-green text-slate-900 font-black' : 'bg-panel-alt text-text-dim'}`}>
+                                6-16د (طلمبة)
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })()}
 
                       <div className="flex justify-between items-center text-xs">
                         <span className="text-text-dim font-bold">وقت بدء الغسيل (تلقائي):</span>
