@@ -767,7 +767,8 @@ export function TreatmentUnitsTab({ stationName, setErrorMessage, selectedStatio
   const activeUnits = units.filter(u => u.status === 'active').length;
   const backwashingUnitsList = units.filter(u => u.status === 'backwashing');
   const backwashingUnits = backwashingUnitsList.length;
-  const stoppedUnits = units.filter(u => u.status === 'maintenance' || u.status === 'out_of_service').length;
+  const stoppedUnitsList = units.filter(u => u.status === 'maintenance' || u.status === 'out_of_service');
+  const stoppedUnits = stoppedUnitsList.length;
 
   return (
     <div className="space-y-6" dir="rtl">
@@ -870,11 +871,20 @@ export function TreatmentUnitsTab({ stationName, setErrorMessage, selectedStatio
           <div className="bg-brand-red/15 text-brand-red p-2 rounded-xl shrink-0">
             <AlertCircle className="w-5 h-5 text-brand-red" />
           </div>
-          <div>
+          <div className="min-w-0 flex-1">
             <span className="text-text-dim text-[10px] font-black tracking-wide block mb-1">وحدات (توقف / صيانة)</span>
             <strong className="text-xl font-[900] text-brand-red block font-sans leading-none tracking-tight">
               {stoppedUnits} <span className="text-[10px] font-bold text-text-dim">وحدات</span>
             </strong>
+            {stoppedUnitsList.length > 0 ? (
+              <span className="text-[11px] font-black text-brand-red block mt-1 truncate" title={stoppedUnitsList.map(u => u.name).join('، ')}>
+                🛠️ الوحدات: <strong className="text-white underline">{stoppedUnitsList.map(u => u.name).join('، ')}</strong>
+              </span>
+            ) : (
+              <span className="text-[10px] text-text-dim/60 block mt-1">
+                جميع الوحدات في الخدمة/الانتظار
+              </span>
+            )}
           </div>
         </div>
       </div>
