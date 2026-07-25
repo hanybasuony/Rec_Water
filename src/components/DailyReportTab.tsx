@@ -28,6 +28,7 @@ import { db } from '../firebase';
 import { Pump, PumpEvent, DailySheet, DailySheetRow, MonthlyShift, ChlorineInjector, TreatmentUnit } from '../types';
 import { getDynamicDefaultTurbidityAndAlum, getDynamicLossOfHead } from './TreatmentUnitsTab';
 import { formatLastBackwashDateTime } from '../lib/backwashAutomation';
+import { isMahallaAbuAliStation } from '../lib/stationUtils';
 
 interface DailyReportTabProps {
   dailySheet: DailySheet | null;
@@ -1411,14 +1412,20 @@ export function DailyReportTab({
             <div className="flex items-center justify-between mb-4 border-b border-border-custom/20 pb-2 print:border-black">
               <h3 className="text-sm font-black text-brand-cyan print:text-black flex items-center gap-2">
                 <Droplet className="w-4 h-4" />
-                أولاً: منظومة الطلمبات المأخذ العكر (Raw Water Pumps)
+                {isMahallaAbuAliStation(stationName) 
+                  ? 'أولاً: منظومة طلمبات عكرة مأخذ النيل (Mahalla Abu Ali Nile Intake)' 
+                  : 'أولاً: منظومة الطلمبات المأخذ العكر (Raw Water Pumps)'}
               </h3>
               <span className="text-[10px] font-bold text-text-dim print:text-black">طاقة التغذية والجهد الرئيسي للمحطة</span>
             </div>
 
             {/* Performance/Efficiency table */}
             <div className="mb-4">
-              <h4 className="text-xs font-bold text-text-main print:text-black mb-2">١. بيان كفاءة وتشغيل الطلمبات العكرة</h4>
+              <h4 className="text-xs font-bold text-text-main print:text-black mb-2">
+                {isMahallaAbuAliStation(stationName)
+                  ? '١. بيان كفاءة وتشغيل طلمبات عكرة مأخذ النيل'
+                  : '١. بيان كفاءة وتشغيل الطلمبات العكرة'}
+              </h4>
               <div className="overflow-x-auto rounded-lg border border-border-custom/60 print:border-black">
                 <table className="w-full text-[11px] text-center border-collapse">
                   <thead>

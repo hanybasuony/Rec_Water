@@ -19,6 +19,7 @@ import {
   RefreshCw
 } from 'lucide-react';
 import { rotatePumpsForType } from '../lib/pumpRotation';
+import { isExcludedFromPumpRotation } from '../lib/stationUtils';
 import { 
   collection, 
   doc, 
@@ -758,7 +759,7 @@ export function FilteredPumpsTab({
   return (
     <>
       {/* 24-Hour Filtered Pump Rotation Banner */}
-      {(() => {
+      {!isExcludedFromPumpRotation(stationName) && (() => {
         const activeFilteredPump = pumps.find(p => p.status === 'running');
         const validFilteredPumps = pumps.filter(p => p.status !== 'maintenance' && p.status !== 'out_of_service');
         const nextFilteredPump = activeFilteredPump && validFilteredPumps.length > 1

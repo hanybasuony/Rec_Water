@@ -32,6 +32,8 @@ export interface Pump {
   discharge?: number | null;
   pressure?: number | null;
   amperage?: number | null;
+  category?: 'nile_intake' | 'main';
+  isNileIntake?: boolean;
 }
 
 export interface ChlorineInjector {

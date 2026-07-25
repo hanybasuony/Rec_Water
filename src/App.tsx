@@ -35,7 +35,8 @@ import {
   FlaskConical,
   Flame,
   Edit3,
-  RefreshCw
+  RefreshCw,
+  Waves
 } from 'lucide-react';
 import { 
   collection, 
@@ -68,6 +69,7 @@ import { BackupRestoreTab } from './components/BackupRestoreTab';
 import { LoginScreen } from './components/LoginScreen';
 import { processBackwashAutomationForStation } from './lib/backwashAutomation';
 import { processDailyPumpRotation, rotatePumpsForType } from './lib/pumpRotation';
+import { isMahallaAbuAliStation, isExcludedFromPumpRotation } from './lib/stationUtils';
 
 const logoUrl = new URL('./assets/images/hcww_logo_icon_1783489841266.jpg', import.meta.url).href;
 
@@ -161,6 +163,7 @@ export default function App() {
   const [newPumpDischarge, setNewPumpDischarge] = useState<string>('');
   const [newPumpPressure, setNewPumpPressure] = useState<string>('');
   const [newPumpAmperage, setNewPumpAmperage] = useState<string>('');
+  const [newPumpCategory, setNewPumpCategory] = useState<'main' | 'nile_intake'>('main');
   
   const [tick, setTick] = useState<number>(0);
 
@@ -853,8 +856,15 @@ export default function App() {
     }
   };
 
-  const handleAddPump = () => {
-    setNewPumpName(`طلمبة عكرة ${pumps.length + 1}`);
+  const handleAddPump = (category: 'main' | 'nile_intake' = 'main') => {
+    setNewPumpCategory(category);
+    if (category === 'nile_intake') {
+      const nileCount = pumps.filter(p => p.category === 'nile_intake' || p.isNileIntake || p.name.includes('مأخذ النيل') || p.name.includes('نيل')).length + 1;
+      setNewPumpName(`طلمبة عكرة مأخذ النيل ${nileCount}`);
+    } else {
+      const mainCount = pumps.filter(p => p.category !== 'nile_intake' && !p.isNileIntake && !p.name.includes('مأخذ النيل')).length + 1;
+      setNewPumpName(`طلمبة عكرة ${mainCount}`);
+    }
     setNewPumpDischarge('');
     setNewPumpPressure('');
     setNewPumpAmperage('');
@@ -873,6 +883,7 @@ export default function App() {
       const dischargeNum = newPumpDischarge.trim() !== '' ? parseFloat(newPumpDischarge) : null;
       const pressureNum = newPumpPressure.trim() !== '' ? parseFloat(newPumpPressure) : null;
       const amperageNum = newPumpAmperage.trim() !== '' ? parseFloat(newPumpAmperage) : null;
+      const isNile = newPumpCategory === 'nile_intake' || newPumpName.includes('مأخذ النيل') || newPumpName.includes('نيل');
 
       await setDoc(doc(db, 'stations', selectedStationId, 'pumps', pumpId), {
         id: pumpId,
@@ -883,11 +894,13 @@ export default function App() {
         order: Date.now(),
         discharge: dischargeNum,
         pressure: pressureNum,
-        amperage: amperageNum
+        amperage: amperageNum,
+        category: newPumpCategory,
+        isNileIntake: isNile
       });
 
       const eventId = uid();
-      const noteStr = `تم إضافة طلمبة عكرة جديدة للمحطة: ${newPumpName.trim()}`;
+      const noteStr = `تم إضافة طلمبة عكرة جديدة (${isNile ? 'قسم مأخذ النيل' : 'القسم الرئيسي'}): ${newPumpName.trim()}`;
 
       await setDoc(doc(db, 'stations', selectedStationId, 'events', eventId), {
         id: eventId,
@@ -899,7 +912,7 @@ export default function App() {
         note: noteStr
       });
 
-      logUserActivity('create', 'تشغيل الطلمبات العكرة', `إضافة طلمبة عكرة جديدة باسم: ${newPumpName.trim()}`);
+      logUserActivity('create', 'تشغيل الطلمبات العكرة', `إضافة طلمبة عكرة جديدة باسم: ${newPumpName.trim()} (${isNile ? 'مأخذ النيل' : 'رئيسية'})`);
 
       setShowAddPumpModal(false);
     } catch (e: any) {
@@ -1920,7 +1933,7 @@ export default function App() {
       {activeTab === 'control' && (
         <>
           {/* 24-Hour Raw Pump Rotation Banner */}
-          {(() => {
+          {!isExcludedFromPumpRotation(stationName) && (() => {
             const activeRawPump = pumps.find(p => p.status === 'running');
             const validRawPumps = pumps.filter(p => p.status !== 'maintenance' && p.status !== 'out_of_service');
             const nextRawPump = activeRawPump && validRawPumps.length > 1
@@ -1967,14 +1980,13 @@ export default function App() {
             );
           })()}
 
-          <div className="flex flex-wrap gap-3 mb-6 no-print">
-            <button onClick={handleAddPump} className="btn bg-brand-cyan text-[#0d2530] flex items-center gap-2 text-sm font-bold px-4 py-2 rounded-md cursor-pointer"><Plus className="w-4 h-4" /> إضافة طلمبة عكرة جديدة</button>
-            <button onClick={handleExportDailySheetCsv} className="btn bg-brand-green text-[#072412] flex items-center gap-2 text-sm font-bold px-4 py-2 rounded-md cursor-pointer"><Download className="w-4 h-4" /> تصدير مخطط التشغيل اليومي (CSV)</button>
-            <button onClick={handleExportCsv} className="btn bg-panel-alt border border-border-custom text-text-main flex items-center gap-2 text-sm font-bold px-4 py-2 rounded-md cursor-pointer"><Download className="w-4 h-4 text-brand-amber" /> تصدير سجل أحداث التشغيل (CSV)</button>
-          </div>
+          {/* Section 1 & 2: Dedicated Raw Water Pumps Sections (Nile Intake & Main) */}
+          {(() => {
+            const isNilePump = (p: Pump) => p.category === 'nile_intake' || p.isNileIntake || p.name.includes('مأخذ النيل') || p.name.includes('مأخذ نيل') || p.name.includes('نيل');
+            const nilePumps = pumps.filter(isNilePump);
+            const mainPumps = pumps.filter(p => !isNilePump(p));
 
-          <main className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4 mb-10 no-print">
-            {pumps.map((pump) => {
+            const renderPumpCard = (pump: Pump, isNileSection: boolean) => {
               const isRunning = pump.status === 'running';
               const lastEvent = events.filter(e => e.pumpId === pump.id)[0];
               return (
@@ -1983,11 +1995,13 @@ export default function App() {
                     <div className="flex items-center justify-between mb-3">
                       <div className="flex items-center gap-2">
                         <span className={`w-2.5 h-2.5 rounded-full ${isRunning ? 'bg-brand-green shadow-[0_0_8px_1px_rgba(82,193,122,0.6)]' : 'bg-gray-500'}`}></span>
-                        <input type="text" value={pump.name} onChange={(e) => handleRenamePump(pump.id, e.target.value)} className="pump-name bg-transparent font-black text-text-main text-sm outline-none w-24" />
+                        <input type="text" value={pump.name} onChange={(e) => handleRenamePump(pump.id, e.target.value)} className="pump-name bg-transparent font-black text-text-main text-sm outline-none w-28" />
                       </div>
-                      <span className={`text-[9px] font-black px-1.5 py-0.5 rounded ${isRunning ? 'bg-brand-green/10 text-brand-green' : 'bg-text-dim/10 text-text-dim'}`}>
-                        {isRunning ? 'تعمل' : 'متوقفة'}
-                      </span>
+                      <div className="flex items-center gap-1">
+                        <span className={`text-[9px] font-black px-1.5 py-0.5 rounded ${isRunning ? 'bg-brand-green/10 text-brand-green' : 'bg-text-dim/10 text-text-dim'}`}>
+                          {isRunning ? 'تعمل' : 'متوقفة'}
+                        </span>
+                      </div>
                     </div>
 
                     <div className="mb-3 bg-panel-alt/50 p-2 rounded-lg border border-border-custom/30">
@@ -1995,82 +2009,205 @@ export default function App() {
                       {renderOdometer(getPumpLiveSeconds(pump), true)}
                     </div>
 
-                      <div className="grid grid-cols-3 gap-1 text-[11px] text-center mb-1">
-                        <div className="p-1 bg-panel/30 border border-border-custom/20 rounded-lg flex flex-col justify-between">
-                          <span className="text-[8px] text-text-dim block">التصرف</span>
-                          <div className="flex items-center justify-center gap-0.5 mt-0.5">
-                            <input
-                              type="number"
-                              step="any"
-                              value={pump.discharge ?? ''}
-                              placeholder="-"
-                              title="انقر لتعديل التصرف"
-                              onChange={async (e) => {
-                                const val = e.target.value === '' ? null : parseFloat(e.target.value);
-                                await updateDoc(doc(db, 'stations', selectedStationId, 'pumps', pump.id), { discharge: val });
-                                logUserActivity('edit', 'تغيير مواصفات طلمبة عكرة', `تعديل تصرف الطلمبة العكرة (${pump.name}) إلى: ${val !== null ? `${val} ل/ث` : 'فارغ'}`);
-                              }}
-                              className="w-10 bg-transparent text-text-main text-center text-[11px] font-black outline-none border-b border-border-custom/30 focus:border-brand-blue"
-                            />
-                            <span className="text-text-dim text-[8px] block">ل/ث</span>
-                          </div>
-                        </div>
-
-                        <div className="p-1 bg-panel/30 border border-border-custom/20 rounded-lg flex flex-col justify-between">
-                          <span className="text-[8px] text-text-dim block">الضغط</span>
-                          <div className="flex items-center justify-center gap-0.5 mt-0.5">
-                            <input
-                              type="number"
-                              step="any"
-                              value={pump.pressure ?? ''}
-                              placeholder="-"
-                              title="انقر لتعديل الضغط"
-                              onChange={async (e) => {
-                                const val = e.target.value === '' ? null : parseFloat(e.target.value);
-                                await updateDoc(doc(db, 'stations', selectedStationId, 'pumps', pump.id), { pressure: val });
-                                logUserActivity('edit', 'تغيير مواصفات طلمبة عكرة', `تعديل ضغط الطلمبة العكرة (${pump.name}) إلى: ${val !== null ? `${val} بار` : 'فارغ'}`);
-                              }}
-                              className="w-10 bg-transparent text-text-main text-center text-[11px] font-black outline-none border-b border-border-custom/30 focus:border-brand-blue"
-                            />
-                            <span className="text-text-dim text-[8px] block">بار</span>
-                          </div>
-                        </div>
-
-                        <div className="p-1 bg-panel/30 border border-border-custom/20 rounded-lg flex flex-col justify-between">
-                          <span className="text-[8px] text-text-dim block">الأمبير</span>
-                          <div className="flex items-center justify-center gap-0.5 mt-0.5">
-                            <input
-                              type="number"
-                              step="any"
-                              value={pump.amperage ?? ''}
-                              placeholder="-"
-                              title="انقر لتعديل الأمبير"
-                              onChange={async (e) => {
-                                const val = e.target.value === '' ? null : parseFloat(e.target.value);
-                                await updateDoc(doc(db, 'stations', selectedStationId, 'pumps', pump.id), { amperage: val });
-                                logUserActivity('edit', 'تغيير مواصفات طلمبة عكرة', `تعديل أمبير الطلمبة العكرة (${pump.name}) إلى: ${val !== null ? `${val} أمبير` : 'فارغ'}`);
-                              }}
-                              className="w-10 bg-transparent text-text-main text-center text-[11px] font-black outline-none border-b border-border-custom/30 focus:border-brand-blue"
-                            />
-                            <span className="text-text-dim text-[8px] block">أمبير</span>
-                          </div>
+                    <div className="grid grid-cols-3 gap-1 text-[11px] text-center mb-1">
+                      <div className="p-1 bg-panel/30 border border-border-custom/20 rounded-lg flex flex-col justify-between">
+                        <span className="text-[8px] text-text-dim block">التصرف</span>
+                        <div className="flex items-center justify-center gap-0.5 mt-0.5">
+                          <input
+                            type="number"
+                            step="any"
+                            value={pump.discharge ?? ''}
+                            placeholder="-"
+                            title="انقر لتعديل التصرف"
+                            onChange={async (e) => {
+                              const val = e.target.value === '' ? null : parseFloat(e.target.value);
+                              await updateDoc(doc(db, 'stations', selectedStationId, 'pumps', pump.id), { discharge: val });
+                              logUserActivity('edit', 'تغيير مواصفات طلمبة عكرة', `تعديل تصرف الطلمبة العكرة (${pump.name}) إلى: ${val !== null ? `${val} ل/ث` : 'فارغ'}`);
+                            }}
+                            className="w-10 bg-transparent text-text-main text-center text-[11px] font-black outline-none border-b border-border-custom/30 focus:border-brand-blue"
+                          />
+                          <span className="text-text-dim text-[8px] block">ل/ث</span>
                         </div>
                       </div>
+
+                      <div className="p-1 bg-panel/30 border border-border-custom/20 rounded-lg flex flex-col justify-between">
+                        <span className="text-[8px] text-text-dim block">الضغط</span>
+                        <div className="flex items-center justify-center gap-0.5 mt-0.5">
+                          <input
+                            type="number"
+                            step="any"
+                            value={pump.pressure ?? ''}
+                            placeholder="-"
+                            title="انقر لتعديل الضغط"
+                            onChange={async (e) => {
+                              const val = e.target.value === '' ? null : parseFloat(e.target.value);
+                              await updateDoc(doc(db, 'stations', selectedStationId, 'pumps', pump.id), { pressure: val });
+                              logUserActivity('edit', 'تغيير مواصفات طلمبة عكرة', `تعديل ضغط الطلمبة العكرة (${pump.name}) إلى: ${val !== null ? `${val} بار` : 'فارغ'}`);
+                            }}
+                            className="w-10 bg-transparent text-text-main text-center text-[11px] font-black outline-none border-b border-border-custom/30 focus:border-brand-blue"
+                          />
+                          <span className="text-text-dim text-[8px] block">بار</span>
+                        </div>
+                      </div>
+
+                      <div className="p-1 bg-panel/30 border border-border-custom/20 rounded-lg flex flex-col justify-between">
+                        <span className="text-[8px] text-text-dim block">الأمبير</span>
+                        <div className="flex items-center justify-center gap-0.5 mt-0.5">
+                          <input
+                            type="number"
+                            step="any"
+                            value={pump.amperage ?? ''}
+                            placeholder="-"
+                            title="انقر لتعديل الأمبير"
+                            onChange={async (e) => {
+                              const val = e.target.value === '' ? null : parseFloat(e.target.value);
+                              await updateDoc(doc(db, 'stations', selectedStationId, 'pumps', pump.id), { amperage: val });
+                              logUserActivity('edit', 'تغيير مواصفات طلمبة عكرة', `تعديل أمبير الطلمبة العكرة (${pump.name}) إلى: ${val !== null ? `${val} أمبير` : 'فارغ'}`);
+                            }}
+                            className="w-10 bg-transparent text-text-main text-center text-[11px] font-black outline-none border-b border-border-custom/30 focus:border-brand-blue"
+                          />
+                          <span className="text-text-dim text-[8px] block">أمبير</span>
+                        </div>
+                      </div>
+                    </div>
                   </div>
 
-                  <div className="flex justify-between items-center gap-2 mt-3 border-t border-border-custom/20 pt-2.5">
-                    <div className="text-[9px] text-text-dim max-w-[100px] truncate leading-tight">
-                      {lastEvent ? `${lastEvent.type === 'start' ? 'بدأ: ' : 'إيقاف: '} ${formatDateTime(lastEvent.timestamp)}` : 'لا أحداث'}
+                  <div className="flex flex-col gap-2 mt-3 border-t border-border-custom/20 pt-2.5">
+                    <div className="flex justify-between items-center gap-2">
+                      <button
+                        onClick={async () => {
+                          const targetCat = isNileSection ? 'main' : 'nile_intake';
+                          await updateDoc(doc(db, 'stations', selectedStationId, 'pumps', pump.id), {
+                            category: targetCat,
+                            isNileIntake: targetCat === 'nile_intake'
+                          });
+                          logUserActivity('update', 'تغيير قسم طلمبة', `نقل الطلمبة ${pump.name} إلى ${targetCat === 'nile_intake' ? 'قسم مأخذ النيل' : 'القسم الرئيسي'}`);
+                        }}
+                        className="text-[9px] font-bold text-brand-cyan hover:underline bg-brand-cyan/10 px-2 py-0.5 rounded cursor-pointer"
+                        title="تغيير القسم"
+                      >
+                        {isNileSection ? 'نقل للقسم الرئيسي ←' : 'نقل لمأخذ النيل ←'}
+                      </button>
+                      <div className="flex gap-1 shrink-0">
+                        <button onClick={() => handleTogglePump(pump.id)} className={`btn px-2.5 py-1 text-[10px] font-black rounded-md flex items-center gap-1 cursor-pointer ${isRunning ? 'bg-brand-red text-[#380a0a]' : 'bg-brand-green text-[#08301a]'}`}>{isRunning ? 'إيقاف' : 'تشغيل'}</button>
+                        <button onClick={() => handleDeletePump(pump.id, pump.name)} className="p-1 text-text-dim hover:text-brand-red cursor-pointer"><Trash2 className="w-3.5 h-3.5" /></button>
+                      </div>
                     </div>
-                    <div className="flex gap-1 shrink-0">
-                      <button onClick={() => handleTogglePump(pump.id)} className={`btn px-2.5 py-1 text-[10px] font-black rounded-md flex items-center gap-1 cursor-pointer ${isRunning ? 'bg-brand-red text-[#380a0a]' : 'bg-brand-green text-[#08301a]'}`}>{isRunning ? 'إيقاف' : 'تشغيل'}</button>
-                      <button onClick={() => handleDeletePump(pump.id, pump.name)} className="p-1 text-text-dim hover:text-brand-red cursor-pointer"><Trash2 className="w-3.5 h-3.5" /></button>
+                    <div className="text-[9px] text-text-dim truncate leading-tight">
+                      {lastEvent ? `${lastEvent.type === 'start' ? 'بدأ: ' : 'إيقاف: '} ${formatDateTime(lastEvent.timestamp)}` : 'لا أحداث'}
                     </div>
                   </div>
                 </div>
               );
-            })}
-          </main>
+            };
+
+            return (
+              <div className="space-y-8 mb-10 no-print">
+                {/* 🌊 SECTION 1: NILE INTAKE RAW WATER PUMPS */}
+                <section className="bg-gradient-to-b from-blue-950/40 via-panel-alt/60 to-panel border-2 border-brand-cyan/40 rounded-2xl p-5 shadow-xl">
+                  <div className="flex flex-wrap items-center justify-between gap-4 mb-5 pb-3 border-b border-brand-cyan/20">
+                    <div className="flex items-center gap-3">
+                      <div className="p-3 bg-brand-cyan/20 text-brand-cyan rounded-xl border border-brand-cyan/40 shadow-inner">
+                        <Waves className="w-6 h-6" />
+                      </div>
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <h2 className="text-base sm:text-lg font-black text-white tracking-wide">
+                            🌊 قسم طلمبات عكرة مأخذ النيل
+                          </h2>
+                          <span className="text-[10px] font-black bg-brand-cyan/20 text-brand-cyan border border-brand-cyan/40 px-3 py-0.5 rounded-full">
+                            مأخذ النيل الرئيسي
+                          </span>
+                        </div>
+                        <p className="text-xs text-text-dim mt-0.5">
+                          إدارة وطلمبات سحب المياه العكرة الخاصة بمأخذ النيل
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-3">
+                      <button 
+                        onClick={() => handleAddPump('nile_intake')} 
+                        className="btn bg-brand-cyan text-[#0d2530] flex items-center gap-2 text-xs font-bold px-4 py-2 rounded-lg shadow cursor-pointer transition-all hover:brightness-110"
+                      >
+                        <Plus className="w-4 h-4" /> إضافة طلمبة عكرة لمأخذ النيل
+                      </button>
+                      <div className="bg-panel/80 px-3.5 py-1.5 rounded-xl border border-border-custom text-xs font-bold text-brand-cyan">
+                        عدد الطلمبات: {nilePumps.length}
+                      </div>
+                    </div>
+                  </div>
+
+                  {nilePumps.length > 0 ? (
+                    <main className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4">
+                      {nilePumps.map(p => renderPumpCard(p, true))}
+                    </main>
+                  ) : (
+                    <div className="text-center py-8 bg-panel/30 border border-dashed border-brand-cyan/30 rounded-xl p-6">
+                      <p className="text-text-dim text-xs font-bold mb-3">لا توجد طلمبات عكرة مضافة في قسم مأخذ النيل حالياً</p>
+                      <button 
+                        onClick={() => handleAddPump('nile_intake')} 
+                        className="btn bg-brand-cyan/20 hover:bg-brand-cyan/30 text-brand-cyan border border-brand-cyan/40 text-xs font-bold px-4 py-2 rounded-lg cursor-pointer transition-all inline-flex items-center gap-2"
+                      >
+                        <Plus className="w-4 h-4" /> إضافة أول طلمبة عكرة لمأخذ النيل
+                      </button>
+                    </div>
+                  )}
+                </section>
+
+                {/* 💧 SECTION 2: MAIN RAW WATER PUMPS */}
+                <section className="bg-panel/40 border border-border-custom rounded-2xl p-5 shadow-lg">
+                  <div className="flex flex-wrap items-center justify-between gap-4 mb-5 pb-3 border-b border-border-custom/40">
+                    <div className="flex items-center gap-3">
+                      <div className="p-3 bg-brand-blue/20 text-brand-blue rounded-xl border border-brand-blue/40 shadow-inner">
+                        <Droplet className="w-6 h-6" />
+                      </div>
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <h2 className="text-base sm:text-lg font-black text-white tracking-wide">
+                            💧 قسم الطلمبات العكرة الرئيسية
+                          </h2>
+                          <span className="text-[10px] font-black bg-brand-blue/20 text-brand-blue border border-brand-blue/40 px-3 py-0.5 rounded-full">
+                            القسم الرئيسي
+                          </span>
+                        </div>
+                        <p className="text-xs text-text-dim mt-0.5">
+                          متابعة وتشغيل الطلمبات العكرة المباشرة للمحطة
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      <button 
+                        onClick={() => handleAddPump('main')} 
+                        className="btn bg-brand-cyan text-[#0d2530] flex items-center gap-2 text-xs font-bold px-4 py-2 rounded-lg shadow cursor-pointer transition-all hover:brightness-110"
+                      >
+                        <Plus className="w-4 h-4" /> إضافة طلمبة عكرة رئيسية
+                      </button>
+                      <button onClick={handleExportDailySheetCsv} className="btn bg-brand-green/20 text-brand-green border border-brand-green/40 flex items-center gap-1.5 text-xs font-bold px-3 py-2 rounded-lg cursor-pointer"><Download className="w-3.5 h-3.5" /> مخطط اليوم (CSV)</button>
+                      <button onClick={handleExportCsv} className="btn bg-panel-alt border border-border-custom text-text-main flex items-center gap-1.5 text-xs font-bold px-3 py-2 rounded-lg cursor-pointer"><Download className="w-3.5 h-3.5 text-brand-amber" /> الأحداث (CSV)</button>
+                    </div>
+                  </div>
+
+                  {mainPumps.length > 0 ? (
+                    <main className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4">
+                      {mainPumps.map(p => renderPumpCard(p, false))}
+                    </main>
+                  ) : (
+                    <div className="text-center py-8 bg-panel/30 border border-dashed border-border-custom rounded-xl p-6">
+                      <p className="text-text-dim text-xs font-bold mb-3">لا توجد طلمبات عكرة مضافة في القسم الرئيسي حالياً</p>
+                      <button 
+                        onClick={() => handleAddPump('main')} 
+                        className="btn bg-panel-alt border border-border-custom text-text-main text-xs font-bold px-4 py-2 rounded-lg cursor-pointer transition-all inline-flex items-center gap-2"
+                      >
+                        <Plus className="w-4 h-4" /> إضافة طلمبة عكرة رئيسية
+                      </button>
+                    </div>
+                  )}
+                </section>
+              </div>
+            );
+          })()}
 
           <AnalyticsDashboard pumps={pumps} events={events} dailySheet={dailySheet} selectedDate={selectedDate} getPumpActiveMinutesInInterval={getPumpActiveMinutesInInterval} getPumpDisplayValues={getPumpDisplayValues} getRowTotalFlow={getRowTotalFlow} getRowTotalAmps={getRowTotalAmps} />
 
@@ -2378,6 +2515,27 @@ export default function App() {
           <div className="bg-panel border border-border-custom rounded-xl p-6 w-full max-w-sm shadow-2xl">
             <h3 className="text-base font-extrabold text-text-main mb-2">إضافة طلمبة عكرة جديدة للمحطة</h3>
             <div className="space-y-4 mb-5 text-xs">
+              <div>
+                <label className="block text-text-dim mb-1 font-bold">تحديد قسم الطلمبة العكرة:</label>
+                <select 
+                  value={newPumpCategory} 
+                  onChange={(e) => {
+                    const cat = e.target.value as 'main' | 'nile_intake';
+                    setNewPumpCategory(cat);
+                    if (cat === 'nile_intake' && (!newPumpName || newPumpName.startsWith('طلمبة عكرة'))) {
+                      const count = pumps.filter(p => p.category === 'nile_intake' || p.isNileIntake || p.name.includes('مأخذ النيل')).length + 1;
+                      setNewPumpName(`طلمبة عكرة مأخذ النيل ${count}`);
+                    } else if (cat === 'main' && (!newPumpName || newPumpName.includes('مأخذ النيل'))) {
+                      const count = pumps.filter(p => p.category !== 'nile_intake' && !p.isNileIntake && !p.name.includes('مأخذ النيل')).length + 1;
+                      setNewPumpName(`طلمبة عكرة ${count}`);
+                    }
+                  }}
+                  className="w-full bg-panel-alt border border-brand-cyan/40 text-text-main px-3 py-2 rounded-md text-sm outline-none font-bold"
+                >
+                  <option value="main">القسم الرئيسي (طلمبة عكرة عادية / رئيسية)</option>
+                  <option value="nile_intake">🌊 قسم مأخذ النيل (طلمبة عكرة مأخذ النيل)</option>
+                </select>
+              </div>
               <div>
                 <label className="block text-text-dim mb-1 font-bold">اسم الطلمبة العكرة:</label>
                 <input type="text" placeholder="مثال: طلمبة عكرة ٣" value={newPumpName} onChange={(e) => setNewPumpName(e.target.value)} className="w-full bg-panel-alt border border-border-custom text-text-main px-3 py-2 rounded-md text-sm outline-none" />

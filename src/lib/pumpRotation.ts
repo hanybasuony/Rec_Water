@@ -1,6 +1,7 @@
 import { collection, doc, getDoc, getDocs, setDoc, updateDoc } from 'firebase/firestore';
 import { db } from '../firebase';
 import { Pump } from '../types';
+import { isExcludedFromPumpRotation } from './stationUtils';
 
 const uid = () => Math.random().toString(36).substring(2, 9);
 
@@ -34,6 +35,9 @@ export async function processDailyPumpRotation(selectedStationId: string) {
     if (!stationSnap.exists()) return;
 
     const stationData = stationSnap.data();
+    const stName = stationData?.stationName || stationData?.name || '';
+    if (isExcludedFromPumpRotation(stName)) return;
+
     const lastRawRotationDate = stationData?.lastRawRotationDate || '';
     const lastFilteredRotationDate = stationData?.lastFilteredRotationDate || '';
 
