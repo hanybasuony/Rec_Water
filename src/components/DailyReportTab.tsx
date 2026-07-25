@@ -27,6 +27,7 @@ import {
 import { db } from '../firebase';
 import { Pump, PumpEvent, DailySheet, DailySheetRow, MonthlyShift, ChlorineInjector, TreatmentUnit } from '../types';
 import { getDynamicDefaultTurbidityAndAlum, getDynamicLossOfHead } from './TreatmentUnitsTab';
+import { formatLastBackwashDateTime } from '../lib/backwashAutomation';
 
 interface DailyReportTabProps {
   dailySheet: DailySheet | null;
@@ -2069,7 +2070,7 @@ export function DailyReportTab({
                                   </span>
                                 </td>
                                 <td className="py-2 px-3 font-mono font-bold text-brand-cyan print:text-black">
-                                  {filter.lastBackwashTime || filter.lastMaintenance || filter.backwashEndTime || 'لم تغسل بعد'}
+                                  {formatLastBackwashDateTime(filter.lastBackwashTime, filter.lastMaintenance, filter.backwashEndTime)}
                                 </td>
                                 <td className="py-2 px-3 font-mono font-black text-brand-amber print:text-black text-xs">
                                   {filter.backwashCount || 0} مرات

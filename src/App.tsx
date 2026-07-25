@@ -33,7 +33,8 @@ import {
   Power,
   AlertTriangle,
   FlaskConical,
-  Flame
+  Flame,
+  Edit3
 } from 'lucide-react';
 import { 
   collection, 
@@ -169,6 +170,9 @@ export default function App() {
   const [showAddStationModal, setShowAddStationModal] = useState<boolean>(false);
   const [newStationName, setNewStationName] = useState<string>('');
   const [showDeleteStationModal, setShowDeleteStationModal] = useState<Station | null>(null);
+  const [showEditStationModal, setShowEditStationModal] = useState<Station | null>(null);
+  const [editStationName, setEditStationName] = useState<string>('');
+  const [editStationOperator, setEditStationOperator] = useState<string>('');
   const [isStationSelectorOpen, setIsStationSelectorOpen] = useState<boolean>(false);
 
   useEffect(() => {
@@ -1440,6 +1444,38 @@ export default function App() {
     }
   };
 
+  const handleSaveStationEdit = async () => {
+    if (!showEditStationModal) return;
+    const name = editStationName.trim();
+    if (!name) {
+      setErrorMessage("⚠️ يرجى إدخال اسم محطة صالح.");
+      return;
+    }
+
+    try {
+      setErrorMessage('');
+      await updateDoc(doc(db, 'stations', showEditStationModal.id), {
+        name: name,
+        operator: editStationOperator.trim() || '—'
+      });
+
+      if (selectedStationId === showEditStationModal.id) {
+        setStationName(name);
+        setOperator(editStationOperator.trim());
+      }
+
+      setShowEditStationModal(null);
+      setIsStationSelectorOpen(false);
+
+      if ((window as any).logUserActivity) {
+        (window as any).logUserActivity?.('update', 'إعدادات المحطة', `تم تعديل اسم المحطة إلى (${name}) بنجاح`);
+      }
+    } catch (e: any) {
+      console.error("Error updating station:", e);
+      setErrorMessage(`حدث خطأ أثناء تعديل بيانات المحطة: ${e.message || e}`);
+    }
+  };
+
   const filteredEvents = events.filter(e => {
     const matchPump = filterPumpId === 'all' || e.pumpId === filterPumpId;
     const searchLower = searchQuery.toLowerCase();
@@ -1587,23 +1623,41 @@ export default function App() {
                             setIsStationSelectorOpen(false);
                           }}
                         >
-                          <div className="flex flex-col gap-0.5">
-                            <span className="font-bold">{st.name}</span>
-                            <span className="text-[10px] text-text-dim">مدير المحطة: {st.operator || '—'}</span>
+                          <div className="flex flex-col gap-0.5 min-w-0 pr-1">
+                            <span className="font-bold truncate">{st.name}</span>
+                            <span className="text-[10px] text-text-dim truncate">مدير المحطة: {st.operator || '—'}</span>
                           </div>
-                          {stations.length > 1 && (
-                            <button 
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setShowDeleteStationModal(st);
-                              }}
-                              className="text-text-dim hover:text-brand-red p-1 transition-colors rounded hover:bg-black/20"
-                              title="حذف المحطة"
-                            >
-                              ✕
-                            </button>
-                          )}
+                          
+                          <div className="flex items-center gap-1 shrink-0">
+                            {currentUser?.role === 'admin' && (
+                              <button 
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setShowEditStationModal(st);
+                                  setEditStationName(st.name);
+                                  setEditStationOperator(st.operator || '');
+                                }}
+                                className="text-text-dim hover:text-brand-cyan p-1 transition-colors rounded hover:bg-black/20"
+                                title="تعديل اسم المحطة والمدير"
+                              >
+                                <Edit3 className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                            {stations.length > 1 && currentUser?.role === 'admin' && (
+                              <button 
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setShowDeleteStationModal(st);
+                                }}
+                                className="text-text-dim hover:text-brand-red p-1 transition-colors rounded hover:bg-black/20"
+                                title="حذف المحطة"
+                              >
+                                ✕
+                              </button>
+                            )}
+                          </div>
                         </div>
                       ))}
                     </div>
@@ -2332,6 +2386,47 @@ export default function App() {
             <div className="flex justify-end gap-2.5">
               <button onClick={() => setShowDeleteStationModal(null)} className="btn bg-[#242a32] border border-[#3a4149] text-text-main px-4 py-2 rounded-md text-xs font-bold cursor-pointer">إلغاء</button>
               <button onClick={() => handleDeleteStation(showDeleteStationModal)} className="btn bg-brand-red text-white px-4 py-2 rounded-md text-xs font-bold cursor-pointer">تأكيد الحذف</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Edit Station Modal */}
+      {showEditStationModal && (
+        <div className="fixed inset-0 bg-black/75 flex items-center justify-center z-50 p-4" dir="rtl">
+          <div className="bg-panel border border-border-custom rounded-xl p-6 w-full max-w-sm shadow-2xl">
+            <div className="flex items-center gap-2 mb-3">
+              <Edit3 className="w-5 h-5 text-brand-cyan" />
+              <h3 className="text-base font-extrabold text-text-main">تعديل بيانات المحطة</h3>
+            </div>
+            <div className="space-y-4 mb-5 text-xs">
+              <div>
+                <label className="block text-text-dim mb-1 font-bold">اسم المحطة:</label>
+                <input 
+                  type="text" 
+                  placeholder="أدخل اسم المحطة الجديد..." 
+                  value={editStationName} 
+                  onChange={(e) => setEditStationName(e.target.value)} 
+                  className="w-full bg-panel-alt border border-border-custom text-text-main px-3 py-2 rounded-md text-sm outline-none focus:border-brand-cyan" 
+                />
+              </div>
+              <div>
+                <label className="block text-text-dim mb-1 font-bold">اسم مدير المحطة:</label>
+                <input 
+                  type="text" 
+                  placeholder="أدخل اسم المدير..." 
+                  value={editStationOperator} 
+                  onChange={(e) => setEditStationOperator(e.target.value)} 
+                  className="w-full bg-panel-alt border border-border-custom text-text-main px-3 py-2 rounded-md text-sm outline-none focus:border-brand-cyan" 
+                />
+              </div>
+            </div>
+            <div className="flex justify-end gap-2.5">
+              <button onClick={() => setShowEditStationModal(null)} className="btn bg-panel-alt border border-border-custom text-text-main px-4 py-2 rounded-md text-xs font-bold cursor-pointer">إلغاء</button>
+              <button onClick={handleSaveStationEdit} className="btn bg-brand-cyan text-[#0d2530] px-4 py-2 rounded-md text-xs font-bold cursor-pointer flex items-center gap-1.5">
+                <Check className="w-4 h-4" />
+                حفظ التعديلات
+              </button>
             </div>
           </div>
         </div>

@@ -2,6 +2,30 @@ import { collection, doc, getDocs, setDoc, updateDoc } from 'firebase/firestore'
 import { db } from '../firebase';
 import { TreatmentUnit, Pump } from '../types';
 
+export function formatLastBackwashDateTime(
+  lastBackwashTime?: string | null,
+  lastMaintenance?: string | null,
+  backwashEndTime?: string | null
+): string {
+  const val = lastBackwashTime || backwashEndTime;
+  if (!val && !lastMaintenance) {
+    return 'لم تغسل بعد';
+  }
+  if (!val && lastMaintenance) {
+    return lastMaintenance;
+  }
+  if (val) {
+    if (val.includes('/') || (val.includes('-') && val.length > 10)) {
+      return val;
+    }
+    if (lastMaintenance) {
+      return `${lastMaintenance} - ${val}`;
+    }
+    return val;
+  }
+  return 'لم تغسل بعد';
+}
+
 function uid(): string {
   return Math.random().toString(36).slice(2, 10);
 }
@@ -16,8 +40,6 @@ export async function processBackwashAutomationForStation(selectedStationId: str
 
     const units = unitsSnap.docs.map(d => ({ id: d.id, ...d.data() } as TreatmentUnit));
     const backwashingUnits = units.filter(u => u.status === 'backwashing' && u.backwashStartTimestamp);
-
-    if (backwashingUnits.length === 0) return;
 
     // Fetch wash pumps / blowers
     const washPumpsSnap = await getDocs(collection(db, 'stations', selectedStationId, 'washPumps'));
@@ -39,6 +61,31 @@ export async function processBackwashAutomationForStation(selectedStationId: str
       }
     } else {
       allEquip = washPumpsSnap.docs.map(d => ({ id: d.id, ...d.data() } as Pump));
+    }
+
+    if (backwashingUnits.length === 0) {
+      // Ensure all wash pumps / blowers are stopped if no filter is currently backwashing
+      for (const equip of allEquip) {
+        if (equip.status === 'running') {
+          const runSec = equip.currentStart ? (nowMs - equip.currentStart) / 1000 : 0;
+          await updateDoc(doc(db, 'stations', selectedStationId, 'washPumps', equip.id), {
+            status: 'stopped',
+            totalSeconds: (equip.totalSeconds || 0) + runSec,
+            currentStart: null
+          });
+          const evtId = uid();
+          await setDoc(doc(db, 'stations', selectedStationId, 'washEvents', evtId), {
+            id: evtId,
+            pumpId: equip.id,
+            pumpName: equip.name,
+            type: 'stop',
+            timestamp: nowMs,
+            operator: 'آلي (نظام الغسيل العكسي)',
+            note: `إيقاف آلي لـ ${equip.name} لعدم وجود أي مرشح قيد الغسيل حالياً`
+          });
+        }
+      }
+      return;
     }
 
     const blowers = allEquip.filter(p => p.name.includes('بلاور') || p.name.toLowerCase().includes('blower'));
@@ -187,6 +234,16 @@ export async function processBackwashAutomationForStation(selectedStationId: str
             currentStart: null
           });
           assignedBlower.status = 'stopped';
+          const evtId = uid();
+          await setDoc(doc(db, 'stations', selectedStationId, 'washEvents', evtId), {
+            id: evtId,
+            pumpId: assignedBlower.id,
+            pumpName: assignedBlower.name,
+            type: 'stop',
+            timestamp: nowMs,
+            operator: 'آلي (نظام الغسيل العكسي)',
+            note: `إيقاف آلي للبلاور عند انتهاء زمن غسيل المرشح (${unit.name})`
+          });
         }
         if (assignedWashPump && assignedWashPump.status === 'running') {
           const runSec = assignedWashPump.currentStart ? (nowMs - assignedWashPump.currentStart) / 1000 : 0;
@@ -208,7 +265,34 @@ export async function processBackwashAutomationForStation(selectedStationId: str
           });
         }
 
-        const nowStr = new Date(nowMs).toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit', hour12: true });
+        // If no other filters are currently backwashing, ensure any remaining running equipment is stopped
+        const otherBackwashingUnits = backwashingUnits.filter(u => u.id !== unit.id);
+        if (otherBackwashingUnits.length === 0) {
+          for (const equip of allEquip) {
+            if (equip.status === 'running' && equip.id !== assignedBlower?.id && equip.id !== assignedWashPump?.id) {
+              const runSec = equip.currentStart ? (nowMs - equip.currentStart) / 1000 : 0;
+              await updateDoc(doc(db, 'stations', selectedStationId, 'washPumps', equip.id), {
+                status: 'stopped',
+                totalSeconds: (equip.totalSeconds || 0) + runSec,
+                currentStart: null
+              });
+              const evtId = uid();
+              await setDoc(doc(db, 'stations', selectedStationId, 'washEvents', evtId), {
+                id: evtId,
+                pumpId: equip.id,
+                pumpName: equip.name,
+                type: 'stop',
+                timestamp: nowMs,
+                operator: 'آلي (نظام الغسيل العكسي)',
+                note: `إيقاف آلي لـ ${equip.name} مع انقضاء زمن غسيل المرشح (${unit.name})`
+              });
+            }
+          }
+        }
+
+        const dateStr = new Date(nowMs).toLocaleDateString('ar-EG');
+        const timeStr = new Date(nowMs).toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit', hour12: true });
+        const nowStr = `${dateStr} - ${timeStr}`;
         await updateDoc(doc(db, 'stations', selectedStationId, 'treatmentUnits', unit.id), {
           status: 'active',
           activeStartTimestamp: nowMs,
@@ -217,7 +301,7 @@ export async function processBackwashAutomationForStation(selectedStationId: str
           backwashBlowerName: null,
           backwashWashPumpId: null,
           backwashWashPumpName: null,
-          lastMaintenance: new Date().toLocaleDateString('ar-EG'),
+          lastMaintenance: dateStr,
           lastBackwashTime: nowStr,
           backwashCount: (unit.backwashCount || 0) + 1,
           backwashNotes: (unit.backwashNotes ? unit.backwashNotes + ' | ' : '') + `اكتمال الغسيل التلقائي بنجاح (10 د بلاور + 14 د طلمبة غسيل) باستخدام (${assignedBlower?.name || 'بلاور'} و ${assignedWashPump?.name || 'طلمبة غسيل'}) وإعادة فقد الضغط لـ 0.3 م`
