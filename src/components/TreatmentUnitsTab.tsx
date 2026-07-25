@@ -889,30 +889,306 @@ export function TreatmentUnitsTab({ stationName, setErrorMessage, selectedStatio
         </div>
       </div>
 
-      {/* Active Backwash Highlight Banner */}
+      {/* Active Backwash Highlight Banner & Equipment Timers */}
       {backwashingUnitsList.length > 0 && (
-        <div className="bg-gradient-to-r from-brand-cyan/20 via-panel-alt to-brand-blue/20 border-2 border-brand-cyan/50 rounded-2xl p-4 shadow-xl shadow-brand-cyan/10 animate-pulse flex flex-wrap items-center justify-between gap-3 text-xs font-bold text-brand-cyan">
-          <div className="flex items-center gap-3">
-            <span className="relative flex h-3.5 w-3.5 shrink-0">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-brand-cyan opacity-75"></span>
-              <span className="relative inline-flex rounded-full h-3.5 w-3.5 bg-brand-cyan"></span>
-            </span>
-            <div>
-              <span className="text-text-dim text-[11px] block font-bold">المرشح الواقع عليه الغسيل العكسي الآن:</span>
-              <strong className="text-base font-black text-white underline tracking-wide">
-                {backwashingUnitsList.map(u => u.name).join('، ')}
-              </strong>
-            </div>
-          </div>
-          <div className="flex flex-wrap items-center gap-3 text-[11px] font-mono text-text-main bg-black/40 px-3.5 py-2 rounded-xl border border-brand-cyan/30">
-            {backwashingUnitsList.map(u => (
-              <div key={u.id} className="flex flex-wrap items-center gap-3">
-                <span>🕒 بدء الغسيل: <strong className="text-brand-cyan">{u.backwashStartTime || 'الآن'}</strong></span>
-                {u.backwashBlowerName && <span>💨 البلاور: <strong className="text-brand-amber">{u.backwashBlowerName}</strong></span>}
-                {u.backwashWashPumpName && <span>💧 طلمبة الغسيل: <strong className="text-brand-blue">{u.backwashWashPumpName}</strong></span>}
+        <div className="space-y-4">
+          {backwashingUnitsList.map(u => {
+            const startTimestamp = u.backwashStartTimestamp || nowTick;
+            const elapsedSec = Math.max(0, (nowTick - startTimestamp) / 1000);
+            const elapsedMin = elapsedSec / 60;
+
+            const totalSec = 20 * 60; // 20 minutes total
+            const remainingSec = Math.max(0, totalSec - elapsedSec);
+            const remMins = Math.floor(remainingSec / 60);
+            const remSecs = Math.floor(remainingSec % 60);
+            const overallProgress = Math.min(100, Math.max(0, (elapsedSec / totalSec) * 100));
+
+            // Blower calculations (Scheduled for 0 to 10 mins = 600s total)
+            const blowerTotalSec = 600;
+            const blowerElapsedSec = Math.min(blowerTotalSec, elapsedSec);
+            const blowerRemainingSec = Math.max(0, blowerTotalSec - elapsedSec);
+            const blowerProgress = Math.min(100, Math.max(0, (blowerElapsedSec / blowerTotalSec) * 100));
+            const blowerElMin = Math.floor(blowerElapsedSec / 60);
+            const blowerElSec = Math.floor(blowerElapsedSec % 60);
+            const blowerRemMin = Math.floor(blowerRemainingSec / 60);
+            const blowerRemSec = Math.floor(blowerRemainingSec % 60);
+            const isBlowerActive = elapsedSec < blowerTotalSec;
+
+            // Wash Pump calculations (Scheduled for 6 to 20 mins = 840s total)
+            const washPumpStartDelaySec = 360; // 6 mins
+            const washPumpTotalSec = 840; // 14 mins
+            let washPumpElapsedSec = 0;
+            if (elapsedSec >= washPumpStartDelaySec) {
+              washPumpElapsedSec = Math.min(washPumpTotalSec, elapsedSec - washPumpStartDelaySec);
+            }
+            let washPumpRemainingSec = washPumpTotalSec;
+            if (elapsedSec >= washPumpStartDelaySec) {
+              washPumpRemainingSec = Math.max(0, washPumpTotalSec - (elapsedSec - washPumpStartDelaySec));
+            }
+            const washPumpProgress = Math.min(100, Math.max(0, (washPumpElapsedSec / washPumpTotalSec) * 100));
+            const pumpElMin = Math.floor(washPumpElapsedSec / 60);
+            const pumpElSec = Math.floor(washPumpElapsedSec % 60);
+            const pumpRemMin = Math.floor(washPumpRemainingSec / 60);
+            const pumpRemSec = Math.floor(washPumpRemainingSec % 60);
+            const isPumpWaiting = elapsedSec < washPumpStartDelaySec;
+            const isPumpActive = elapsedSec >= washPumpStartDelaySec && elapsedSec < totalSec;
+
+            // Phase Identification
+            let currentPhaseNumber = 1;
+            let currentPhaseText = '';
+            let currentPhaseBadge = '';
+            if (elapsedMin < 6) {
+              currentPhaseNumber = 1;
+              currentPhaseText = 'مرحلة 1: تشغيل البلاور فقط (تنظيف بالهواء) 💨';
+              currentPhaseBadge = 'هواء فقط (0 - 6 دقيقة)';
+            } else if (elapsedMin < 10) {
+              currentPhaseNumber = 2;
+              currentPhaseText = 'مرحلة 2: تشغيل البلاور + طلمبة الغسيل معاً 💨🌊';
+              currentPhaseBadge = 'هواء + ماء (6 - 10 دقيقة)';
+            } else if (elapsedMin < 20) {
+              currentPhaseNumber = 3;
+              currentPhaseText = 'مرحلة 3: إيقاف البلاور واستمرار طلمبة الغسيل 🌊';
+              currentPhaseBadge = 'ماء فقط (10 - 20 دقيقة)';
+            } else {
+              currentPhaseNumber = 4;
+              currentPhaseText = 'مرحلة 4: اكتمال الغسيل العكسي وإعادة المرشح إلى وضع الخدمة 🟢';
+              currentPhaseBadge = 'مكتمل (20 دقيقة)';
+            }
+
+            return (
+              <div 
+                key={u.id}
+                className="bg-gradient-to-br from-[#0c242f] via-panel-alt to-[#081b24] border-2 border-brand-cyan/60 rounded-2xl p-4 sm:p-5 shadow-2xl shadow-brand-cyan/15 space-y-4 relative overflow-hidden"
+              >
+                {/* Top Glowing Header */}
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-brand-cyan/30 pb-3">
+                  <div className="flex items-center gap-3">
+                    <span className="relative flex h-4 w-4 shrink-0">
+                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-brand-cyan opacity-75"></span>
+                      <span className="relative inline-flex rounded-full h-4 w-4 bg-brand-cyan"></span>
+                    </span>
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <span className="text-[10px] uppercase tracking-wider font-extrabold text-brand-cyan/80 bg-brand-cyan/15 px-2 py-0.5 rounded border border-brand-cyan/30">
+                          غسيل عكسي نشط الآن 🌊
+                        </span>
+                        <span className="text-xs font-mono font-bold text-text-dim">
+                          بدء: <strong className="text-white">{u.backwashStartTime || '—'}</strong>
+                        </span>
+                        {u.backwashEndTime && (
+                          <span className="text-xs font-mono font-bold text-text-dim">
+                            | متوقع: <strong className="text-brand-cyan">{u.backwashEndTime}</strong>
+                          </span>
+                        )}
+                      </div>
+                      <h3 className="text-lg font-[900] text-white tracking-wide mt-0.5">
+                        المرشح الواقع عليه الغسيل: <span className="text-brand-cyan underline">{u.name}</span>
+                      </h3>
+                    </div>
+                  </div>
+
+                  {/* Main Countdown Digital Timer */}
+                  <div className="flex items-center gap-3 bg-black/60 px-4 py-2 rounded-xl border border-brand-cyan/40 shadow-inner">
+                    <div className="text-right">
+                      <span className="text-[9px] text-text-dim font-bold block">الوقت المتبقي للغسيل</span>
+                      <span className="text-[10px] text-brand-green font-bold block">إجمالي 20 دقيقة</span>
+                    </div>
+                    <div className="font-mono text-2xl font-[900] text-brand-cyan flex items-center gap-0.5 tracking-wider">
+                      <span>{remMins < 10 ? `0${remMins}` : remMins}</span>
+                      <span className="animate-pulse text-white">:</span>
+                      <span>{remSecs < 10 ? `0${remSecs}` : remSecs}</span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Overall Backwash Progress Bar */}
+                <div className="space-y-1">
+                  <div className="flex justify-between items-center text-xs font-bold">
+                    <span className="text-brand-cyan flex items-center gap-1.5">
+                      <Clock className="w-3.5 h-3.5 animate-spin text-brand-cyan" />
+                      المرحلة الحالية: <strong className="text-white">{currentPhaseText}</strong>
+                    </span>
+                    <span className="text-brand-cyan/90 font-mono font-black">
+                      {overallProgress.toFixed(0)}% مكتمل
+                    </span>
+                  </div>
+                  <div className="w-full bg-black/50 h-2.5 rounded-full overflow-hidden border border-brand-cyan/30 p-0.5">
+                    <div 
+                      className="bg-gradient-to-r from-brand-blue via-brand-cyan to-brand-green h-full rounded-full transition-all duration-500 shadow-sm shadow-brand-cyan"
+                      style={{ width: `${overallProgress}%` }}
+                    />
+                  </div>
+                </div>
+
+                {/* Phase Sequence Stepper Cards */}
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
+                  <div className={`p-2.5 rounded-xl border transition-all ${
+                    currentPhaseNumber === 1 
+                      ? 'bg-brand-cyan/20 border-brand-cyan text-white shadow-md shadow-brand-cyan/10 ring-1 ring-brand-cyan/50' 
+                      : currentPhaseNumber > 1
+                      ? 'bg-panel/40 border-brand-green/40 text-brand-green/80'
+                      : 'bg-panel/20 border-border-custom/20 text-text-dim opacity-60'
+                  }`}>
+                    <div className="flex justify-between items-center font-black mb-1">
+                      <span>💨 مرحلة 1: بلاور فقط</span>
+                      {currentPhaseNumber > 1 && <span className="text-[10px] bg-brand-green/20 text-brand-green px-1.5 py-0.2 rounded">تمت</span>}
+                      {currentPhaseNumber === 1 && <span className="text-[10px] bg-brand-cyan/30 text-brand-cyan px-1.5 py-0.2 rounded animate-pulse">جاري</span>}
+                    </div>
+                    <div className="text-[10px] font-mono text-text-dim">00:00 - 06:00 (6 دقائق)</div>
+                  </div>
+
+                  <div className={`p-2.5 rounded-xl border transition-all ${
+                    currentPhaseNumber === 2 
+                      ? 'bg-brand-cyan/20 border-brand-cyan text-white shadow-md shadow-brand-cyan/10 ring-1 ring-brand-cyan/50' 
+                      : currentPhaseNumber > 2
+                      ? 'bg-panel/40 border-brand-green/40 text-brand-green/80'
+                      : 'bg-panel/20 border-border-custom/20 text-text-dim opacity-60'
+                  }`}>
+                    <div className="flex justify-between items-center font-black mb-1">
+                      <span>💨🌊 مرحلة 2: بلاور + طلمبة</span>
+                      {currentPhaseNumber > 2 && <span className="text-[10px] bg-brand-green/20 text-brand-green px-1.5 py-0.2 rounded">تمت</span>}
+                      {currentPhaseNumber === 2 && <span className="text-[10px] bg-brand-cyan/30 text-brand-cyan px-1.5 py-0.2 rounded animate-pulse">جاري</span>}
+                    </div>
+                    <div className="text-[10px] font-mono text-text-dim">06:00 - 10:00 (4 دقائق)</div>
+                  </div>
+
+                  <div className={`p-2.5 rounded-xl border transition-all ${
+                    currentPhaseNumber === 3 
+                      ? 'bg-brand-cyan/20 border-brand-cyan text-white shadow-md shadow-brand-cyan/10 ring-1 ring-brand-cyan/50' 
+                      : currentPhaseNumber > 3
+                      ? 'bg-panel/40 border-brand-green/40 text-brand-green/80'
+                      : 'bg-panel/20 border-border-custom/20 text-text-dim opacity-60'
+                  }`}>
+                    <div className="flex justify-between items-center font-black mb-1">
+                      <span>🌊 مرحلة 3: طلمبة غسيل فقط</span>
+                      {currentPhaseNumber > 3 && <span className="text-[10px] bg-brand-green/20 text-brand-green px-1.5 py-0.2 rounded">تمت</span>}
+                      {currentPhaseNumber === 3 && <span className="text-[10px] bg-brand-cyan/30 text-brand-cyan px-1.5 py-0.2 rounded animate-pulse">جاري</span>}
+                    </div>
+                    <div className="text-[10px] font-mono text-text-dim">10:00 - 20:00 (10 دقائق)</div>
+                  </div>
+                </div>
+
+                {/* Equipment Specific Operating Times & Status (أزمنة تشغيل البلاور وطلمبة الغسيل) */}
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 pt-1">
+                  {/* BLOWER TIMER BOX */}
+                  <div className="bg-panel/90 border border-brand-amber/40 rounded-xl p-3 shadow-md space-y-2">
+                    <div className="flex items-center justify-between border-b border-brand-amber/20 pb-2">
+                      <div className="flex items-center gap-2">
+                        <span className="text-base p-1 bg-brand-amber/15 rounded-lg text-brand-amber">💨</span>
+                        <div>
+                          <span className="text-[10px] text-text-dim font-bold block">معدات الهواء (البلاور):</span>
+                          <strong className="text-xs font-black text-brand-amber">
+                            {u.backwashBlowerName || 'بلاور رقم 1 / 2'}
+                          </strong>
+                        </div>
+                      </div>
+                      <span className={`text-[10px] font-black px-2 py-0.5 rounded-full border ${
+                        isBlowerActive 
+                          ? 'bg-brand-amber/20 text-brand-amber border-brand-amber/40 animate-pulse' 
+                          : 'bg-panel-alt text-text-dim border-border-custom/40'
+                      }`}>
+                        {isBlowerActive ? 'نشط (يعمل الآن 💨)' : 'متوقف (انتهت فترة عمله ⏹️)'}
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-3 gap-2 text-center text-xs font-mono">
+                      <div className="bg-black/40 p-1.5 rounded-lg border border-border-custom/20">
+                        <span className="text-[9px] text-text-dim font-sans block">المدة المطلوبة</span>
+                        <strong className="text-white font-bold">10:00 د</strong>
+                      </div>
+                      <div className="bg-black/40 p-1.5 rounded-lg border border-border-custom/20">
+                        <span className="text-[9px] text-text-dim font-sans block">المنقضي</span>
+                        <strong className="text-brand-amber font-bold">
+                          {blowerElMin}:{blowerElSec < 10 ? `0${blowerElSec}` : blowerElSec}
+                        </strong>
+                      </div>
+                      <div className="bg-black/40 p-1.5 rounded-lg border border-border-custom/20">
+                        <span className="text-[9px] text-text-dim font-sans block">المتبقي</span>
+                        <strong className="text-white font-bold">
+                          {blowerRemMin}:{blowerRemSec < 10 ? `0${blowerRemSec}` : blowerRemSec}
+                        </strong>
+                      </div>
+                    </div>
+
+                    {/* Blower Progress Bar */}
+                    <div className="space-y-0.5">
+                      <div className="flex justify-between text-[9px] font-mono text-text-dim">
+                        <span>جدول البلاور: من دقيقة 0:00 إلى 10:00</span>
+                        <span>{blowerProgress.toFixed(0)}%</span>
+                      </div>
+                      <div className="w-full bg-black/40 h-1.5 rounded-full overflow-hidden border border-brand-amber/20">
+                        <div 
+                          className="bg-brand-amber h-full rounded-full transition-all duration-300"
+                          style={{ width: `${blowerProgress}%` }}
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* WASH PUMP TIMER BOX */}
+                  <div className="bg-panel/90 border border-brand-blue/40 rounded-xl p-3 shadow-md space-y-2">
+                    <div className="flex items-center justify-between border-b border-brand-blue/20 pb-2">
+                      <div className="flex items-center gap-2">
+                        <span className="text-base p-1 bg-brand-blue/15 rounded-lg text-brand-blue">🌊</span>
+                        <div>
+                          <span className="text-[10px] text-text-dim font-bold block">معدات المياه (طلمبة الغسيل):</span>
+                          <strong className="text-xs font-black text-brand-blue">
+                            {u.backwashWashPumpName || 'طلمبة غسيل رقم 1 / 2'}
+                          </strong>
+                        </div>
+                      </div>
+                      <span className={`text-[10px] font-black px-2 py-0.5 rounded-full border ${
+                        isPumpWaiting
+                          ? 'bg-brand-amber/15 text-brand-amber border-brand-amber/30'
+                          : isPumpActive 
+                          ? 'bg-brand-blue/20 text-brand-blue border-brand-blue/40 animate-pulse' 
+                          : 'bg-panel-alt text-text-dim border-border-custom/40'
+                      }`}>
+                        {isPumpWaiting 
+                          ? 'في الانتظار ⏳ (تبدأ د6)' 
+                          : isPumpActive 
+                          ? 'نشطة (تعمل الآن 🌊)' 
+                          : 'متوقفة (انتهى الغسيل ⏹️)'}
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-3 gap-2 text-center text-xs font-mono">
+                      <div className="bg-black/40 p-1.5 rounded-lg border border-border-custom/20">
+                        <span className="text-[9px] text-text-dim font-sans block">المدة المطلوبة</span>
+                        <strong className="text-white font-bold">14:00 د</strong>
+                      </div>
+                      <div className="bg-black/40 p-1.5 rounded-lg border border-border-custom/20">
+                        <span className="text-[9px] text-text-dim font-sans block">المنقضي</span>
+                        <strong className="text-brand-blue font-bold">
+                          {pumpElMin}:{pumpElSec < 10 ? `0${pumpElSec}` : pumpElSec}
+                        </strong>
+                      </div>
+                      <div className="bg-black/40 p-1.5 rounded-lg border border-border-custom/20">
+                        <span className="text-[9px] text-text-dim font-sans block">المتبقي</span>
+                        <strong className="text-white font-bold">
+                          {pumpRemMin}:{pumpRemSec < 10 ? `0${pumpRemSec}` : pumpRemSec}
+                        </strong>
+                      </div>
+                    </div>
+
+                    {/* Wash Pump Progress Bar */}
+                    <div className="space-y-0.5">
+                      <div className="flex justify-between text-[9px] font-mono text-text-dim">
+                        <span>جدول الطلمبة: من دقيقة 06:00 إلى 20:00</span>
+                        <span>{washPumpProgress.toFixed(0)}%</span>
+                      </div>
+                      <div className="w-full bg-black/40 h-1.5 rounded-full overflow-hidden border border-brand-blue/20">
+                        <div 
+                          className="bg-brand-blue h-full rounded-full transition-all duration-300"
+                          style={{ width: `${washPumpProgress}%` }}
+                        />
+                      </div>
+                    </div>
+                  </div>
+                </div>
               </div>
-            ))}
-          </div>
+            );
+          })}
         </div>
       )}
 
