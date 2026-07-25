@@ -34,7 +34,8 @@ import {
   AlertTriangle,
   FlaskConical,
   Flame,
-  Edit3
+  Edit3,
+  RefreshCw
 } from 'lucide-react';
 import { 
   collection, 
@@ -66,6 +67,7 @@ import { AdminReportTab } from './components/AdminReportTab';
 import { BackupRestoreTab } from './components/BackupRestoreTab';
 import { LoginScreen } from './components/LoginScreen';
 import { processBackwashAutomationForStation } from './lib/backwashAutomation';
+import { processDailyPumpRotation, rotatePumpsForType } from './lib/pumpRotation';
 
 const logoUrl = new URL('./assets/images/hcww_logo_icon_1783489841266.jpg', import.meta.url).href;
 
@@ -210,11 +212,12 @@ export default function App() {
     return () => unsubscribe();
   }, []);
 
-  // Continuous background timer for Filter Backwash Automation (Blower & Wash Pump sequences)
+  // Continuous background timer for Filter Backwash Automation & 24h Daily Pump Rotation
   useEffect(() => {
     if (!selectedStationId) return;
     const interval = setInterval(() => {
       processBackwashAutomationForStation(selectedStationId);
+      processDailyPumpRotation(selectedStationId);
     }, 2000);
     return () => clearInterval(interval);
   }, [selectedStationId]);
@@ -1916,6 +1919,54 @@ export default function App() {
 
       {activeTab === 'control' && (
         <>
+          {/* 24-Hour Raw Pump Rotation Banner */}
+          {(() => {
+            const activeRawPump = pumps.find(p => p.status === 'running');
+            const validRawPumps = pumps.filter(p => p.status !== 'maintenance' && p.status !== 'out_of_service');
+            const nextRawPump = activeRawPump && validRawPumps.length > 1
+              ? validRawPumps[(validRawPumps.findIndex(p => p.id === activeRawPump.id) + 1) % validRawPumps.length]
+              : validRawPumps[0];
+
+            return (
+              <div className="bg-panel-alt border border-brand-cyan/40 rounded-xl p-3.5 mb-5 flex flex-wrap items-center justify-between gap-3 shadow-md no-print">
+                <div className="flex items-center gap-3">
+                  <div className="bg-brand-cyan/20 text-brand-cyan p-2.5 rounded-xl border border-brand-cyan/30">
+                    <RefreshCw className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-xs font-black text-white">🔄 نظام التناوب اليومي للطلمبات العكرة (24 ساعة)</span>
+                      <span className="text-[10px] font-bold bg-brand-cyan/15 text-brand-cyan px-2 py-0.5 rounded border border-brand-cyan/30">
+                        تبديل آلي يومياً الساعة 08:00 صباحاً 🕒
+                      </span>
+                    </div>
+                    <p className="text-xs text-text-dim mt-1">
+                      الطلمبة العكرة العاملة حالياً: <strong className="text-brand-green">{activeRawPump ? activeRawPump.name : 'لا توجد طلمبة تعمل'}</strong>
+                      {validRawPumps.length > 1 && nextRawPump && (
+                        <span className="mr-3">| الطلمبة التالية في التناوب: <strong className="text-brand-cyan underline">{nextRawPump.name}</strong></span>
+                      )}
+                    </p>
+                  </div>
+                </div>
+
+                <button
+                  onClick={async () => {
+                    const res = await rotatePumpsForType(selectedStationId, 'raw');
+                    if (res.success) {
+                      logUserActivity('update', 'تشغيل الطلمبات العكرة', `تبديل يدوياً بالتناوب إلى: ${res.nextPumpName}`);
+                    } else {
+                      alert(res.message);
+                    }
+                  }}
+                  className="btn bg-brand-cyan/20 hover:bg-brand-cyan/30 text-brand-cyan border border-brand-cyan/40 flex items-center gap-2 text-xs font-bold px-3.5 py-2 rounded-lg cursor-pointer transition-all"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  تبديل الطلمبة العكرة الآن بالتناوب
+                </button>
+              </div>
+            );
+          })()}
+
           <div className="flex flex-wrap gap-3 mb-6 no-print">
             <button onClick={handleAddPump} className="btn bg-brand-cyan text-[#0d2530] flex items-center gap-2 text-sm font-bold px-4 py-2 rounded-md cursor-pointer"><Plus className="w-4 h-4" /> إضافة طلمبة عكرة جديدة</button>
             <button onClick={handleExportDailySheetCsv} className="btn bg-brand-green text-[#072412] flex items-center gap-2 text-sm font-bold px-4 py-2 rounded-md cursor-pointer"><Download className="w-4 h-4" /> تصدير مخطط التشغيل اليومي (CSV)</button>

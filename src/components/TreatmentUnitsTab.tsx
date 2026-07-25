@@ -29,7 +29,7 @@ import {
 } from 'firebase/firestore';
 import { db } from '../firebase';
 import { TreatmentUnit, Pump } from '../types';
-import { processBackwashAutomationForStation, formatLastBackwashDateTime } from '../lib/backwashAutomation';
+import { processBackwashAutomationForStation, formatLastBackwashDateTime, isSpecialBackwashStation } from '../lib/backwashAutomation';
 
 interface TreatmentUnitsTabProps {
   stationName: string;
@@ -968,10 +968,15 @@ export function TreatmentUnitsTab({ stationName, setErrorMessage, selectedStatio
                       <span className="relative inline-flex rounded-full h-4 w-4 bg-brand-cyan"></span>
                     </span>
                     <div>
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
                         <span className="text-[10px] uppercase tracking-wider font-extrabold text-brand-cyan/80 bg-brand-cyan/15 px-2 py-0.5 rounded border border-brand-cyan/30">
                           غسيل عكسي نشط الآن 🌊
                         </span>
+                        {isSpecialBackwashStation(stationName) && (
+                          <span className="text-[10px] font-black text-brand-amber bg-brand-amber/15 border border-brand-amber/30 px-2 py-0.5 rounded animate-pulse">
+                            ⚡ خاص بمحطة ({stationName}): تم إيقاف طلمبتي العكرة والمرشحة تلقائياً أثناء الغسيل
+                          </span>
+                        )}
                         <span className="text-xs font-mono font-bold text-text-dim">
                           بدء: <strong className="text-white">{u.backwashStartTime || '—'}</strong>
                         </span>

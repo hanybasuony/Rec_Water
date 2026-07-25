@@ -1,6 +1,12 @@
-import { collection, doc, getDocs, setDoc, updateDoc } from 'firebase/firestore';
+import { collection, doc, getDoc, getDocs, setDoc, updateDoc } from 'firebase/firestore';
 import { db } from '../firebase';
 import { TreatmentUnit, Pump } from '../types';
+
+export function isSpecialBackwashStation(stationName?: string | null): boolean {
+  if (!stationName) return false;
+  const name = stationName.trim();
+  return name.includes('البياض') || name.includes('المندورة') || name.includes('النوايجة');
+}
 
 export function formatLastBackwashDateTime(
   lastBackwashTime?: string | null,
@@ -35,6 +41,10 @@ export async function processBackwashAutomationForStation(selectedStationId: str
   const nowMs = Date.now();
 
   try {
+    const stationSnap = await getDoc(doc(db, 'stations', selectedStationId));
+    const stationName = stationSnap.exists() ? (stationSnap.data()?.name || '') : '';
+    const isSpecialStation = isSpecialBackwashStation(stationName);
+
     const unitsSnap = await getDocs(collection(db, 'stations', selectedStationId, 'treatmentUnits'));
     if (unitsSnap.empty) return;
 
@@ -85,7 +95,118 @@ export async function processBackwashAutomationForStation(selectedStationId: str
           });
         }
       }
+
+      // For special stations (البياض، المندورة، النوايجة): Restart raw and filtered pumps when filter backwash completes / returns to service
+      if (isSpecialStation) {
+        // 1. Restart Raw Water Pumps
+        const rawPumpsSnap = await getDocs(collection(db, 'stations', selectedStationId, 'pumps'));
+        if (!rawPumpsSnap.empty) {
+          const pausedRaw = rawPumpsSnap.docs.filter(d => d.data().wasPausedForBackwash === true);
+          if (pausedRaw.length > 0) {
+            for (const pDoc of pausedRaw) {
+              await updateDoc(doc(db, 'stations', selectedStationId, 'pumps', pDoc.id), {
+                status: 'running',
+                currentStart: nowMs,
+                wasPausedForBackwash: false
+              });
+              const evtId = uid();
+              await setDoc(doc(db, 'stations', selectedStationId, 'events', evtId), {
+                id: evtId,
+                pumpId: pDoc.id,
+                pumpName: pDoc.data().name,
+                type: 'start',
+                timestamp: nowMs,
+                operator: 'آلي (إعادة الخدمة بعد الغسيل)',
+                note: `إعادة تشغيل آلي لطلمبة العكرة بعد اكتمال الغسيل العكسي واستعادة الخدمة (خاص بمحطة ${stationName})`
+              });
+            }
+          }
+        }
+
+        // 2. Restart Filtered Water Pumps
+        const filteredPumpsSnap = await getDocs(collection(db, 'stations', selectedStationId, 'filteredPumps'));
+        if (!filteredPumpsSnap.empty) {
+          const pausedFiltered = filteredPumpsSnap.docs.filter(d => d.data().wasPausedForBackwash === true);
+          if (pausedFiltered.length > 0) {
+            for (const pDoc of pausedFiltered) {
+              await updateDoc(doc(db, 'stations', selectedStationId, 'filteredPumps', pDoc.id), {
+                status: 'running',
+                currentStart: nowMs,
+                wasPausedForBackwash: false
+              });
+              const evtId = uid();
+              await setDoc(doc(db, 'stations', selectedStationId, 'filteredEvents', evtId), {
+                id: evtId,
+                pumpId: pDoc.id,
+                pumpName: pDoc.data().name,
+                type: 'start',
+                timestamp: nowMs,
+                operator: 'آلي (إعادة الخدمة بعد الغسيل)',
+                note: `إعادة تشغيل آلي لطلمبة المرشحة بعد اكتمال الغسيل العكسي واستعادة الخدمة (خاص بمحطة ${stationName})`
+              });
+            }
+          }
+        }
+      }
+
       return;
+    }
+
+    // Special stations (البياض، المندورة، النوايجة): Stop raw and filtered pumps while backwashing is active
+    if (isSpecialStation) {
+      // 1. Pause Raw Water Pumps
+      const rawPumpsSnap = await getDocs(collection(db, 'stations', selectedStationId, 'pumps'));
+      if (!rawPumpsSnap.empty) {
+        for (const pDoc of rawPumpsSnap.docs) {
+          const pData = pDoc.data() as Pump;
+          if (pData.status === 'running') {
+            const runSec = pData.currentStart ? (nowMs - pData.currentStart) / 1000 : 0;
+            await updateDoc(doc(db, 'stations', selectedStationId, 'pumps', pDoc.id), {
+              status: 'stopped',
+              totalSeconds: (pData.totalSeconds || 0) + runSec,
+              currentStart: null,
+              wasPausedForBackwash: true
+            });
+            const evtId = uid();
+            await setDoc(doc(db, 'stations', selectedStationId, 'events', evtId), {
+              id: evtId,
+              pumpId: pDoc.id,
+              pumpName: pData.name,
+              type: 'stop',
+              timestamp: nowMs,
+              operator: 'آلي (غسيل عكسي)',
+              note: `إيقاف آلي لطلمبة العكرة أثناء عملية الغسيل العكسي للمرشح (خاص بمحطة ${stationName})`
+            });
+          }
+        }
+      }
+
+      // 2. Pause Filtered Water Pumps
+      const filteredPumpsSnap = await getDocs(collection(db, 'stations', selectedStationId, 'filteredPumps'));
+      if (!filteredPumpsSnap.empty) {
+        for (const pDoc of filteredPumpsSnap.docs) {
+          const pData = pDoc.data() as Pump;
+          if (pData.status === 'running') {
+            const runSec = pData.currentStart ? (nowMs - pData.currentStart) / 1000 : 0;
+            await updateDoc(doc(db, 'stations', selectedStationId, 'filteredPumps', pDoc.id), {
+              status: 'stopped',
+              totalSeconds: (pData.totalSeconds || 0) + runSec,
+              currentStart: null,
+              wasPausedForBackwash: true
+            });
+            const evtId = uid();
+            await setDoc(doc(db, 'stations', selectedStationId, 'filteredEvents', evtId), {
+              id: evtId,
+              pumpId: pDoc.id,
+              pumpName: pData.name,
+              type: 'stop',
+              timestamp: nowMs,
+              operator: 'آلي (غسيل عكسي)',
+              note: `إيقاف آلي لطلمبة المرشحة أثناء عملية الغسيل العكسي للمرشح (خاص بمحطة ${stationName})`
+            });
+          }
+        }
+      }
     }
 
     const blowers = allEquip.filter(p => p.name.includes('بلاور') || p.name.toLowerCase().includes('blower'));

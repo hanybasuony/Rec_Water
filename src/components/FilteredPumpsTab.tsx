@@ -15,8 +15,10 @@ import {
   Printer, 
   FileDown, 
   Eye,
-  PlusCircle
+  PlusCircle,
+  RefreshCw
 } from 'lucide-react';
+import { rotatePumpsForType } from '../lib/pumpRotation';
 import { 
   collection, 
   doc, 
@@ -755,6 +757,54 @@ export function FilteredPumpsTab({
 
   return (
     <>
+      {/* 24-Hour Filtered Pump Rotation Banner */}
+      {(() => {
+        const activeFilteredPump = pumps.find(p => p.status === 'running');
+        const validFilteredPumps = pumps.filter(p => p.status !== 'maintenance' && p.status !== 'out_of_service');
+        const nextFilteredPump = activeFilteredPump && validFilteredPumps.length > 1
+          ? validFilteredPumps[(validFilteredPumps.findIndex(p => p.id === activeFilteredPump.id) + 1) % validFilteredPumps.length]
+          : validFilteredPumps[0];
+
+        return (
+          <div className="bg-panel-alt border border-brand-green/40 rounded-xl p-3.5 mb-5 flex flex-wrap items-center justify-between gap-3 shadow-md no-print" dir="rtl">
+            <div className="flex items-center gap-3">
+              <div className="bg-brand-green/20 text-brand-green p-2.5 rounded-xl border border-brand-green/30">
+                <RefreshCw className="w-5 h-5" />
+              </div>
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-xs font-black text-white">🔄 نظام التناوب اليومي للطلمبات المرشحة (24 ساعة)</span>
+                  <span className="text-[10px] font-bold bg-brand-green/15 text-brand-green px-2 py-0.5 rounded border border-brand-green/30">
+                    تبديل آلي يومياً الساعة 08:00 صباحاً 🕒
+                  </span>
+                </div>
+                <p className="text-xs text-text-dim mt-1">
+                  الطلمبة المرشحة العاملة حالياً: <strong className="text-brand-green">{activeFilteredPump ? activeFilteredPump.name : 'لا توجد طلمبة تعمل'}</strong>
+                  {validFilteredPumps.length > 1 && nextFilteredPump && (
+                    <span className="mr-3">| الطلمبة التالية في التناوب: <strong className="text-brand-green underline">{nextFilteredPump.name}</strong></span>
+                  )}
+                </p>
+              </div>
+            </div>
+
+            <button
+              onClick={async () => {
+                const res = await rotatePumpsForType(selectedStationId, 'filtered');
+                if (res.success) {
+                  (window as any).logUserActivity?.('update', 'تشغيل الطلمبات المرشحة', `تبديل يدوياً بالتناوب إلى: ${res.nextPumpName}`);
+                } else {
+                  alert(res.message);
+                }
+              }}
+              className="btn bg-brand-green/20 hover:bg-brand-green/30 text-brand-green border border-brand-green/40 flex items-center gap-2 text-xs font-bold px-3.5 py-2 rounded-lg cursor-pointer transition-all"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              تبديل الطلمبة المرشحة الآن بالتناوب
+            </button>
+          </div>
+        );
+      })()}
+
       <div className="flex flex-wrap gap-3 mb-6 no-print" dir="rtl">
         <button onClick={handleAddPump} className="btn bg-brand-cyan text-[#0d2530] flex items-center gap-2 text-sm font-bold px-4 py-2 rounded-md cursor-pointer"><Plus className="w-4 h-4" /> إضافة طلمبة مرشحة جديدة</button>
         <button onClick={handleExportDailySheetCsv} className="btn bg-brand-green text-[#072412] flex items-center gap-2 text-sm font-bold px-4 py-2 rounded-md cursor-pointer"><Download className="w-4 h-4" /> تصدير مخطط التشغيل اليومي (CSV)</button>
