@@ -31,7 +31,8 @@ import {
   AlumLiftingPump, 
   AlumRawTank, 
   AlumSolutionTank, 
-  AlumEvent 
+  AlumEvent,
+  UserPermissions
 } from '../types';
 
 function uid(): string {
@@ -42,13 +43,13 @@ function renderOdometer(seconds: number) {
   const hours = seconds / 3600;
   const [intPart, decPart] = hours.toFixed(1).split('.');
   return (
-    <div className="flex items-center gap-[1.5px] bg-[#0c0f12] border border-[#040608] rounded-lg p-1.5 shadow-inner w-fit font-mono text-base" style={{ direction: 'ltr' }}>
+    <div className="flex items-center gap-[1.5px] bg-slate-900 border border-slate-700 rounded-md px-1.5 py-1 shadow-inner w-fit font-mono tabular-nums text-xs" style={{ direction: 'ltr' }}>
       {intPart.padStart(5, '0').split('').map((char, idx) => (
-        <span key={idx} className="bg-[#181c20] text-[#d7f5e2] text-center font-extrabold rounded-sm border-r border-black/30 w-[16px] text-[14px]">{char}</span>
+        <span key={idx} className="bg-slate-800 text-emerald-300 text-center font-extrabold rounded-sm border-r border-slate-700 w-[13px] text-[11px]">{char}</span>
       ))}
-      <span className="text-gray-500 font-bold self-end pb-0.5 px-0.5">.</span>
-      <span className="bg-[#181c20] text-brand-red text-center font-extrabold rounded-sm w-[16px] text-[14px]">{decPart}</span>
-      <span className="text-text-dim font-sans self-center pl-1.5 pr-0.5 select-none text-[11px]">ساعة</span>
+      <span className="text-slate-400 font-bold self-end pb-0.5 px-0.5">.</span>
+      <span className="bg-slate-800 text-rose-400 text-center font-extrabold rounded-sm w-[13px] text-[11px]">{decPart}</span>
+      <span className="text-slate-300 font-sans self-center pl-1 pr-0.5 select-none text-[10px]">س</span>
     </div>
   );
 }
@@ -58,9 +59,13 @@ interface AlumHouseTabProps {
   stationName: string;
   setErrorMessage: (msg: string) => void;
   selectedStationId: string;
+  permissions?: UserPermissions;
 }
 
-export function AlumHouseTab({ operator, stationName, setErrorMessage, selectedStationId }: AlumHouseTabProps) {
+export function AlumHouseTab({ operator, stationName, setErrorMessage, selectedStationId, permissions }: AlumHouseTabProps) {
+  const canTogglePumps = permissions?.actions.togglePumps ?? true;
+  const canAddDelete = permissions?.actions.addDeleteEquipment ?? true;
+  const canEditSpecs = permissions?.actions.editEquipmentSpecs ?? true;
   const [dosingPumps, setDosingPumps] = useState<AlumDosingPump[]>([]);
   const [liftingPumps, setLiftingPumps] = useState<AlumLiftingPump[]>([]);
   const [rawTanks, setRawTanks] = useState<AlumRawTank[]>([]);
@@ -202,6 +207,10 @@ export function AlumHouseTab({ operator, stationName, setErrorMessage, selectedS
 
   // Start / Stop Dosing Pump
   const handleToggleDosingPump = async (pump: AlumDosingPump) => {
+    if (!canTogglePumps) {
+      setErrorMessage('ليس لديك صلاحية لتشغيل أو إيقاف طلمبات الشبة');
+      return;
+    }
     const nowMs = Date.now();
     if (pump.status === 'running') {
       setStopPumpModal({ id: pump.id, name: pump.name, category: 'dosing' });
@@ -218,6 +227,10 @@ export function AlumHouseTab({ operator, stationName, setErrorMessage, selectedS
 
   // Start / Stop Lifting Pump
   const handleToggleLiftingPump = async (pump: AlumLiftingPump) => {
+    if (!canTogglePumps) {
+      setErrorMessage('ليس لديك صلاحية لتشغيل أو إيقاف طلمبات الشبة');
+      return;
+    }
     const nowMs = Date.now();
     if (pump.status === 'running') {
       setStopPumpModal({ id: pump.id, name: pump.name, category: 'lifting' });
@@ -234,7 +247,7 @@ export function AlumHouseTab({ operator, stationName, setErrorMessage, selectedS
 
   // Confirm Stop Pump
   const confirmStopPump = async () => {
-    if (!stopPumpModal) return;
+    if (!canTogglePumps || !stopPumpModal) return;
     const nowMs = Date.now();
     const collectionName = stopPumpModal.category === 'dosing' ? 'alumDosingPumps' : 'alumLiftingPumps';
     const pumpsList = stopPumpModal.category === 'dosing' ? dosingPumps : liftingPumps;
@@ -259,6 +272,10 @@ export function AlumHouseTab({ operator, stationName, setErrorMessage, selectedS
 
   // Toggle Solution Tank Mixer
   const handleToggleMixer = async (tank: AlumSolutionTank) => {
+    if (!canTogglePumps) {
+      setErrorMessage('ليس لديك صلاحية لتشغيل أو إيقاف خلاطات الشبة');
+      return;
+    }
     const newStatus = tank.mixerStatus === 'running' ? 'stopped' : 'running';
     await updateDoc(doc(db, 'stations', selectedStationId, 'alumSolutionTanks', tank.id), {
       mixerStatus: newStatus
@@ -271,6 +288,10 @@ export function AlumHouseTab({ operator, stationName, setErrorMessage, selectedS
 
   // Handle Add Item
   const handleAddItem = async () => {
+    if (!canAddDelete) {
+      setErrorMessage('ليس لديك صلاحية لإضافة أو حذف المعدات والخزانات');
+      return;
+    }
     if (!newName.trim()) {
       setErrorMessage('يرجى كتابة اسم أو رقم الوحدة');
       return;
@@ -343,7 +364,7 @@ export function AlumHouseTab({ operator, stationName, setErrorMessage, selectedS
 
   // Delete Item
   const confirmDeleteItem = async () => {
-    if (!deleteModal) return;
+    if (!canAddDelete || !deleteModal) return;
     await deleteDoc(doc(db, 'stations', selectedStationId, deleteModal.collectionName, deleteModal.id));
     await logAlumEvent(deleteModal.id, deleteModal.name, 'dosing', 'delete', `حذف وحدت/خزان (${deleteModal.name}) من عنبر الشبة`);
     setDeleteModal(null);
@@ -356,106 +377,119 @@ export function AlumHouseTab({ operator, stationName, setErrorMessage, selectedS
   const totalSolutionLiters = solutionTanks.reduce((sum, t) => sum + (t.currentLiters || 0), 0);
 
   return (
-    <div className="space-y-8 animate-fadeIn text-right" dir="rtl">
+    <div className="space-y-3 text-right" dir="rtl">
       {/* Header Banner */}
-      <div className="bg-gradient-to-r from-[#0c262a] via-[#0f3034] to-[#091b1e] border border-teal-500/30 rounded-2xl p-5 shadow-2xl relative overflow-hidden">
-        <div className="absolute top-0 left-0 w-64 h-64 bg-teal-500/10 rounded-full blur-3xl pointer-events-none" />
-        <div className="flex flex-wrap items-center justify-between gap-4 relative z-10">
-          <div className="flex items-center gap-3.5">
-            <div className="p-3 bg-teal-500/20 border border-teal-500/40 rounded-xl text-teal-400 shadow-lg">
-              <FlaskConical className="w-7 h-7 animate-pulse" />
+      <div className="bg-gradient-to-b from-teal-50/50 via-white to-white border border-teal-200 border-t-[3px] border-t-teal-600 rounded-xl p-3.5 shadow-2xs">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <div className="p-2 bg-teal-600 text-white rounded-lg shadow-2xs">
+              <FlaskConical className="w-5 h-5" />
             </div>
             <div>
-              <h1 className="text-xl sm:text-2xl font-black text-white flex items-center gap-2">
+              <h1 className="text-base sm:text-lg font-extrabold text-slate-900 flex flex-wrap items-center gap-2">
                 عنبر الشبة
-                <span className="text-xs bg-teal-500/20 text-teal-300 border border-teal-500/40 px-2.5 py-0.5 rounded-full font-bold">
+                <span className="text-[11px] bg-teal-100/80 text-teal-900 border border-teal-200 px-2 py-0.5 rounded font-bold">
                   محطة {stationName}
                 </span>
               </h1>
-              <p className="text-xs text-text-dim mt-1 font-medium">
+              <p className="text-[11px] text-slate-600 mt-0.5 font-medium">
                 إدارة وحقن الشبة: طلمبات الحقن، طلمبات الرفع، خزانات الشبة الخام وخزانات محلول التحضير
               </p>
             </div>
           </div>
 
-          <button
-            onClick={() => {
-              setShowAddModal(true);
-              setAddCategory('dosing');
-            }}
-            className="flex items-center gap-2 bg-teal-500 hover:bg-teal-400 text-slate-950 font-black px-4 py-2.5 rounded-xl transition-all shadow-lg shadow-teal-500/20 cursor-pointer text-xs sm:text-sm"
-          >
-            <Plus className="w-4 h-4" />
-            إضافة وحدة / خزان جديد
-          </button>
+          {canAddDelete && (
+            <button
+              onClick={() => {
+                setShowAddModal(true);
+                setAddCategory('dosing');
+              }}
+              className="flex items-center gap-1.5 bg-teal-700 hover:bg-teal-800 text-white font-bold px-3 py-1.5 rounded-lg transition-colors shadow-xs cursor-pointer text-xs"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              إضافة وحدة / خزان جديد
+            </button>
+          )}
         </div>
 
         {/* Quick KPI Cards Grid */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-5 pt-4 border-t border-teal-500/20">
-          <div className="bg-panel/80 p-3 rounded-xl border border-teal-500/20 flex items-center justify-between">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 mt-3 pt-3 border-t border-teal-200/70">
+          <div className="bg-gradient-to-b from-teal-50/85 via-white to-white p-2.5 rounded-lg border border-teal-200 border-t-2 border-t-teal-600 flex items-center justify-between shadow-2xs">
             <div>
-              <div className="text-[10px] text-text-dim font-bold">طلمبات الحقن بالخدمة</div>
-              <div className="text-lg font-black text-teal-400 font-mono mt-0.5">
+              <div className="text-[10px] text-slate-600 font-bold">طلمبات الحقن بالخدمة</div>
+              <div className="text-base font-extrabold text-teal-800 font-mono tabular-nums mt-0.5">
                 {activeDosingCount} / {dosingPumps.length}
               </div>
             </div>
-            <Droplet className="w-5 h-5 text-teal-400/80" />
+            <div className="p-1.5 bg-teal-600 text-white rounded-md shrink-0">
+              <Droplet className="w-4 h-4" />
+            </div>
           </div>
 
-          <div className="bg-panel/80 p-3 rounded-xl border border-blue-500/20 flex items-center justify-between">
+          <div className="bg-gradient-to-b from-sky-50/85 via-white to-white p-2.5 rounded-lg border border-sky-200 border-t-2 border-t-sky-600 flex items-center justify-between shadow-2xs">
             <div>
-              <div className="text-[10px] text-text-dim font-bold">طلمبات الرفع بالخدمة</div>
-              <div className="text-lg font-black text-blue-400 font-mono mt-0.5">
+              <div className="text-[10px] text-slate-600 font-bold">طلمبات الرفع بالخدمة</div>
+              <div className="text-base font-extrabold text-sky-800 font-mono tabular-nums mt-0.5">
                 {activeLiftingCount} / {liftingPumps.length}
               </div>
             </div>
-            <Activity className="w-5 h-5 text-blue-400/80" />
+            <div className="p-1.5 bg-sky-600 text-white rounded-md shrink-0">
+              <Activity className="w-4 h-4" />
+            </div>
           </div>
 
-          <div className="bg-panel/80 p-3 rounded-xl border border-amber-500/20 flex items-center justify-between">
+          <div className="bg-gradient-to-b from-amber-50/85 via-white to-white p-2.5 rounded-lg border border-amber-200 border-t-2 border-t-amber-500 flex items-center justify-between shadow-2xs">
             <div>
-              <div className="text-[10px] text-text-dim font-bold">إجمالي الشبة الخام المتاحة</div>
-              <div className="text-lg font-black text-amber-400 font-mono mt-0.5">
+              <div className="text-[10px] text-slate-600 font-bold">إجمالي الشبة الخام المتاحة</div>
+              <div className="text-base font-extrabold text-amber-800 font-mono tabular-nums mt-0.5">
                 {totalRawVolume.toFixed(1)} م³
               </div>
             </div>
-            <Beaker className="w-5 h-5 text-amber-400/80" />
+            <div className="p-1.5 bg-amber-500 text-white rounded-md shrink-0">
+              <Beaker className="w-4 h-4" />
+            </div>
           </div>
 
-          <div className="bg-panel/80 p-3 rounded-xl border border-emerald-500/20 flex items-center justify-between">
+          <div className="bg-gradient-to-b from-emerald-50/85 via-white to-white p-2.5 rounded-lg border border-emerald-200 border-t-2 border-t-emerald-600 flex items-center justify-between shadow-2xs">
             <div>
-              <div className="text-[10px] text-text-dim font-bold">محلول الشبة الجاهز</div>
-              <div className="text-lg font-black text-emerald-400 font-mono mt-0.5">
+              <div className="text-[10px] text-slate-600 font-bold">محلول الشبة الجاهز</div>
+              <div className="text-base font-extrabold text-emerald-800 font-mono tabular-nums mt-0.5">
                 {totalSolutionLiters.toLocaleString('ar-EG')} لتر
               </div>
             </div>
-            <FlaskConical className="w-5 h-5 text-emerald-400/80" />
+            <div className="p-1.5 bg-emerald-600 text-white rounded-md shrink-0">
+              <FlaskConical className="w-4 h-4" />
+            </div>
           </div>
         </div>
       </div>
 
       {/* SECTION 1: طلمبات حقن الشبة */}
-      <section className="space-y-4">
-        <div className="flex items-center justify-between border-b border-border-custom/80 pb-3">
+      <section className="bg-gradient-to-b from-teal-50/35 via-white to-white border border-teal-200/80 rounded-xl p-3.5 shadow-2xs space-y-3">
+        <div className="flex items-center justify-between border-b border-teal-200/70 pb-2">
           <div className="flex items-center gap-2">
-            <span className="w-3 h-3 rounded-full bg-teal-400 animate-pulse" />
-            <h2 className="text-base font-black text-white flex items-center gap-2">
-              الجزء الأول: طلمبات حقن الشبة (Alum Dosing / Injection Pumps)
+            <span className="p-1.5 bg-teal-600 text-white rounded-lg shadow-2xs">
+              <Droplet className="w-3.5 h-3.5" />
+            </span>
+            <h2 className="text-sm font-extrabold text-slate-900">
+              طلمبات حقن الشبة (Alum Dosing Pumps)
             </h2>
           </div>
-          <button
-            onClick={() => {
-              setShowAddModal(true);
-              setAddCategory('dosing');
-            }}
-            className="text-xs bg-teal-500/10 hover:bg-teal-500/20 text-teal-300 border border-teal-500/30 px-3 py-1.5 rounded-lg transition-all cursor-pointer font-bold flex items-center gap-1.5"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            إضافة طلمبة حقن
-          </button>
+          {canAddDelete && (
+            <button
+              onClick={() => {
+                setShowAddModal(true);
+                setAddCategory('dosing');
+              }}
+              className="text-xs bg-white hover:bg-teal-50 text-teal-800 border border-teal-300 px-2.5 py-1 rounded-lg transition-colors cursor-pointer font-bold flex items-center gap-1"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              إضافة طلمبة حقن
+            </button>
+          )}
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3">
           {dosingPumps.map((pump) => {
             const isRunning = pump.status === 'running';
             const elapsed = isRunning && pump.currentStart ? (Date.now() - pump.currentStart) / 1000 : 0;
@@ -464,106 +498,116 @@ export function AlumHouseTab({ operator, stationName, setErrorMessage, selectedS
             return (
               <div
                 key={pump.id}
-                className={`bg-panel border rounded-2xl p-4 space-y-3.5 transition-all shadow-xl relative overflow-hidden ${
-                  isRunning ? 'border-teal-500/50 bg-teal-950/20' : 'border-border-custom/60'
+                className={`border border-t-[3px] rounded-xl p-3 space-y-2.5 transition-all ${
+                  isRunning
+                    ? 'bg-gradient-to-b from-teal-50/90 via-white to-white border-teal-300 border-t-teal-600 shadow-xs'
+                    : 'bg-gradient-to-b from-slate-100/75 via-white to-white border-slate-200 border-t-slate-400 shadow-2xs'
                 }`}
               >
-                {/* Header */}
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <Droplet className={`w-4 h-4 ${isRunning ? 'text-teal-400 animate-bounce' : 'text-text-dim'}`} />
-                    <span className="font-black text-sm text-white">{pump.name}</span>
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <Droplet className={`w-4 h-4 shrink-0 ${isRunning ? 'text-teal-700' : 'text-slate-400'}`} />
+                    <span className="font-bold text-xs text-slate-900 truncate">{pump.name}</span>
                   </div>
 
-                  <span className={`text-[10px] font-black px-2.5 py-0.5 rounded-full border ${
-                    isRunning 
-                      ? 'bg-teal-500/20 text-teal-300 border-teal-500/40 animate-pulse' 
-                      : 'bg-rose-500/20 text-rose-300 border-rose-500/30'
+                  <span className={`text-[10px] font-bold px-2 py-0.5 rounded border shrink-0 ${
+                    isRunning
+                      ? 'bg-teal-700 text-white border-teal-800'
+                      : 'bg-slate-200/80 text-slate-700 border-slate-300/70'
                   }`}>
                     {isRunning ? 'عملية الحقن مستمرة' : 'متوقفة'}
                   </span>
                 </div>
 
-                {/* Parameters inputs */}
-                <div className="grid grid-cols-3 gap-2 bg-panel-alt/60 p-2.5 rounded-xl border border-border-custom/40 text-center">
+                <div className={`grid grid-cols-3 gap-1.5 bg-white p-2 rounded-lg border text-center ${isRunning ? 'border-teal-200/80' : 'border-slate-200'}`}>
                   <div>
-                    <span className="text-[10px] text-text-dim font-bold block">معدل الحقن</span>
-                    <div className="flex items-center justify-center gap-1 mt-1">
+                    <span className="text-[9px] text-slate-500 font-bold block">معدل الحقن</span>
+                    <div className="flex items-center justify-center gap-0.5 mt-0.5">
                       <input
                         type="number"
-                        className="w-14 bg-panel border border-border-custom/60 rounded px-1 text-center font-mono text-xs text-teal-300 font-black focus:border-teal-500 outline-none"
+                        readOnly={!canEditSpecs}
+                        className="w-12 bg-slate-50 border border-slate-300 rounded px-1 text-center font-mono text-xs text-teal-800 font-bold tabular-nums focus:border-teal-600 focus:bg-white outline-none"
                         value={pump.doseLh ?? ''}
                         onChange={async (e) => {
+                          if (!canEditSpecs) return;
                           const val = e.target.value === '' ? 0 : parseFloat(e.target.value);
                           await updateDoc(doc(db, 'stations', selectedStationId, 'alumDosingPumps', pump.id), { doseLh: val });
                         }}
                       />
-                      <span className="text-[9px] text-text-dim">لتر/س</span>
+                      <span className="text-[9px] text-slate-500">ل/س</span>
                     </div>
                   </div>
 
                   <div>
-                    <span className="text-[10px] text-text-dim font-bold block">نسبة الشوط</span>
-                    <div className="flex items-center justify-center gap-1 mt-1">
+                    <span className="text-[9px] text-slate-500 font-bold block">نسبة الشوط</span>
+                    <div className="flex items-center justify-center gap-0.5 mt-0.5">
                       <input
                         type="number"
-                        className="w-12 bg-panel border border-border-custom/60 rounded px-1 text-center font-mono text-xs text-white font-black focus:border-teal-500 outline-none"
+                        readOnly={!canEditSpecs}
+                        className="w-11 bg-slate-50 border border-slate-300 rounded px-1 text-center font-mono text-xs text-slate-900 font-bold tabular-nums focus:border-teal-600 focus:bg-white outline-none"
                         value={pump.strokePercent ?? ''}
                         onChange={async (e) => {
+                          if (!canEditSpecs) return;
                           const val = e.target.value === '' ? 0 : parseFloat(e.target.value);
                           await updateDoc(doc(db, 'stations', selectedStationId, 'alumDosingPumps', pump.id), { strokePercent: val });
                         }}
                       />
-                      <span className="text-[9px] text-text-dim">%</span>
+                      <span className="text-[9px] text-slate-500">%</span>
                     </div>
                   </div>
 
                   <div>
-                    <span className="text-[10px] text-text-dim font-bold block">الضغط</span>
-                    <div className="flex items-center justify-center gap-1 mt-1">
+                    <span className="text-[9px] text-slate-500 font-bold block">الضغط</span>
+                    <div className="flex items-center justify-center gap-0.5 mt-0.5">
                       <input
                         type="number"
                         step="0.1"
-                        className="w-12 bg-panel border border-border-custom/60 rounded px-1 text-center font-mono text-xs text-amber-300 font-black focus:border-teal-500 outline-none"
+                        readOnly={!canEditSpecs}
+                        className="w-11 bg-slate-50 border border-slate-300 rounded px-1 text-center font-mono text-xs text-amber-800 font-bold tabular-nums focus:border-teal-600 focus:bg-white outline-none"
                         value={pump.pressureBar ?? ''}
                         onChange={async (e) => {
+                          if (!canEditSpecs) return;
                           const val = e.target.value === '' ? 0 : parseFloat(e.target.value);
                           await updateDoc(doc(db, 'stations', selectedStationId, 'alumDosingPumps', pump.id), { pressureBar: val });
                         }}
                       />
-                      <span className="text-[9px] text-text-dim">بار</span>
+                      <span className="text-[9px] text-slate-500">بار</span>
                     </div>
                   </div>
                 </div>
 
-                {/* Odometer */}
-                <div className="flex items-center justify-between pt-1">
-                  <span className="text-[10px] text-text-dim font-bold">عدّاد ساعات التشغيل:</span>
+                <div className={`flex items-center justify-between bg-white px-2 py-1.5 rounded-lg border ${isRunning ? 'border-teal-200/80' : 'border-slate-200'}`}>
+                  <span className="text-[10px] text-slate-500 font-bold">عدّاد التشغيل:</span>
                   {renderOdometer(totalSec)}
                 </div>
 
-                {/* Action buttons */}
-                <div className="flex items-center gap-2 pt-2 border-t border-border-custom/40">
-                  <button
-                    onClick={() => handleToggleDosingPump(pump)}
-                    className={`flex-1 flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl font-black text-xs transition-all cursor-pointer shadow-md ${
-                      isRunning 
-                        ? 'bg-rose-500 hover:bg-rose-600 text-white shadow-rose-500/20' 
-                        : 'bg-teal-500 hover:bg-teal-400 text-slate-950 shadow-teal-500/20'
-                    }`}
-                  >
-                    {isRunning ? <Square className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5 fill-current" />}
-                    {isRunning ? 'إيقاف الحقن' : 'تشغيل الحقن'}
-                  </button>
+                {(canTogglePumps || canAddDelete) && (
+                  <div className="flex items-center gap-1.5 pt-2 border-t border-slate-200/70">
+                    {canTogglePumps && (
+                      <button
+                        onClick={() => handleToggleDosingPump(pump)}
+                        className={`flex-1 flex items-center justify-center gap-1.5 py-1.5 px-3 rounded-lg font-bold text-xs transition-colors cursor-pointer text-white ${
+                          isRunning
+                            ? 'bg-red-600 hover:bg-red-700'
+                            : 'bg-teal-700 hover:bg-teal-800'
+                        }`}
+                      >
+                        {isRunning ? <Square className="w-3 h-3 fill-current" /> : <Play className="w-3 h-3 fill-current" />}
+                        {isRunning ? 'إيقاف الحقن' : 'تشغيل الحقن'}
+                      </button>
+                    )}
 
-                  <button
-                    onClick={() => setDeleteModal({ id: pump.id, name: pump.name, collectionName: 'alumDosingPumps' })}
-                    className="p-2 text-text-dim hover:text-rose-400 hover:bg-rose-500/10 rounded-xl transition-all cursor-pointer"
-                    title="حذف الطلمبة"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
-                </div>
+                    {canAddDelete && (
+                      <button
+                        onClick={() => setDeleteModal({ id: pump.id, name: pump.name, collectionName: 'alumDosingPumps' })}
+                        className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors cursor-pointer"
+                        title="حذف الطلمبة"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+                )}
               </div>
             );
           })}
@@ -571,27 +615,31 @@ export function AlumHouseTab({ operator, stationName, setErrorMessage, selectedS
       </section>
 
       {/* SECTION 2: طلمبات رفع الشبة */}
-      <section className="space-y-4">
-        <div className="flex items-center justify-between border-b border-border-custom/80 pb-3">
+      <section className="bg-gradient-to-b from-sky-50/35 via-white to-white border border-sky-200/80 rounded-xl p-3.5 shadow-2xs space-y-3">
+        <div className="flex items-center justify-between border-b border-sky-200/70 pb-2">
           <div className="flex items-center gap-2">
-            <span className="w-3 h-3 rounded-full bg-blue-400 animate-pulse" />
-            <h2 className="text-base font-black text-white flex items-center gap-2">
-              الجزء الثاني: طلمبات رفع الشبة (Alum Lifting / Transfer Pumps)
+            <span className="p-1.5 bg-sky-600 text-white rounded-lg shadow-2xs">
+              <Activity className="w-3.5 h-3.5" />
+            </span>
+            <h2 className="text-sm font-extrabold text-slate-900">
+              طلمبات رفع الشبة (Alum Lifting Pumps)
             </h2>
           </div>
-          <button
-            onClick={() => {
-              setShowAddModal(true);
-              setAddCategory('lifting');
-            }}
-            className="text-xs bg-blue-500/10 hover:bg-blue-500/20 text-blue-300 border border-blue-500/30 px-3 py-1.5 rounded-lg transition-all cursor-pointer font-bold flex items-center gap-1.5"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            إضافة طلمبة رفع
-          </button>
+          {canAddDelete && (
+            <button
+              onClick={() => {
+                setShowAddModal(true);
+                setAddCategory('lifting');
+              }}
+              className="text-xs bg-white hover:bg-sky-50 text-sky-800 border border-sky-300 px-2.5 py-1 rounded-lg transition-colors cursor-pointer font-bold flex items-center gap-1"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              إضافة طلمبة رفع
+            </button>
+          )}
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3">
           {liftingPumps.map((pump) => {
             const isRunning = pump.status === 'running';
             const elapsed = isRunning && pump.currentStart ? (Date.now() - pump.currentStart) / 1000 : 0;
@@ -600,106 +648,116 @@ export function AlumHouseTab({ operator, stationName, setErrorMessage, selectedS
             return (
               <div
                 key={pump.id}
-                className={`bg-panel border rounded-2xl p-4 space-y-3.5 transition-all shadow-xl relative overflow-hidden ${
-                  isRunning ? 'border-blue-500/50 bg-blue-950/20' : 'border-border-custom/60'
+                className={`border border-t-[3px] rounded-xl p-3 space-y-2.5 transition-all ${
+                  isRunning
+                    ? 'bg-gradient-to-b from-sky-50/90 via-white to-white border-sky-300 border-t-sky-600 shadow-xs'
+                    : 'bg-gradient-to-b from-slate-100/75 via-white to-white border-slate-200 border-t-slate-400 shadow-2xs'
                 }`}
               >
-                {/* Header */}
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <Activity className={`w-4 h-4 ${isRunning ? 'text-blue-400 animate-spin' : 'text-text-dim'}`} />
-                    <span className="font-black text-sm text-white">{pump.name}</span>
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <Activity className={`w-4 h-4 shrink-0 ${isRunning ? 'text-sky-700' : 'text-slate-400'}`} />
+                    <span className="font-bold text-xs text-slate-900 truncate">{pump.name}</span>
                   </div>
 
-                  <span className={`text-[10px] font-black px-2.5 py-0.5 rounded-full border ${
-                    isRunning 
-                      ? 'bg-blue-500/20 text-blue-300 border-blue-500/40 animate-pulse' 
-                      : 'bg-rose-500/20 text-rose-300 border-rose-500/30'
+                  <span className={`text-[10px] font-bold px-2 py-0.5 rounded border shrink-0 ${
+                    isRunning
+                      ? 'bg-sky-700 text-white border-sky-800'
+                      : 'bg-slate-200/80 text-slate-700 border-slate-300/70'
                   }`}>
                     {isRunning ? 'تعمل الآن' : 'متوقفة'}
                   </span>
                 </div>
 
-                {/* Parameters inputs */}
-                <div className="grid grid-cols-3 gap-2 bg-panel-alt/60 p-2.5 rounded-xl border border-border-custom/40 text-center">
+                <div className={`grid grid-cols-3 gap-1.5 bg-white p-2 rounded-lg border text-center ${isRunning ? 'border-sky-200/80' : 'border-slate-200'}`}>
                   <div>
-                    <span className="text-[10px] text-text-dim font-bold block">التصرف</span>
-                    <div className="flex items-center justify-center gap-1 mt-1">
+                    <span className="text-[9px] text-slate-500 font-bold block">التصرف</span>
+                    <div className="flex items-center justify-center gap-0.5 mt-0.5">
                       <input
                         type="number"
-                        className="w-14 bg-panel border border-border-custom/60 rounded px-1 text-center font-mono text-xs text-blue-300 font-black focus:border-blue-500 outline-none"
+                        readOnly={!canEditSpecs}
+                        className="w-12 bg-slate-50 border border-slate-300 rounded px-1 text-center font-mono text-xs text-sky-800 font-bold tabular-nums focus:border-sky-600 focus:bg-white outline-none"
                         value={pump.flowM3h ?? ''}
                         onChange={async (e) => {
+                          if (!canEditSpecs) return;
                           const val = e.target.value === '' ? 0 : parseFloat(e.target.value);
                           await updateDoc(doc(db, 'stations', selectedStationId, 'alumLiftingPumps', pump.id), { flowM3h: val });
                         }}
                       />
-                      <span className="text-[9px] text-text-dim">م³/س</span>
+                      <span className="text-[9px] text-slate-500">م³/س</span>
                     </div>
                   </div>
 
                   <div>
-                    <span className="text-[10px] text-text-dim font-bold block">الضغط</span>
-                    <div className="flex items-center justify-center gap-1 mt-1">
+                    <span className="text-[9px] text-slate-500 font-bold block">الضغط</span>
+                    <div className="flex items-center justify-center gap-0.5 mt-0.5">
                       <input
                         type="number"
                         step="0.1"
-                        className="w-12 bg-panel border border-border-custom/60 rounded px-1 text-center font-mono text-xs text-white font-black focus:border-blue-500 outline-none"
+                        readOnly={!canEditSpecs}
+                        className="w-11 bg-slate-50 border border-slate-300 rounded px-1 text-center font-mono text-xs text-slate-900 font-bold tabular-nums focus:border-sky-600 focus:bg-white outline-none"
                         value={pump.pressureBar ?? ''}
                         onChange={async (e) => {
+                          if (!canEditSpecs) return;
                           const val = e.target.value === '' ? 0 : parseFloat(e.target.value);
                           await updateDoc(doc(db, 'stations', selectedStationId, 'alumLiftingPumps', pump.id), { pressureBar: val });
                         }}
                       />
-                      <span className="text-[9px] text-text-dim">بار</span>
+                      <span className="text-[9px] text-slate-500">بار</span>
                     </div>
                   </div>
 
                   <div>
-                    <span className="text-[10px] text-text-dim font-bold block">الأمبير</span>
-                    <div className="flex items-center justify-center gap-1 mt-1">
+                    <span className="text-[9px] text-slate-500 font-bold block">الأمبير</span>
+                    <div className="flex items-center justify-center gap-0.5 mt-0.5">
                       <input
                         type="number"
-                        className="w-12 bg-panel border border-border-custom/60 rounded px-1 text-center font-mono text-xs text-amber-300 font-black focus:border-blue-500 outline-none"
+                        readOnly={!canEditSpecs}
+                        className="w-11 bg-slate-50 border border-slate-300 rounded px-1 text-center font-mono text-xs text-amber-800 font-bold tabular-nums focus:border-sky-600 focus:bg-white outline-none"
                         value={pump.amperage ?? ''}
                         onChange={async (e) => {
+                          if (!canEditSpecs) return;
                           const val = e.target.value === '' ? 0 : parseFloat(e.target.value);
                           await updateDoc(doc(db, 'stations', selectedStationId, 'alumLiftingPumps', pump.id), { amperage: val });
                         }}
                       />
-                      <span className="text-[9px] text-text-dim">أمبير</span>
+                      <span className="text-[9px] text-slate-500">أ</span>
                     </div>
                   </div>
                 </div>
 
-                {/* Odometer */}
-                <div className="flex items-center justify-between pt-1">
-                  <span className="text-[10px] text-text-dim font-bold">عدّاد ساعات التشغيل:</span>
+                <div className={`flex items-center justify-between bg-white px-2 py-1.5 rounded-lg border ${isRunning ? 'border-sky-200/80' : 'border-slate-200'}`}>
+                  <span className="text-[10px] text-slate-500 font-bold">عدّاد التشغيل:</span>
                   {renderOdometer(totalSec)}
                 </div>
 
-                {/* Action buttons */}
-                <div className="flex items-center gap-2 pt-2 border-t border-border-custom/40">
-                  <button
-                    onClick={() => handleToggleLiftingPump(pump)}
-                    className={`flex-1 flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl font-black text-xs transition-all cursor-pointer shadow-md ${
-                      isRunning 
-                        ? 'bg-rose-500 hover:bg-rose-600 text-white shadow-rose-500/20' 
-                        : 'bg-blue-500 hover:bg-blue-400 text-slate-950 shadow-blue-500/20'
-                    }`}
-                  >
-                    {isRunning ? <Square className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5 fill-current" />}
-                    {isRunning ? 'إيقاف الطلمبة' : 'تشغيل الطلمبة'}
-                  </button>
+                {(canTogglePumps || canAddDelete) && (
+                  <div className="flex items-center gap-1.5 pt-2 border-t border-slate-200/70">
+                    {canTogglePumps && (
+                      <button
+                        onClick={() => handleToggleLiftingPump(pump)}
+                        className={`flex-1 flex items-center justify-center gap-1.5 py-1.5 px-3 rounded-lg font-bold text-xs transition-colors cursor-pointer text-white ${
+                          isRunning
+                            ? 'bg-red-600 hover:bg-red-700'
+                            : 'bg-sky-700 hover:bg-sky-800'
+                        }`}
+                      >
+                        {isRunning ? <Square className="w-3 h-3 fill-current" /> : <Play className="w-3 h-3 fill-current" />}
+                        {isRunning ? 'إيقاف الطلمبة' : 'تشغيل الطلمبة'}
+                      </button>
+                    )}
 
-                  <button
-                    onClick={() => setDeleteModal({ id: pump.id, name: pump.name, collectionName: 'alumLiftingPumps' })}
-                    className="p-2 text-text-dim hover:text-rose-400 hover:bg-rose-500/10 rounded-xl transition-all cursor-pointer"
-                    title="حذف الطلمبة"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
-                </div>
+                    {canAddDelete && (
+                      <button
+                        onClick={() => setDeleteModal({ id: pump.id, name: pump.name, collectionName: 'alumLiftingPumps' })}
+                        className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors cursor-pointer"
+                        title="حذف الطلمبة"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+                )}
               </div>
             );
           })}
@@ -707,27 +765,31 @@ export function AlumHouseTab({ operator, stationName, setErrorMessage, selectedS
       </section>
 
       {/* SECTION 3: خزانات الشبة الخام */}
-      <section className="space-y-4">
-        <div className="flex items-center justify-between border-b border-border-custom/80 pb-3">
+      <section className="bg-gradient-to-b from-amber-50/35 via-white to-white border border-amber-200/80 rounded-xl p-3.5 shadow-2xs space-y-3">
+        <div className="flex items-center justify-between border-b border-amber-200/70 pb-2">
           <div className="flex items-center gap-2">
-            <span className="w-3 h-3 rounded-full bg-amber-400 animate-pulse" />
-            <h2 className="text-base font-black text-white flex items-center gap-2">
-              الجزء الثالث: خزانات الشبة الخام (Raw Alum Tanks)
+            <span className="p-1.5 bg-amber-500 text-white rounded-lg shadow-2xs">
+              <Beaker className="w-3.5 h-3.5" />
+            </span>
+            <h2 className="text-sm font-extrabold text-slate-900">
+              خزانات الشبة الخام (Raw Alum Tanks)
             </h2>
           </div>
-          <button
-            onClick={() => {
-              setShowAddModal(true);
-              setAddCategory('raw_tank');
-            }}
-            className="text-xs bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 border border-amber-500/30 px-3 py-1.5 rounded-lg transition-all cursor-pointer font-bold flex items-center gap-1.5"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            إضافة خزان شبة خام
-          </button>
+          {canAddDelete && (
+            <button
+              onClick={() => {
+                setShowAddModal(true);
+                setAddCategory('raw_tank');
+              }}
+              className="text-xs bg-white hover:bg-amber-50 text-amber-800 border border-amber-300 px-2.5 py-1 rounded-lg transition-colors cursor-pointer font-bold flex items-center gap-1"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              إضافة خزان شبة خام
+            </button>
+          )}
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
           {rawTanks.map((tank) => {
             const cap = tank.capacityM3 || 25;
             const cur = tank.currentVolumeM3 || 0;
@@ -736,30 +798,30 @@ export function AlumHouseTab({ operator, stationName, setErrorMessage, selectedS
             return (
               <div
                 key={tank.id}
-                className="bg-panel border border-border-custom/60 rounded-2xl p-4 space-y-3.5 transition-all shadow-xl relative overflow-hidden"
+                className="bg-gradient-to-b from-amber-50/85 via-white to-white border border-amber-300 border-t-[3px] border-t-amber-500 rounded-xl p-3 space-y-2.5 shadow-2xs"
               >
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <Beaker className="w-4 h-4 text-amber-400" />
-                    <span className="font-black text-sm text-white">{tank.name}</span>
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <Beaker className="w-4 h-4 text-amber-700 shrink-0" />
+                    <span className="font-bold text-xs text-slate-900 truncate">{tank.name}</span>
                   </div>
 
-                  <span className="text-[10px] font-black px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30">
-                    تركيز الشبة الخام: {tank.concentrationPercent ?? 48}%
+                  <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-amber-500 text-white border border-amber-600 shrink-0 tabular-nums">
+                    تركيز: {tank.concentrationPercent ?? 48}%
                   </span>
                 </div>
 
                 {/* Progress Level Gauge */}
-                <div className="space-y-1.5 bg-panel-alt/60 p-3 rounded-xl border border-border-custom/40">
-                  <div className="flex justify-between items-center text-xs">
-                    <span className="text-text-dim font-bold">مستوى الشبة المتاحة:</span>
-                    <span className="font-mono text-amber-300 font-black">
+                <div className="space-y-1 bg-white p-2 rounded-lg border border-amber-200/80">
+                  <div className="flex justify-between items-center text-[11px]">
+                    <span className="text-slate-600 font-bold">مستوى الشبة المتاحة:</span>
+                    <span className="font-mono text-amber-800 font-bold tabular-nums">
                       {cur.toFixed(1)} / {cap} م³ ({pct.toFixed(0)}%)
                     </span>
                   </div>
-                  <div className="w-full bg-panel rounded-full h-2.5 overflow-hidden border border-border-custom/40">
-                    <div 
-                      className="h-full bg-gradient-to-r from-amber-600 to-amber-400 transition-all duration-500 rounded-full"
+                  <div className="w-full bg-slate-200 rounded-full h-2 overflow-hidden">
+                    <div
+                      className="h-full bg-amber-500 transition-all duration-300 rounded-full"
                       style={{ width: `${pct}%` }}
                     />
                   </div>
@@ -767,28 +829,32 @@ export function AlumHouseTab({ operator, stationName, setErrorMessage, selectedS
 
                 {/* Editable Volume & Concentration */}
                 <div className="grid grid-cols-2 gap-2 text-center text-xs">
-                  <div className="bg-panel-alt/40 p-2 rounded-xl border border-border-custom/30">
-                    <span className="text-[10px] text-text-dim block font-bold">تعديل الشبة المتاحة (م³):</span>
+                  <div className="bg-white p-1.5 rounded-lg border border-amber-200/80">
+                    <span className="text-[10px] text-slate-500 block font-bold">الشبة المتاحة (م³):</span>
                     <input
                       type="number"
                       step="0.5"
-                      className="w-full bg-panel border border-border-custom/60 rounded mt-1 px-2 py-1 text-center font-mono font-black text-amber-300 outline-none focus:border-amber-500"
+                      readOnly={!canEditSpecs}
+                      className="w-full bg-slate-50 border border-slate-300 rounded mt-1 px-2 py-1 text-center font-mono font-bold text-amber-800 tabular-nums outline-none focus:border-amber-600 focus:bg-white"
                       value={tank.currentVolumeM3 ?? ''}
                       onChange={async (e) => {
+                        if (!canEditSpecs) return;
                         const val = e.target.value === '' ? 0 : parseFloat(e.target.value);
                         await updateDoc(doc(db, 'stations', selectedStationId, 'alumRawTanks', tank.id), { currentVolumeM3: val });
                       }}
                     />
                   </div>
 
-                  <div className="bg-panel-alt/40 p-2 rounded-xl border border-border-custom/30">
-                    <span className="text-[10px] text-text-dim block font-bold">تعديل التركيز (%):</span>
+                  <div className="bg-white p-1.5 rounded-lg border border-amber-200/80">
+                    <span className="text-[10px] text-slate-500 block font-bold">التركيز (%):</span>
                     <input
                       type="number"
                       step="0.1"
-                      className="w-full bg-panel border border-border-custom/60 rounded mt-1 px-2 py-1 text-center font-mono font-black text-white outline-none focus:border-amber-500"
+                      readOnly={!canEditSpecs}
+                      className="w-full bg-slate-50 border border-slate-300 rounded mt-1 px-2 py-1 text-center font-mono font-bold text-slate-900 tabular-nums outline-none focus:border-amber-600 focus:bg-white"
                       value={tank.concentrationPercent ?? ''}
                       onChange={async (e) => {
+                        if (!canEditSpecs) return;
                         const val = e.target.value === '' ? 0 : parseFloat(e.target.value);
                         await updateDoc(doc(db, 'stations', selectedStationId, 'alumRawTanks', tank.id), { concentrationPercent: val });
                       }}
@@ -800,24 +866,27 @@ export function AlumHouseTab({ operator, stationName, setErrorMessage, selectedS
                 <div>
                   <input
                     type="text"
+                    readOnly={!canEditSpecs}
                     placeholder="ملاحظات أو حالة الخزان..."
-                    className="w-full bg-panel border border-border-custom/40 rounded-xl px-3 py-1.5 text-xs text-text-main placeholder:text-text-dim/50 outline-none focus:border-amber-500"
+                    className="w-full bg-white border border-amber-200/80 rounded-lg px-2.5 py-1.5 text-xs text-slate-900 placeholder:text-slate-400 outline-none focus:border-amber-600"
                     value={tank.notes || ''}
                     onChange={async (e) => {
+                      if (!canEditSpecs) return;
                       await updateDoc(doc(db, 'stations', selectedStationId, 'alumRawTanks', tank.id), { notes: e.target.value });
                     }}
                   />
                 </div>
 
-                {/* Footer delete */}
-                <div className="flex justify-end pt-1 border-t border-border-custom/30">
-                  <button
-                    onClick={() => setDeleteModal({ id: tank.id, name: tank.name, collectionName: 'alumRawTanks' })}
-                    className="p-1.5 text-text-dim hover:text-rose-400 hover:bg-rose-500/10 rounded-lg transition-all cursor-pointer"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
-                </div>
+                {canAddDelete && (
+                  <div className="flex justify-end pt-1 border-t border-amber-200/60">
+                    <button
+                      onClick={() => setDeleteModal({ id: tank.id, name: tank.name, collectionName: 'alumRawTanks' })}
+                      className="p-1 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                )}
               </div>
             );
           })}
@@ -825,27 +894,31 @@ export function AlumHouseTab({ operator, stationName, setErrorMessage, selectedS
       </section>
 
       {/* SECTION 4: خزانات محلول الشبة */}
-      <section className="space-y-4">
-        <div className="flex items-center justify-between border-b border-border-custom/80 pb-3">
+      <section className="bg-gradient-to-b from-emerald-50/35 via-white to-white border border-emerald-200/80 rounded-xl p-3.5 shadow-2xs space-y-3">
+        <div className="flex items-center justify-between border-b border-emerald-200/70 pb-2">
           <div className="flex items-center gap-2">
-            <span className="w-3 h-3 rounded-full bg-emerald-400 animate-pulse" />
-            <h2 className="text-base font-black text-white flex items-center gap-2">
-              الجزء الرابع: خزانات محلول الشبة (Alum Solution Tanks)
+            <span className="p-1.5 bg-emerald-600 text-white rounded-lg shadow-2xs">
+              <FlaskConical className="w-3.5 h-3.5" />
+            </span>
+            <h2 className="text-sm font-extrabold text-slate-900">
+              خزانات محلول الشبة (Alum Solution Tanks)
             </h2>
           </div>
-          <button
-            onClick={() => {
-              setShowAddModal(true);
-              setAddCategory('solution_tank');
-            }}
-            className="text-xs bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 px-3 py-1.5 rounded-lg transition-all cursor-pointer font-bold flex items-center gap-1.5"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            إضافة خزان محلول
-          </button>
+          {canAddDelete && (
+            <button
+              onClick={() => {
+                setShowAddModal(true);
+                setAddCategory('solution_tank');
+              }}
+              className="text-xs bg-white hover:bg-emerald-50 text-emerald-800 border border-emerald-300 px-2.5 py-1 rounded-lg transition-colors cursor-pointer font-bold flex items-center gap-1"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              إضافة خزان محلول
+            </button>
+          )}
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
           {solutionTanks.map((tank) => {
             const cap = tank.capacityLiters || 5000;
             const cur = tank.currentLiters || 0;
@@ -855,36 +928,40 @@ export function AlumHouseTab({ operator, stationName, setErrorMessage, selectedS
             return (
               <div
                 key={tank.id}
-                className={`bg-panel border rounded-2xl p-4 space-y-3.5 transition-all shadow-xl relative overflow-hidden ${
-                  isMixerOn ? 'border-emerald-500/50 bg-emerald-950/20' : 'border-border-custom/60'
+                className={`border border-t-[3px] rounded-xl p-3 space-y-2.5 transition-all ${
+                  isMixerOn
+                    ? 'bg-gradient-to-b from-emerald-50/90 via-white to-white border-emerald-300 border-t-emerald-600 shadow-xs'
+                    : tank.status === 'dosing'
+                    ? 'bg-gradient-to-b from-teal-50/85 via-white to-white border-teal-300 border-t-teal-600 shadow-2xs'
+                    : 'bg-gradient-to-b from-slate-100/75 via-white to-white border-slate-200 border-t-slate-400 shadow-2xs'
                 }`}
               >
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <FlaskConical className={`w-4 h-4 ${isMixerOn ? 'text-emerald-400 animate-pulse' : 'text-text-dim'}`} />
-                    <span className="font-black text-sm text-white">{tank.name}</span>
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <FlaskConical className={`w-4 h-4 shrink-0 ${isMixerOn ? 'text-emerald-700' : tank.status === 'dosing' ? 'text-teal-700' : 'text-slate-400'}`} />
+                    <span className="font-bold text-xs text-slate-900 truncate">{tank.name}</span>
                   </div>
 
-                  <span className={`text-[10px] font-black px-2.5 py-0.5 rounded-full border ${
-                    tank.status === 'dosing' 
-                      ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40' 
-                      : 'bg-amber-500/20 text-amber-300 border-amber-500/30'
+                  <span className={`text-[10px] font-bold px-2 py-0.5 rounded border shrink-0 ${
+                    tank.status === 'dosing'
+                      ? 'bg-emerald-600 text-white border-emerald-700'
+                      : 'bg-amber-500 text-white border-amber-600'
                   }`}>
                     {tank.status === 'dosing' ? 'جاهز وفي خدمة الحقن' : tank.status === 'preparing' ? 'جاري التحضير' : 'جاهز للخدمة'}
                   </span>
                 </div>
 
                 {/* Progress Level Gauge */}
-                <div className="space-y-1.5 bg-panel-alt/60 p-3 rounded-xl border border-border-custom/40">
-                  <div className="flex justify-between items-center text-xs">
-                    <span className="text-text-dim font-bold">مستوى المحلول الحالي:</span>
-                    <span className="font-mono text-emerald-300 font-black">
+                <div className="space-y-1 bg-white p-2 rounded-lg border border-slate-200/90">
+                  <div className="flex justify-between items-center text-[11px]">
+                    <span className="text-slate-600 font-bold">مستوى المحلول الحالي:</span>
+                    <span className="font-mono text-emerald-800 font-bold tabular-nums">
                       {cur.toLocaleString('ar-EG')} / {cap.toLocaleString('ar-EG')} لتر ({pct.toFixed(0)}%)
                     </span>
                   </div>
-                  <div className="w-full bg-panel rounded-full h-2.5 overflow-hidden border border-border-custom/40">
-                    <div 
-                      className="h-full bg-gradient-to-r from-teal-500 to-emerald-400 transition-all duration-500 rounded-full"
+                  <div className="w-full bg-slate-200 rounded-full h-2 overflow-hidden">
+                    <div
+                      className="h-full bg-emerald-600 transition-all duration-300 rounded-full"
                       style={{ width: `${pct}%` }}
                     />
                   </div>
@@ -892,29 +969,33 @@ export function AlumHouseTab({ operator, stationName, setErrorMessage, selectedS
 
                 {/* Mixer Control & Concentration */}
                 <div className="grid grid-cols-2 gap-2 text-center text-xs">
-                  <div className="bg-panel-alt/40 p-2.5 rounded-xl border border-border-custom/30 flex flex-col items-center justify-between">
-                    <span className="text-[10px] text-text-dim block font-bold mb-1">خلاط التقليب:</span>
+                  <div className="bg-white p-2 rounded-lg border border-slate-200/90 flex flex-col items-center justify-between">
+                    <span className="text-[10px] text-slate-500 block font-bold mb-1">خلاط التقليب:</span>
                     <button
+                      disabled={!canTogglePumps}
                       onClick={() => handleToggleMixer(tank)}
-                      className={`w-full py-1.5 px-2 rounded-lg font-black text-[11px] flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-                        isMixerOn 
-                          ? 'bg-emerald-500 text-slate-950 hover:bg-emerald-400 shadow-md shadow-emerald-500/20' 
-                          : 'bg-panel border border-border-custom text-text-dim hover:text-white'
+                      title={!canTogglePumps ? 'ليس لديك صلاحية لتشغيل أو إيقاف الخلاط' : undefined}
+                      className={`w-full py-1 px-2 rounded-lg font-bold text-[11px] flex items-center justify-center gap-1 transition-colors ${canTogglePumps ? 'cursor-pointer' : 'opacity-70 cursor-not-allowed'} ${
+                        isMixerOn
+                          ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                          : 'bg-slate-50 border border-slate-300 text-slate-700 hover:bg-slate-100'
                       }`}
                     >
-                      <RotateCw className={`w-3.5 h-3.5 ${isMixerOn ? 'animate-spin' : ''}`} />
+                      <RotateCw className="w-3 h-3" />
                       {isMixerOn ? 'الخلاط يعمل' : 'تشغيل الخلاط'}
                     </button>
                   </div>
 
-                  <div className="bg-panel-alt/40 p-2.5 rounded-xl border border-border-custom/30">
-                    <span className="text-[10px] text-text-dim block font-bold">تركيز المحلول (%):</span>
+                  <div className="bg-white p-2 rounded-lg border border-slate-200/90">
+                    <span className="text-[10px] text-slate-500 block font-bold">تركيز المحلول (%):</span>
                     <input
                       type="number"
                       step="0.1"
-                      className="w-full bg-panel border border-border-custom/60 rounded mt-1.5 px-2 py-1 text-center font-mono font-black text-emerald-300 outline-none focus:border-emerald-500"
+                      readOnly={!canEditSpecs}
+                      className="w-full bg-slate-50 border border-slate-300 rounded mt-1 px-2 py-1 text-center font-mono font-bold text-emerald-800 tabular-nums outline-none focus:border-emerald-600 focus:bg-white"
                       value={tank.concentrationPercent ?? ''}
                       onChange={async (e) => {
+                        if (!canEditSpecs) return;
                         const val = e.target.value === '' ? 0 : parseFloat(e.target.value);
                         await updateDoc(doc(db, 'stations', selectedStationId, 'alumSolutionTanks', tank.id), { concentrationPercent: val });
                       }}
@@ -923,29 +1004,32 @@ export function AlumHouseTab({ operator, stationName, setErrorMessage, selectedS
                 </div>
 
                 {/* Volume Input */}
-                <div className="bg-panel-alt/30 p-2 rounded-xl border border-border-custom/30 flex items-center justify-between text-xs">
-                  <span className="text-text-dim font-bold">حجم المحلول بالكيلو / لتر:</span>
+                <div className="bg-white p-2 rounded-lg border border-slate-200/90 flex items-center justify-between text-xs">
+                  <span className="text-slate-600 font-bold text-[11px]">حجم المحلول (لتر):</span>
                   <input
                     type="number"
                     step="100"
-                    className="w-24 bg-panel border border-border-custom/60 rounded px-2 py-1 text-center font-mono font-black text-white outline-none focus:border-emerald-500"
+                    readOnly={!canEditSpecs}
+                    className="w-24 bg-slate-50 border border-slate-300 rounded px-2 py-1 text-center font-mono font-bold text-slate-900 tabular-nums outline-none focus:border-emerald-600 focus:bg-white"
                     value={tank.currentLiters ?? ''}
                     onChange={async (e) => {
+                      if (!canEditSpecs) return;
                       const val = e.target.value === '' ? 0 : parseFloat(e.target.value);
                       await updateDoc(doc(db, 'stations', selectedStationId, 'alumSolutionTanks', tank.id), { currentLiters: val });
                     }}
                   />
                 </div>
 
-                {/* Footer delete */}
-                <div className="flex justify-end pt-1 border-t border-border-custom/30">
-                  <button
-                    onClick={() => setDeleteModal({ id: tank.id, name: tank.name, collectionName: 'alumSolutionTanks' })}
-                    className="p-1.5 text-text-dim hover:text-rose-400 hover:bg-rose-500/10 rounded-lg transition-all cursor-pointer"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
-                </div>
+                {canAddDelete && (
+                  <div className="flex justify-end pt-1 border-t border-slate-200/70">
+                    <button
+                      onClick={() => setDeleteModal({ id: tank.id, name: tank.name, collectionName: 'alumSolutionTanks' })}
+                      className="p-1 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                )}
               </div>
             );
           })}
@@ -953,55 +1037,55 @@ export function AlumHouseTab({ operator, stationName, setErrorMessage, selectedS
       </section>
 
       {/* SECTION 5: سجل أحداث عنبر الشبة */}
-      <section className="bg-panel/40 border border-border-custom/80 rounded-2xl p-5 space-y-4">
-        <div className="flex items-center justify-between border-b border-border-custom/60 pb-3">
-          <div className="flex items-center gap-2">
-            <Clock className="w-5 h-5 text-teal-400" />
-            <h2 className="text-base font-black text-white">سجل تشغيل وأحداث عنبر الشبة</h2>
+      <section className="bg-white border border-slate-200 rounded-xl p-3.5 shadow-2xs space-y-3">
+        <div className="flex items-center justify-between border-b border-slate-200 pb-2">
+          <div className="flex items-center gap-1.5">
+            <Clock className="w-4 h-4 text-teal-700" />
+            <h2 className="text-sm font-extrabold text-slate-900">سجل تشغيل وأحداث عنبر الشبة</h2>
           </div>
-          <span className="text-xs text-text-dim font-bold">
+          <span className="text-[11px] text-slate-500 font-bold tabular-nums">
             عدد الأحداث المسجلة: {events.length}
           </span>
         </div>
 
         {events.length === 0 ? (
-          <div className="text-center py-8 text-text-dim text-xs">
+          <div className="text-center py-6 text-slate-500 text-xs">
             لا توجد أحداث مسجلة بعد في عنبر الشبة.
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-xs text-right border-collapse">
+          <div className="overflow-x-auto rounded-lg border border-slate-200">
+            <table className="w-full text-xs text-right border-collapse tabular-nums">
               <thead>
-                <tr className="bg-panel border-b border-border-custom text-text-dim font-bold">
-                  <th className="p-2.5">الوقت والتاريخ</th>
-                  <th className="p-2.5">الوحدة / الخزان</th>
-                  <th className="p-2.5">نوع العملية</th>
-                  <th className="p-2.5">المُشغّل</th>
-                  <th className="p-2.5">تفاصيل البيان</th>
+                <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-bold">
+                  <th className="py-2 px-3">الوقت والتاريخ</th>
+                  <th className="py-2 px-3">الوحدة / الخزان</th>
+                  <th className="py-2 px-3">نوع العملية</th>
+                  <th className="py-2 px-3">المُشغّل</th>
+                  <th className="py-2 px-3">تفاصيل البيان</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-border-custom/30">
+              <tbody className="divide-y divide-slate-100">
                 {events.slice(0, 15).map((evt) => (
-                  <tr key={evt.id} className="hover:bg-panel-alt/40 transition-colors">
-                    <td className="p-2.5 font-mono text-text-dim whitespace-nowrap">
+                  <tr key={evt.id} className="hover:bg-slate-50 transition-colors">
+                    <td className="py-2 px-3 font-mono text-slate-600 whitespace-nowrap">
                       {new Date(evt.timestamp).toLocaleString('ar-EG')}
                     </td>
-                    <td className="p-2.5 font-black text-white whitespace-nowrap">
+                    <td className="py-2 px-3 font-bold text-slate-900 whitespace-nowrap">
                       {evt.unitName}
                     </td>
-                    <td className="p-2.5 whitespace-nowrap">
-                      <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                        evt.type === 'start' ? 'bg-teal-500/20 text-teal-300' :
-                        evt.type === 'stop' ? 'bg-rose-500/20 text-rose-300' :
-                        evt.type === 'mix_start' ? 'bg-emerald-500/20 text-emerald-300' : 'bg-blue-500/20 text-blue-300'
+                    <td className="py-2 px-3 whitespace-nowrap">
+                      <span className={`px-2 py-0.5 rounded text-[10px] font-bold border ${
+                        evt.type === 'start' ? 'bg-teal-50 text-teal-800 border-teal-200' :
+                        evt.type === 'stop' ? 'bg-red-50 text-red-700 border-red-200' :
+                        evt.type === 'mix_start' ? 'bg-emerald-50 text-emerald-800 border-emerald-200' : 'bg-sky-50 text-sky-800 border-sky-200'
                       }`}>
                         {evt.type === 'start' ? 'تشغيل' : evt.type === 'stop' ? 'إيقاف' : evt.type === 'mix_start' ? 'بدء الخلاط' : evt.type === 'mix_stop' ? 'إيقاف الخلاط' : 'تحديث'}
                       </span>
                     </td>
-                    <td className="p-2.5 text-text-main font-bold whitespace-nowrap">
+                    <td className="py-2 px-3 text-slate-800 font-bold whitespace-nowrap">
                       {evt.operator}
                     </td>
-                    <td className="p-2.5 text-text-dim">
+                    <td className="py-2 px-3 text-slate-600">
                       {evt.note}
                     </td>
                   </tr>
@@ -1014,18 +1098,18 @@ export function AlumHouseTab({ operator, stationName, setErrorMessage, selectedS
 
       {/* Add Modal */}
       {showAddModal && (
-        <div className="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-panel border border-border-custom rounded-2xl p-6 w-full max-w-md space-y-4 shadow-2xl animate-scaleUp">
-            <h3 className="text-base font-black text-white flex items-center gap-2">
-              <Plus className="w-5 h-5 text-teal-400" />
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-[1px] z-50 flex items-center justify-center p-4" dir="rtl">
+          <div className="bg-white border border-slate-200 rounded-xl p-5 w-full max-w-md space-y-3.5 shadow-xl text-slate-900">
+            <h3 className="text-sm font-extrabold text-slate-900 flex items-center gap-1.5">
+              <Plus className="w-4 h-4 text-teal-700" />
               إضافة عنصر جديد في عنبر الشبة
             </h3>
 
-            <div className="space-y-3 text-xs">
+            <div className="space-y-2.5 text-xs">
               <div>
-                <label className="text-text-dim font-bold block mb-1">قسم العنبر:</label>
+                <label className="text-slate-600 font-bold block mb-1">قسم العنبر:</label>
                 <select
-                  className="w-full bg-panel-alt border border-border-custom rounded-xl p-2.5 text-white font-bold outline-none"
+                  className="w-full bg-white border border-slate-300 rounded-lg p-2 text-slate-900 font-bold outline-none focus:border-teal-600"
                   value={addCategory}
                   onChange={(e) => setAddCategory(e.target.value as any)}
                 >
@@ -1037,11 +1121,11 @@ export function AlumHouseTab({ operator, stationName, setErrorMessage, selectedS
               </div>
 
               <div>
-                <label className="text-text-dim font-bold block mb-1">اسم/رقم الوحدة:</label>
+                <label className="text-slate-600 font-bold block mb-1">اسم/رقم الوحدة:</label>
                 <input
                   type="text"
                   placeholder="مثال: طلمبة حقن شبة 3"
-                  className="w-full bg-panel-alt border border-border-custom rounded-xl p-2.5 text-white font-bold outline-none focus:border-teal-500"
+                  className="w-full bg-white border border-slate-300 rounded-lg p-2 text-slate-900 font-bold outline-none focus:border-teal-600"
                   value={newName}
                   onChange={(e) => setNewName(e.target.value)}
                 />
@@ -1050,19 +1134,19 @@ export function AlumHouseTab({ operator, stationName, setErrorMessage, selectedS
               {addCategory === 'dosing' && (
                 <>
                   <div>
-                    <label className="text-text-dim font-bold block mb-1">معدل الحقن الابتدائي (لتر/ساعة):</label>
+                    <label className="text-slate-600 font-bold block mb-1">معدل الحقن الابتدائي (لتر/ساعة):</label>
                     <input
                       type="number"
-                      className="w-full bg-panel-alt border border-border-custom rounded-xl p-2.5 text-white outline-none"
+                      className="w-full bg-white border border-slate-300 rounded-lg p-2 text-slate-900 outline-none focus:border-teal-600"
                       value={newVal1}
                       onChange={(e) => setNewVal1(e.target.value)}
                     />
                   </div>
                   <div>
-                    <label className="text-text-dim font-bold block mb-1">نسبة الشوط (%):</label>
+                    <label className="text-slate-600 font-bold block mb-1">نسبة الشوط (%):</label>
                     <input
                       type="number"
-                      className="w-full bg-panel-alt border border-border-custom rounded-xl p-2.5 text-white outline-none"
+                      className="w-full bg-white border border-slate-300 rounded-lg p-2 text-slate-900 outline-none focus:border-teal-600"
                       value={newVal2}
                       onChange={(e) => setNewVal2(e.target.value)}
                     />
@@ -1073,19 +1157,19 @@ export function AlumHouseTab({ operator, stationName, setErrorMessage, selectedS
               {addCategory === 'lifting' && (
                 <>
                   <div>
-                    <label className="text-text-dim font-bold block mb-1">التصرف (م³/ساعة):</label>
+                    <label className="text-slate-600 font-bold block mb-1">التصرف (م³/ساعة):</label>
                     <input
                       type="number"
-                      className="w-full bg-panel-alt border border-border-custom rounded-xl p-2.5 text-white outline-none"
+                      className="w-full bg-white border border-slate-300 rounded-lg p-2 text-slate-900 outline-none focus:border-teal-600"
                       value={newVal1}
                       onChange={(e) => setNewVal1(e.target.value)}
                     />
                   </div>
                   <div>
-                    <label className="text-text-dim font-bold block mb-1">الضغط (بار):</label>
+                    <label className="text-slate-600 font-bold block mb-1">الضغط (بار):</label>
                     <input
                       type="number"
-                      className="w-full bg-panel-alt border border-border-custom rounded-xl p-2.5 text-white outline-none"
+                      className="w-full bg-white border border-slate-300 rounded-lg p-2 text-slate-900 outline-none focus:border-teal-600"
                       value={newVal2}
                       onChange={(e) => setNewVal2(e.target.value)}
                     />
@@ -1096,19 +1180,19 @@ export function AlumHouseTab({ operator, stationName, setErrorMessage, selectedS
               {addCategory === 'raw_tank' && (
                 <>
                   <div>
-                    <label className="text-text-dim font-bold block mb-1">السعة الكلية (م³):</label>
+                    <label className="text-slate-600 font-bold block mb-1">السعة الكلية (م³):</label>
                     <input
                       type="number"
-                      className="w-full bg-panel-alt border border-border-custom rounded-xl p-2.5 text-white outline-none"
+                      className="w-full bg-white border border-slate-300 rounded-lg p-2 text-slate-900 outline-none focus:border-teal-600"
                       value={newVal1}
                       onChange={(e) => setNewVal1(e.target.value)}
                     />
                   </div>
                   <div>
-                    <label className="text-text-dim font-bold block mb-1">حجم الشبة الحالي (م³):</label>
+                    <label className="text-slate-600 font-bold block mb-1">حجم الشبة الحالي (م³):</label>
                     <input
                       type="number"
-                      className="w-full bg-panel-alt border border-border-custom rounded-xl p-2.5 text-white outline-none"
+                      className="w-full bg-white border border-slate-300 rounded-lg p-2 text-slate-900 outline-none focus:border-teal-600"
                       value={newVal2}
                       onChange={(e) => setNewVal2(e.target.value)}
                     />
@@ -1119,19 +1203,19 @@ export function AlumHouseTab({ operator, stationName, setErrorMessage, selectedS
               {addCategory === 'solution_tank' && (
                 <>
                   <div>
-                    <label className="text-text-dim font-bold block mb-1">السعة الكلية (لتر):</label>
+                    <label className="text-slate-600 font-bold block mb-1">السعة الكلية (لتر):</label>
                     <input
                       type="number"
-                      className="w-full bg-panel-alt border border-border-custom rounded-xl p-2.5 text-white outline-none"
+                      className="w-full bg-white border border-slate-300 rounded-lg p-2 text-slate-900 outline-none focus:border-teal-600"
                       value={newVal1}
                       onChange={(e) => setNewVal1(e.target.value)}
                     />
                   </div>
                   <div>
-                    <label className="text-text-dim font-bold block mb-1">حجم المحلول الحالي (لتر):</label>
+                    <label className="text-slate-600 font-bold block mb-1">حجم المحلول الحالي (لتر):</label>
                     <input
                       type="number"
-                      className="w-full bg-panel-alt border border-border-custom rounded-xl p-2.5 text-white outline-none"
+                      className="w-full bg-white border border-slate-300 rounded-lg p-2 text-slate-900 outline-none focus:border-teal-600"
                       value={newVal2}
                       onChange={(e) => setNewVal2(e.target.value)}
                     />
@@ -1140,18 +1224,18 @@ export function AlumHouseTab({ operator, stationName, setErrorMessage, selectedS
               )}
             </div>
 
-            <div className="flex gap-2 pt-3">
-              <button
-                onClick={handleAddItem}
-                className="flex-1 bg-teal-500 hover:bg-teal-400 text-slate-950 font-black py-2.5 rounded-xl cursor-pointer text-xs"
-              >
-                إضافة الوحدة
-              </button>
+            <div className="flex justify-end gap-2 pt-2">
               <button
                 onClick={() => setShowAddModal(false)}
-                className="bg-panel-alt hover:bg-panel-alt/80 text-text-dim font-bold px-4 py-2.5 rounded-xl cursor-pointer text-xs"
+                className="bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-700 font-bold px-3.5 py-1.5 rounded-lg cursor-pointer text-xs"
               >
                 إلغاء
+              </button>
+              <button
+                onClick={handleAddItem}
+                className="bg-teal-700 hover:bg-teal-800 text-white font-bold px-4 py-1.5 rounded-lg cursor-pointer text-xs"
+              >
+                إضافة الوحدة
               </button>
             </div>
           </div>
@@ -1160,31 +1244,31 @@ export function AlumHouseTab({ operator, stationName, setErrorMessage, selectedS
 
       {/* Stop Pump Modal */}
       {stopPumpModal && (
-        <div className="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-panel border border-border-custom rounded-2xl p-6 w-full max-w-sm space-y-4 shadow-2xl">
-            <h3 className="text-base font-black text-rose-400">إيقاف {stopPumpModal.name}</h3>
-            <p className="text-xs text-text-dim">هل تريد تسجيل إيقاف التشغيل الآن؟</p>
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-[1px] z-50 flex items-center justify-center p-4" dir="rtl">
+          <div className="bg-white border border-slate-200 rounded-xl p-5 w-full max-w-sm space-y-3 shadow-xl text-slate-900">
+            <h3 className="text-sm font-extrabold text-red-700">إيقاف {stopPumpModal.name}</h3>
+            <p className="text-xs text-slate-600">هل تريد تسجيل إيقاف التشغيل الآن؟</p>
 
             <input
               type="text"
               placeholder="سبب أو ملاحظة الإيقاف (اختياري)..."
-              className="w-full bg-panel-alt border border-border-custom rounded-xl p-2.5 text-xs text-white outline-none focus:border-rose-500"
+              className="w-full bg-white border border-slate-300 rounded-lg p-2 text-xs text-slate-900 outline-none focus:border-red-500"
               value={stopNote}
               onChange={(e) => setStopNote(e.target.value)}
             />
 
-            <div className="flex gap-2">
-              <button
-                onClick={confirmStopPump}
-                className="flex-1 bg-rose-500 hover:bg-rose-600 text-white font-black py-2 rounded-xl text-xs cursor-pointer"
-              >
-                تأكيد الإيقاف
-              </button>
+            <div className="flex justify-end gap-2">
               <button
                 onClick={() => setStopPumpModal(null)}
-                className="bg-panel-alt hover:bg-panel-alt/80 text-text-dim px-4 py-2 rounded-xl text-xs cursor-pointer"
+                className="bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-700 px-3.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer"
               >
                 إلغاء
+              </button>
+              <button
+                onClick={confirmStopPump}
+                className="bg-red-600 hover:bg-red-700 text-white font-bold px-3.5 py-1.5 rounded-lg text-xs cursor-pointer"
+              >
+                تأكيد الإيقاف
               </button>
             </div>
           </div>
@@ -1193,23 +1277,23 @@ export function AlumHouseTab({ operator, stationName, setErrorMessage, selectedS
 
       {/* Delete Confirmation Modal */}
       {deleteModal && (
-        <div className="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-panel border border-border-custom rounded-2xl p-6 w-full max-w-sm space-y-4 shadow-2xl">
-            <h3 className="text-base font-black text-rose-400">تأكيد الحذف</h3>
-            <p className="text-xs text-text-dim">هل أنت متأكد من حذف ({deleteModal.name})؟</p>
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-[1px] z-50 flex items-center justify-center p-4" dir="rtl">
+          <div className="bg-white border border-slate-200 rounded-xl p-5 w-full max-w-sm space-y-3 shadow-xl text-slate-900">
+            <h3 className="text-sm font-extrabold text-red-700">تأكيد الحذف</h3>
+            <p className="text-xs text-slate-600">هل أنت متأكد من حذف ({deleteModal.name})؟</p>
 
-            <div className="flex gap-2">
-              <button
-                onClick={confirmDeleteItem}
-                className="flex-1 bg-rose-500 hover:bg-rose-600 text-white font-black py-2 rounded-xl text-xs cursor-pointer"
-              >
-                تأكيد الحذف
-              </button>
+            <div className="flex justify-end gap-2">
               <button
                 onClick={() => setDeleteModal(null)}
-                className="bg-panel-alt hover:bg-panel-alt/80 text-text-dim px-4 py-2 rounded-xl text-xs cursor-pointer"
+                className="bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-700 px-3.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer"
               >
                 إلغاء
+              </button>
+              <button
+                onClick={confirmDeleteItem}
+                className="bg-red-600 hover:bg-red-700 text-white font-bold px-3.5 py-1.5 rounded-lg text-xs cursor-pointer"
+              >
+                تأكيد الحذف
               </button>
             </div>
           </div>

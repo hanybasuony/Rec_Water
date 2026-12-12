@@ -19,7 +19,7 @@ import {
   getDocFromServer 
 } from 'firebase/firestore';
 import { db } from '../firebase';
-import { MonthlyShift } from '../types';
+import { MonthlyShift, UserPermissions } from '../types';
 
 export interface ShiftEntry {
   operatorName: string;
@@ -80,6 +80,7 @@ interface ShiftsTabProps {
   handleExportShiftsPDF: () => void;
   isExportingPdf: boolean;
   selectedStationId: string;
+  permissions?: UserPermissions;
 }
 
 export function ShiftsTab({ 
@@ -89,8 +90,11 @@ export function ShiftsTab({
   setSelectedMonth,
   handleExportShiftsPDF,
   isExportingPdf,
-  selectedStationId
+  selectedStationId,
+  permissions
 }: ShiftsTabProps) {
+  const canManageShifts = permissions?.actions.manageShifts ?? true;
+  const canExportPrint = permissions?.actions.exportAndPrint ?? true;
   const [monthlyShift, setMonthlyShift] = useState<MonthlyShift | null>(null);
   const [newOperatorName, setNewOperatorName] = useState<string>('');
   const [newOperatorName1, setNewOperatorName1] = useState<string>('');
@@ -522,83 +526,91 @@ export function ShiftsTab({
   };
 
   return (
-    <div className="space-y-6 animate-in fade-in duration-200" id="shiftsTab" dir="rtl">
+    <div className="space-y-3" id="shiftsTab" dir="rtl">
       {/* Header Action Bar */}
-      <div className="flex flex-wrap justify-between items-center gap-4 bg-panel border border-border-custom rounded-xl p-4 no-print">
+      <div className="flex flex-wrap justify-between items-center gap-3 bg-white border border-slate-200 rounded-xl p-3.5 shadow-2xs no-print">
         <div>
-          <h3 className="text-base font-extrabold text-text-main flex items-center gap-2">
-            <Users className="text-brand-amber w-5 h-5 animate-pulse" />
+          <h3 className="text-sm font-extrabold text-slate-900 flex items-center gap-2">
+            <Users className="text-amber-600 w-4 h-4 shrink-0" />
             جدول الورديات والورادي الشهرية المعتمد للمحطة
           </h3>
-          <p className="text-text-dim text-xs mt-0.5 font-bold">تخطيط وتوزيع نوبجيات العمل ومسؤولي الوردية ساعة بساعة بشكل متكامل</p>
+          <p className="text-slate-500 text-[11px] mt-0.5 font-medium">تخطيط وتوزيع نوبجيات العمل ومسؤولي الوردية ساعة بساعة بشكل متكامل</p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="flex items-center gap-2">
-            <span className="text-xs font-bold text-text-dim">تحديد الشهر:</span>
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-300 rounded-lg px-2.5 py-1">
+            <span className="text-[11px] font-bold text-slate-600">الشهر:</span>
             <input 
               type="month" 
               value={selectedMonth}
               onChange={(e) => setSelectedMonth(e.target.value || getTodayStr().substring(0, 7))}
-              className="bg-panel-alt border border-border-custom text-text-main px-3 py-1.5 rounded-md text-xs outline-none focus:ring-1 focus:ring-brand-amber font-sans"
+              className="bg-transparent text-slate-900 text-xs outline-none font-bold font-mono tabular-nums cursor-pointer"
             />
           </div>
 
-          <button
-            onClick={() => window.print()}
-            className="btn bg-brand-amber text-[#2b1b04] hover:brightness-105 active:scale-95 transition-all flex items-center gap-2 text-xs font-bold px-4 py-2 rounded-md cursor-pointer shadow-lg shadow-brand-amber/5 font-sans"
-          >
-            طباعة الجدول الشهري
-          </button>
+          {canExportPrint && (
+            <>
+              <button
+                onClick={() => window.print()}
+                className="bg-amber-600 hover:bg-amber-700 text-white transition-colors flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-lg cursor-pointer whitespace-nowrap"
+              >
+                طباعة الجدول الشهري
+              </button>
 
-          <button
-            onClick={handleExportShiftsPDF}
-            disabled={isExportingPdf}
-            className={`btn bg-brand-green text-[#052b14] hover:brightness-105 active:scale-95 transition-all flex items-center gap-2 text-xs font-bold px-4 py-2 rounded-md cursor-pointer shadow-lg shadow-brand-green/5 font-sans ${isExportingPdf ? 'opacity-50 cursor-wait' : ''}`}
-          >
-            {isExportingPdf ? 'جاري التصدير...' : 'تصدير PDF'}
-          </button>
+              <button
+                onClick={handleExportShiftsPDF}
+                disabled={isExportingPdf}
+                className={`bg-emerald-600 hover:bg-emerald-700 text-white transition-colors flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-lg cursor-pointer whitespace-nowrap ${isExportingPdf ? 'opacity-50 cursor-wait' : ''}`}
+              >
+                {isExportingPdf ? 'جاري التصدير...' : 'تصدير PDF'}
+              </button>
+            </>
+          )}
         </div>
       </div>
 
-      <div className="grid grid-cols-1 xl:grid-cols-4 gap-6 items-start no-print">
+      <div className="grid grid-cols-1 xl:grid-cols-4 gap-3 items-start no-print">
         {/* Left side: Quick Management and Info */}
-        <div className="xl:col-span-1 space-y-6">
+        <div className="xl:col-span-1 space-y-3">
           
           {/* 3 Shift Operators Cards */}
-          <div className="space-y-4">
+          <div className="space-y-3">
             
             {/* Shift 1 Card */}
-            <div className="bg-panel border border-border-custom rounded-xl p-4 shadow-md">
-              <h4 className="text-xs font-black text-brand-cyan mb-2.5 flex items-center gap-1.5 pb-2 border-b border-border-custom/40 font-sans">
-                <Sun className="w-4 h-4 text-brand-cyan animate-spin-slow" />
-                مشغلو الوردية الأولى (٢٤ ساعة تبدأ ٨:٠٠ ص)
+            <div className="bg-gradient-to-b from-sky-50/85 via-white to-white border border-sky-200 border-t-[3px] border-t-sky-600 rounded-xl p-3 shadow-2xs">
+              <h4 className="text-xs font-extrabold text-sky-900 mb-2 flex items-center gap-1.5 pb-1.5 border-b border-sky-200/70">
+                <Sun className="w-3.5 h-3.5 text-sky-700 shrink-0" />
+                مشغلو الوردية الأولى (٢٤ ساعة · ٨:٠٠ ص)
               </h4>
-              <div className="flex gap-2 mb-3">
-                <input
-                  type="text"
-                  value={newOperatorName1}
-                  onChange={(e) => setNewOperatorName1(e.target.value)}
-                  placeholder="مشغل جديد للوردية ١..."
-                  className="flex-1 bg-panel-alt border border-border-custom text-text-main px-2.5 py-1.5 rounded-md text-xs outline-none focus:ring-1 focus:ring-brand-cyan font-sans"
-                />
-                <button
-                  onClick={handleAddShift1Operator}
-                  className="bg-brand-cyan/10 hover:bg-brand-cyan/20 text-brand-cyan border border-brand-cyan/20 px-2.5 py-1.5 rounded-md text-xs font-bold cursor-pointer transition-all flex items-center justify-center shrink-0"
-                >
-                  <Plus className="w-4 h-4" />
-                </button>
-              </div>
+              {canManageShifts && (
+                <div className="flex gap-1.5 mb-2">
+                  <input
+                    type="text"
+                    value={newOperatorName1}
+                    onChange={(e) => setNewOperatorName1(e.target.value)}
+                    placeholder="مشغل جديد للوردية ١..."
+                    className="flex-1 bg-white border border-sky-200 text-slate-900 px-2.5 py-1 rounded-md text-xs outline-none focus:border-sky-600"
+                  />
+                  <button
+                    onClick={handleAddShift1Operator}
+                    className="bg-sky-700 hover:bg-sky-800 text-white px-2.5 py-1 rounded-md text-xs font-bold cursor-pointer transition-colors flex items-center justify-center shrink-0"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              )}
               {(!monthlyShift || !monthlyShift.operators1 || monthlyShift.operators1.length === 0) ? (
-                <p className="text-text-dim text-[10px] py-1 text-center italic">لا يوجد مشغلون مسجلون.</p>
+                <p className="text-slate-400 text-[11px] py-1 text-center italic">لا يوجد مشغلون مسجلون.</p>
               ) : (
-                <div className="flex flex-wrap gap-1 max-h-[120px] overflow-y-auto">
+                <div className="flex flex-wrap gap-1 max-h-[110px] overflow-y-auto">
                   {monthlyShift.operators1.map((op, idx) => (
-                    <span key={idx} className="flex items-center gap-1 bg-panel-alt border border-border-custom/40 text-text-main text-[10px] px-2 py-0.5 rounded-full group">
+                    <span key={idx} className="inline-flex items-center gap-1 bg-white border border-sky-200 text-sky-900 text-[11px] px-2 py-0.5 rounded-md group shadow-2xs">
                       <span className="font-bold">{op}</span>
-                      <button onClick={() => handleDeleteShift1Operator(op)} className="text-text-dim hover:text-brand-red cursor-pointer transition-colors opacity-60 group-hover:opacity-100">
-                        <Trash2 className="w-3 h-3" />
-                      </button>
+                      {canManageShifts && (
+                        <button onClick={() => handleDeleteShift1Operator(op)} className="text-slate-400 hover:text-red-600 cursor-pointer transition-colors">
+                          <Trash2 className="w-3 h-3" />
+                        </button>
+                      )}
                     </span>
                   ))}
                 </div>
@@ -606,36 +618,40 @@ export function ShiftsTab({
             </div>
 
             {/* Shift 2 Card */}
-            <div className="bg-panel border border-border-custom rounded-xl p-4 shadow-md">
-              <h4 className="text-xs font-black text-brand-amber mb-2.5 flex items-center gap-1.5 pb-2 border-b border-border-custom/40 font-sans">
-                <Coffee className="w-4 h-4 text-brand-amber" />
-                مشغلو الوردية الثانية (٢٤ ساعة تبدأ ٨:٠٠ ص)
+            <div className="bg-gradient-to-b from-amber-50/85 via-white to-white border border-amber-200 border-t-[3px] border-t-amber-500 rounded-xl p-3 shadow-2xs">
+              <h4 className="text-xs font-extrabold text-amber-900 mb-2 flex items-center gap-1.5 pb-1.5 border-b border-amber-200/70">
+                <Coffee className="w-3.5 h-3.5 text-amber-700 shrink-0" />
+                مشغلو الوردية الثانية (٢٤ ساعة · ٨:٠٠ ص)
               </h4>
-              <div className="flex gap-2 mb-3">
-                <input
-                  type="text"
-                  value={newOperatorName2}
-                  onChange={(e) => setNewOperatorName2(e.target.value)}
-                  placeholder="مشغل جديد للوردية ٢..."
-                  className="flex-1 bg-panel-alt border border-border-custom text-text-main px-2.5 py-1.5 rounded-md text-xs outline-none focus:ring-1 focus:ring-brand-amber font-sans"
-                />
-                <button
-                  onClick={handleAddShift2Operator}
-                  className="bg-brand-amber/10 hover:bg-brand-amber/20 text-brand-amber border border-brand-amber/20 px-2.5 py-1.5 rounded-md text-xs font-bold cursor-pointer transition-all flex items-center justify-center shrink-0"
-                >
-                  <Plus className="w-4 h-4" />
-                </button>
-              </div>
+              {canManageShifts && (
+                <div className="flex gap-1.5 mb-2">
+                  <input
+                    type="text"
+                    value={newOperatorName2}
+                    onChange={(e) => setNewOperatorName2(e.target.value)}
+                    placeholder="مشغل جديد للوردية ٢..."
+                    className="flex-1 bg-white border border-amber-200 text-slate-900 px-2.5 py-1 rounded-md text-xs outline-none focus:border-amber-600"
+                  />
+                  <button
+                    onClick={handleAddShift2Operator}
+                    className="bg-amber-600 hover:bg-amber-700 text-white px-2.5 py-1 rounded-md text-xs font-bold cursor-pointer transition-colors flex items-center justify-center shrink-0"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              )}
               {(!monthlyShift || !monthlyShift.operators2 || monthlyShift.operators2.length === 0) ? (
-                <p className="text-text-dim text-[10px] py-1 text-center italic">لا يوجد مشغلون مسجلون.</p>
+                <p className="text-slate-400 text-[11px] py-1 text-center italic">لا يوجد مشغلون مسجلون.</p>
               ) : (
-                <div className="flex flex-wrap gap-1 max-h-[120px] overflow-y-auto">
+                <div className="flex flex-wrap gap-1 max-h-[110px] overflow-y-auto">
                   {monthlyShift.operators2.map((op, idx) => (
-                    <span key={idx} className="flex items-center gap-1 bg-panel-alt border border-border-custom/40 text-text-main text-[10px] px-2 py-0.5 rounded-full group">
+                    <span key={idx} className="inline-flex items-center gap-1 bg-white border border-amber-200 text-amber-900 text-[11px] px-2 py-0.5 rounded-md group shadow-2xs">
                       <span className="font-bold">{op}</span>
-                      <button onClick={() => handleDeleteShift2Operator(op)} className="text-text-dim hover:text-brand-red cursor-pointer transition-colors opacity-60 group-hover:opacity-100">
-                        <Trash2 className="w-3 h-3" />
-                      </button>
+                      {canManageShifts && (
+                        <button onClick={() => handleDeleteShift2Operator(op)} className="text-slate-400 hover:text-red-600 cursor-pointer transition-colors">
+                          <Trash2 className="w-3 h-3" />
+                        </button>
+                      )}
                     </span>
                   ))}
                 </div>
@@ -643,73 +659,81 @@ export function ShiftsTab({
             </div>
 
             {/* Shift 3 Card */}
-            <div className="bg-panel border border-border-custom rounded-xl p-4 shadow-md">
-              <h4 className="text-xs font-black text-indigo-400 mb-2.5 flex items-center gap-1.5 pb-2 border-b border-border-custom/40 font-sans">
-                <Moon className="w-4 h-4 text-indigo-400" />
-                مشغلو الوردية الثالثة (٢٤ ساعة تبدأ ٨:٠٠ ص)
+            <div className="bg-gradient-to-b from-indigo-50/85 via-white to-white border border-indigo-200 border-t-[3px] border-t-indigo-600 rounded-xl p-3 shadow-2xs">
+              <h4 className="text-xs font-extrabold text-indigo-900 mb-2 flex items-center gap-1.5 pb-1.5 border-b border-indigo-200/70">
+                <Moon className="w-3.5 h-3.5 text-indigo-700 shrink-0" />
+                مشغلو الوردية الثالثة (٢٤ ساعة · ٨:٠٠ ص)
               </h4>
-              <div className="flex gap-2 mb-3">
-                <input
-                  type="text"
-                  value={newOperatorName3}
-                  onChange={(e) => setNewOperatorName3(e.target.value)}
-                  placeholder="مشغل جديد للوردية ٣..."
-                  className="flex-1 bg-panel-alt border border-border-custom text-text-main px-2.5 py-1.5 rounded-md text-xs outline-none focus:ring-1 focus:ring-indigo-400 font-sans"
-                />
-                <button
-                  onClick={handleAddShift3Operator}
-                  className="bg-indigo-400/10 hover:bg-indigo-400/20 text-indigo-400 border border-indigo-400/20 px-2.5 py-1.5 rounded-md text-xs font-bold cursor-pointer transition-all flex items-center justify-center shrink-0"
-                >
-                  <Plus className="w-4 h-4" />
-                </button>
-              </div>
+              {canManageShifts && (
+                <div className="flex gap-1.5 mb-2">
+                  <input
+                    type="text"
+                    value={newOperatorName3}
+                    onChange={(e) => setNewOperatorName3(e.target.value)}
+                    placeholder="مشغل جديد للوردية ٣..."
+                    className="flex-1 bg-white border border-indigo-200 text-slate-900 px-2.5 py-1 rounded-md text-xs outline-none focus:border-indigo-600"
+                  />
+                  <button
+                    onClick={handleAddShift3Operator}
+                    className="bg-indigo-600 hover:bg-indigo-700 text-white px-2.5 py-1 rounded-md text-xs font-bold cursor-pointer transition-colors flex items-center justify-center shrink-0"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              )}
               {(!monthlyShift || !monthlyShift.operators3 || monthlyShift.operators3.length === 0) ? (
-                <p className="text-text-dim text-[10px] py-1 text-center italic">لا يوجد مشغلون مسجلون.</p>
+                <p className="text-slate-400 text-[11px] py-1 text-center italic">لا يوجد مشغلون مسجلون.</p>
               ) : (
-                <div className="flex flex-wrap gap-1 max-h-[120px] overflow-y-auto">
+                <div className="flex flex-wrap gap-1 max-h-[110px] overflow-y-auto">
                   {monthlyShift.operators3.map((op, idx) => (
-                    <span key={idx} className="flex items-center gap-1 bg-panel-alt border border-border-custom/40 text-text-main text-[10px] px-2 py-0.5 rounded-full group">
+                    <span key={idx} className="inline-flex items-center gap-1 bg-white border border-indigo-200 text-indigo-900 text-[11px] px-2 py-0.5 rounded-md group shadow-2xs">
                       <span className="font-bold">{op}</span>
-                      <button onClick={() => handleDeleteShift3Operator(op)} className="text-text-dim hover:text-brand-red cursor-pointer transition-colors opacity-60 group-hover:opacity-100">
-                        <Trash2 className="w-3 h-3" />
-                      </button>
+                      {canManageShifts && (
+                        <button onClick={() => handleDeleteShift3Operator(op)} className="text-slate-400 hover:text-red-600 cursor-pointer transition-colors">
+                          <Trash2 className="w-3 h-3" />
+                        </button>
+                      )}
                     </span>
                   ))}
                 </div>
               )}
             </div>
 
-            {/* General Operators Card as fallback/management */}
-            <div className="bg-panel border border-border-custom rounded-xl p-4 shadow-md">
-              <h4 className="text-xs font-black text-text-main mb-2.5 flex items-center gap-1.5 pb-2 border-b border-border-custom/40 font-sans">
-                <Users className="w-4 h-4 text-brand-amber" />
+            {/* General Operators Card */}
+            <div className="bg-gradient-to-b from-slate-100/75 via-white to-white border border-slate-200 border-t-[3px] border-t-slate-500 rounded-xl p-3 shadow-2xs">
+              <h4 className="text-xs font-extrabold text-slate-900 mb-2 flex items-center gap-1.5 pb-1.5 border-b border-slate-200/80">
+                <Users className="w-3.5 h-3.5 text-slate-700 shrink-0" />
                 قائمة المناوبين العامة للمحطة
               </h4>
-              <div className="flex gap-2 mb-3">
-                <input
-                  type="text"
-                  value={newOperatorName}
-                  onChange={(e) => setNewOperatorName(e.target.value)}
-                  placeholder="اسم مناوب جديد..."
-                  className="flex-1 bg-panel-alt border border-border-custom text-text-main px-2.5 py-1.5 rounded-md text-xs outline-none focus:ring-1 focus:ring-brand-amber font-sans"
-                />
-                <button
-                  onClick={handleAddShiftOperator}
-                  className="bg-brand-amber/10 hover:bg-brand-amber/20 text-brand-amber border border-brand-amber/20 px-2.5 py-1.5 rounded-md text-xs font-bold cursor-pointer transition-all flex items-center justify-center shrink-0"
-                >
-                  <Plus className="w-4 h-4" />
-                </button>
-              </div>
+              {canManageShifts && (
+                <div className="flex gap-1.5 mb-2">
+                  <input
+                    type="text"
+                    value={newOperatorName}
+                    onChange={(e) => setNewOperatorName(e.target.value)}
+                    placeholder="اسم مناوب جديد..."
+                    className="flex-1 bg-white border border-slate-300 text-slate-900 px-2.5 py-1 rounded-md text-xs outline-none focus:border-sky-600"
+                  />
+                  <button
+                    onClick={handleAddShiftOperator}
+                    className="bg-slate-700 hover:bg-slate-800 text-white px-2.5 py-1 rounded-md text-xs font-bold cursor-pointer transition-colors flex items-center justify-center shrink-0"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              )}
               {(!monthlyShift || monthlyShift.operators.length === 0) ? (
-                <p className="text-text-dim text-[10px] py-1 text-center italic">لا يوجد مناوبون مسجلون.</p>
+                <p className="text-slate-400 text-[11px] py-1 text-center italic">لا يوجد مناوبون مسجلون.</p>
               ) : (
-                <div className="flex flex-wrap gap-1 max-h-[120px] overflow-y-auto">
+                <div className="flex flex-wrap gap-1 max-h-[110px] overflow-y-auto">
                   {monthlyShift.operators.map((op, idx) => (
-                    <span key={idx} className="flex items-center gap-1 bg-panel-alt border border-border-custom/40 text-text-main text-[10px] px-2 py-0.5 rounded-full group">
+                    <span key={idx} className="inline-flex items-center gap-1 bg-white border border-slate-200 text-slate-800 text-[11px] px-2 py-0.5 rounded-md group shadow-2xs">
                       <span className="font-bold">{op}</span>
-                      <button onClick={() => handleDeleteShiftOperator(op)} className="text-text-dim hover:text-brand-red cursor-pointer transition-colors opacity-60 group-hover:opacity-100">
-                        <Trash2 className="w-3 h-3" />
-                      </button>
+                      {canManageShifts && (
+                        <button onClick={() => handleDeleteShiftOperator(op)} className="text-slate-400 hover:text-red-600 cursor-pointer transition-colors">
+                          <Trash2 className="w-3 h-3" />
+                        </button>
+                      )}
                     </span>
                   ))}
                 </div>
@@ -719,27 +743,28 @@ export function ShiftsTab({
           </div>
 
           {/* Automation Card */}
-          <div className="bg-panel border border-border-custom rounded-xl p-5 shadow-lg space-y-3.5">
-            <h4 className="text-xs font-black text-text-main flex items-center gap-1.5 pb-2 border-b border-border-custom/40 font-sans">
-              <Layers className="w-4 h-4 text-brand-cyan" />
+          {canManageShifts && (
+          <div className="bg-gradient-to-b from-teal-50/55 via-white to-white border border-teal-200 border-t-[3px] border-t-teal-600 rounded-xl p-3.5 shadow-2xs space-y-2.5">
+            <h4 className="text-xs font-extrabold text-slate-900 flex items-center gap-1.5 pb-1.5 border-b border-teal-200/70">
+              <Layers className="w-3.5 h-3.5 text-teal-700 shrink-0" />
               أدوات وجدولة ذكية للورديات
             </h4>
 
-            <p className="text-text-dim text-[11px] leading-relaxed">
-              استخدم هذه الأدوات لتسريع ملء الجدول الشهري دفعة واحدة بدلاً من التدوين اليدوي لكل يوم على حدة:
+            <p className="text-slate-600 text-[11px] leading-relaxed">
+              استخدم هذه الأدوات لتسريع ملء الجدول الشهري دفعة واحدة بدلاً من التدوين اليدوي لكل يوم:
             </p>
 
-            <div className="space-y-2">
+            <div className="space-y-1.5">
               <button
                 onClick={handleAutoDistributeShifts}
-                className="w-full bg-brand-cyan/10 hover:bg-brand-cyan/20 text-brand-cyan border border-brand-cyan/20 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-2 font-sans"
+                className="w-full bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer flex items-center justify-center gap-1.5"
               >
                 توزيع دوري تلقائي ذكي
               </button>
 
               <button
                 onClick={handleCopyFromPreviousMonth}
-                className="w-full bg-brand-green/10 hover:bg-brand-green/20 text-brand-green border border-brand-green/20 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-2 font-sans"
+                className="w-full bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer flex items-center justify-center gap-1.5"
               >
                 نسخ نوبجيات الشهر السابق
               </button>
@@ -747,23 +772,23 @@ export function ShiftsTab({
               {!showClearConfirm ? (
                 <button
                   onClick={() => setShowClearConfirm(true)}
-                  className="w-full bg-brand-red/10 hover:bg-brand-red/20 text-brand-red border border-brand-red/20 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-2 font-sans"
+                  className="w-full bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer flex items-center justify-center gap-1.5"
                 >
                   تفريغ جدول الشهر بالكامل
                 </button>
               ) : (
-                <div className="bg-brand-red/5 border border-brand-red/20 rounded-lg p-2.5 space-y-2 animate-in zoom-in duration-150">
-                  <p className="text-[10px] text-brand-red font-black text-center">⚠️ هل أنت متأكد من تفريغ نوبجيات الشهر بالكامل؟</p>
-                  <div className="flex gap-2">
+                <div className="bg-red-50 border border-red-200 rounded-lg p-2 space-y-1.5">
+                  <p className="text-[11px] text-red-800 font-bold text-center">هل أنت متأكد من تفريغ نوبجيات الشهر بالكامل؟</p>
+                  <div className="flex gap-1.5">
                     <button
                       onClick={handleClearShifts}
-                      className="flex-1 bg-brand-red hover:bg-brand-red/90 text-white font-sans py-1 rounded text-[11px] font-black cursor-pointer transition-all text-center"
+                      className="flex-1 bg-red-600 hover:bg-red-700 text-white py-1 rounded text-[11px] font-bold cursor-pointer transition-colors text-center"
                     >
                       تأكيد التفريغ
                     </button>
                     <button
                       onClick={() => setShowClearConfirm(false)}
-                      className="flex-1 bg-panel-alt hover:bg-panel border border-border-custom text-text-main py-1 rounded text-[11px] font-bold cursor-pointer transition-all text-center"
+                      className="flex-1 bg-white hover:bg-slate-50 border border-slate-300 text-slate-700 py-1 rounded text-[11px] font-bold cursor-pointer transition-colors text-center"
                     >
                       تراجع
                     </button>
@@ -772,40 +797,41 @@ export function ShiftsTab({
               )}
             </div>
           </div>
+          )}
         </div>
 
         {/* Right side: Main Calendar Sheet */}
-        <div className="xl:col-span-3">
+        <div className="xl:col-span-3 space-y-3">
           
-          <div className="bg-panel border border-border-custom rounded-xl p-6 shadow-xl text-text-main">
+          <div className="bg-white border border-slate-200 rounded-xl p-3.5 shadow-2xs text-slate-900">
               
-              <div className="border-b-2 border-border-custom/40 pb-5 mb-5">
-                <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
-                  <div className="flex items-center gap-4">
-                    <h4 className="text-xs font-black text-brand-green">الشركة القابضة لمياه الشرب والصرف الصحي</h4>
-                    <h2 className="text-xl font-black text-text-main mt-0.5">جدول توزيع الورديات والمناوبات الشهرية المعتمد (٣ ورادي)</h2>
-                    <p className="text-text-dim text-xs font-bold mt-1">
-                      المحطة: <span className="text-brand-cyan font-black">{stationName || "غير محدد"}</span> | الشهر: <span className="text-brand-amber font-black font-sans">{selectedMonth}</span> | <span className="text-brand-green font-black ml-1 bg-brand-green/10 px-2 py-0.5 rounded">الورديات تعمل ٢٤ ساعة كاملة تبدأ من الساعة ٨:٠٠ صباحاً</span>
-                    </p>
-                  </div>
+              <div className="border-b border-slate-200 pb-3 mb-3">
+                <h4 className="text-[11px] font-bold text-emerald-700">الشركة القابضة لمياه الشرب والصرف الصحي</h4>
+                <h2 className="text-sm font-extrabold text-slate-900 mt-0.5">جدول توزيع الورديات والمناوبات الشهرية المعتمد (٣ ورادي)</h2>
+                <div className="flex flex-wrap items-center gap-2 text-slate-600 text-[11px] font-bold mt-1">
+                  <span>المحطة: <span className="text-sky-800 font-extrabold">{stationName || "غير محدد"}</span></span>
+                  <span className="text-slate-300" aria-hidden="true">·</span>
+                  <span className="tabular-nums">الشهر: <span className="text-amber-800 font-extrabold font-mono">{selectedMonth}</span></span>
+                  <span className="text-slate-300" aria-hidden="true">·</span>
+                  <span className="text-emerald-700 font-bold">الورديات تعمل ٢٤ ساعة كاملة تبدأ من الساعة ٨:٠٠ صباحاً</span>
                 </div>
               </div>
 
-              <div className="overflow-x-auto rounded-lg border border-border-custom/60">
+              <div className="overflow-x-auto rounded-lg border border-slate-200">
                 <table className="w-full text-xs text-center border-collapse">
                   <thead>
-                    <tr className="bg-panel-alt text-text-dim border-b border-border-custom/60 font-bold font-sans">
-                      <th className="py-2.5 px-3 text-right w-32 font-sans">التاريخ واليوم</th>
-                      <th className="py-2.5 px-3 border-r border-border-custom/40 text-brand-cyan font-sans w-48">الوردية الأولى (٢٤ ساعة تبدأ ٨ ص)</th>
-                      <th className="py-2.5 px-3 border-r border-border-custom/40 text-brand-amber font-sans w-48">الوردية الثانية (٢٤ ساعة تبدأ ٨ ص)</th>
-                      <th className="py-2.5 px-3 border-r border-border-custom/40 text-indigo-400 font-sans w-48">الوردية الثالثة (٢٤ ساعة تبدأ ٨ ص)</th>
-                      <th className="py-2.5 px-3 border-r border-border-custom/40 w-64 font-sans">ملاحظات ومهام خاصة باليوم</th>
+                    <tr className="bg-slate-100 text-slate-700 border-b border-slate-200 font-extrabold">
+                      <th className="py-2 px-2.5 text-right w-32">التاريخ واليوم</th>
+                      <th className="py-2 px-2.5 border-r border-slate-200 text-sky-800 w-44">الوردية الأولى (٢٤ ساعة · ٨ ص)</th>
+                      <th className="py-2 px-2.5 border-r border-slate-200 text-amber-800 w-44">الوردية الثانية (٢٤ ساعة · ٨ ص)</th>
+                      <th className="py-2 px-2.5 border-r border-slate-200 text-indigo-800 w-44">الوردية الثالثة (٢٤ ساعة · ٨ ص)</th>
+                      <th className="py-2 px-2.5 border-r border-slate-200 w-56">ملاحظات ومهام خاصة باليوم</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-border-custom/40">
+                  <tbody className="divide-y divide-slate-200">
                     {!monthlyShift ? (
                       <tr>
-                        <td colSpan={5} className="py-8 text-center text-text-dim">جاري تحميل بيانات جدول الورديات...</td>
+                        <td colSpan={5} className="py-8 text-center text-slate-500">جاري تحميل بيانات جدول الورديات...</td>
                       </tr>
                     ) : (
                       Object.keys(monthlyShift.days)
@@ -818,19 +844,20 @@ export function ShiftsTab({
                           const fullDateStr = `${yStr}/${mStr.padStart(2, '0')}/${day.padStart(2, '0')}`;
                           
                           return (
-                            <tr key={day} className="hover:bg-white/[0.01] text-text-main border-b border-border-custom/40 font-sans">
-                              <td className="py-2 px-3 text-right font-black bg-panel-alt/30 w-32">
-                                <span className="text-brand-amber text-xs font-bold font-mono">{fullDateStr}</span>
-                                <span className="block text-[9px] text-text-dim font-bold">{dayNameAr}</span>
+                            <tr key={day} className="hover:bg-slate-50 text-slate-900">
+                              <td className="py-1.5 px-2.5 text-right font-bold bg-slate-50/70 w-32">
+                                <span className="text-slate-900 text-xs font-bold font-mono tabular-nums">{fullDateStr}</span>
+                                <span className="block text-[10px] text-slate-500 font-semibold">{dayNameAr}</span>
                               </td>
 
                               {/* Shift 1 Cell */}
                               <td 
                                 onClick={() => {
+                                  if (!canManageShifts) return;
                                   setEditingShiftCell({ day, shift: 'morning' });
                                   setEditingEntries(parseShiftString(shiftDay.morning || ''));
                                 }}
-                                className="py-2.5 px-3 border-r border-border-custom/30 cursor-pointer text-brand-cyan font-bold hover:bg-brand-cyan/5 transition-all text-xs"
+                                className={`py-1.5 px-2.5 border-r border-slate-200 text-sky-800 font-bold transition-colors text-xs ${canManageShifts ? 'cursor-pointer hover:bg-sky-50' : ''}`}
                               >
                                 {shiftDay.morning || '—'}
                               </td>
@@ -838,10 +865,11 @@ export function ShiftsTab({
                               {/* Shift 2 Cell */}
                               <td 
                                 onClick={() => {
+                                  if (!canManageShifts) return;
                                   setEditingShiftCell({ day, shift: 'afternoon' });
                                   setEditingEntries(parseShiftString(shiftDay.afternoon || ''));
                                 }}
-                                className="py-2.5 px-3 border-r border-border-custom/30 cursor-pointer text-brand-amber font-bold hover:bg-brand-amber/5 transition-all text-xs"
+                                className={`py-1.5 px-2.5 border-r border-slate-200 text-amber-800 font-bold transition-colors text-xs ${canManageShifts ? 'cursor-pointer hover:bg-amber-50' : ''}`}
                               >
                                 {shiftDay.afternoon || '—'}
                               </td>
@@ -849,22 +877,24 @@ export function ShiftsTab({
                               {/* Shift 3 Cell */}
                               <td 
                                 onClick={() => {
+                                  if (!canManageShifts) return;
                                   setEditingShiftCell({ day, shift: 'night' });
                                   setEditingEntries(parseShiftString(shiftDay.night || ''));
                                 }}
-                                className="py-2.5 px-3 border-r border-border-custom/30 cursor-pointer text-indigo-400 font-bold hover:bg-indigo-400/5 transition-all text-xs"
+                                className={`py-1.5 px-2.5 border-r border-slate-200 text-indigo-800 font-bold transition-colors text-xs ${canManageShifts ? 'cursor-pointer hover:bg-indigo-50' : ''}`}
                               >
                                 {shiftDay.night || '—'}
                               </td>
 
                               {/* Notes */}
-                              <td className="py-2 px-3 border-r border-border-custom/30 w-64">
+                              <td className="py-1.5 px-2.5 border-r border-slate-200 w-56">
                                 <input
                                   type="text"
+                                  readOnly={!canManageShifts}
                                   value={shiftDay.note || ''}
-                                  onChange={(e) => handleUpdateShiftDayNote(day, e.target.value)}
-                                  placeholder="إضافة مهام أو ملاحظات..."
-                                  className="w-full bg-transparent border-none text-text-main focus:ring-1 focus:ring-brand-amber rounded text-xs text-right font-sans"
+                                  onChange={(e) => canManageShifts && handleUpdateShiftDayNote(day, e.target.value)}
+                                  placeholder={canManageShifts ? "إضافة مهام أو ملاحظات..." : "—"}
+                                  className="w-full bg-transparent border-none text-slate-800 focus:bg-sky-50 focus:outline-none px-1.5 py-0.5 rounded text-xs text-right"
                                 />
                               </td>
                             </tr>
@@ -877,45 +907,45 @@ export function ShiftsTab({
             </div>
 
             {/* Shift Statistics & Quantities Card */}
-            <div className="bg-panel border border-border-custom rounded-xl p-6 shadow-xl text-text-main mt-6 no-print">
-              <div className="border-b border-border-custom/40 pb-3 mb-4 flex justify-between items-center">
+            <div className="bg-white border border-slate-200 rounded-xl p-3.5 shadow-2xs text-slate-900 no-print">
+              <div className="border-b border-slate-200 pb-2.5 mb-3 flex justify-between items-center">
                 <div>
-                  <h3 className="text-base font-extrabold text-text-main flex items-center gap-2">
-                    <Users className="text-brand-cyan w-5 h-5" />
+                  <h3 className="text-xs font-extrabold text-slate-900 flex items-center gap-1.5">
+                    <Users className="text-sky-700 w-4 h-4" />
                     جدول كميات وإحصائيات نوبجيات المشغلين لشهر {selectedMonth}
                   </h3>
-                  <p className="text-text-dim text-[11px] font-bold mt-0.5">حساب تلقائي لعدد أيام العمل والراحات والإجازات لكل مشغل بناءً على جدول الورديات المعتمد</p>
+                  <p className="text-slate-500 text-[11px] font-medium mt-0.5">حساب تلقائي لعدد أيام العمل والراحات والإجازات لكل مشغل بناءً على جدول الورديات المعتمد</p>
                 </div>
               </div>
               
-              <div className="overflow-x-auto rounded-lg border border-border-custom/60">
+              <div className="overflow-x-auto rounded-lg border border-slate-200">
                 <table className="w-full text-xs text-center border-collapse">
                   <thead>
-                    <tr className="bg-panel-alt text-text-dim border-b border-border-custom/60 font-bold font-sans">
-                      <th className="py-2.5 px-3 text-right font-sans">اسم المشغل</th>
-                      <th className="py-2.5 px-3 border-r border-border-custom/40 text-brand-cyan font-sans">الوردية الأولى (٢٤ ساعة)</th>
-                      <th className="py-2.5 px-3 border-r border-border-custom/40 text-brand-amber font-sans">الوردية الثانية (٢٤ ساعة)</th>
-                      <th className="py-2.5 px-3 border-r border-border-custom/40 text-indigo-400 font-sans">الوردية الثالثة (٢٤ ساعة)</th>
-                      <th className="py-2.5 px-3 border-r border-border-custom/40 text-brand-green font-sans">إجمالي أيام العمل</th>
-                      <th className="py-2.5 px-3 border-r border-border-custom/40 text-text-dim font-sans">أيام الراحة</th>
-                      <th className="py-2.5 px-3 border-r border-border-custom/40 text-brand-red/80 font-sans">الغياب والإجازات</th>
+                    <tr className="bg-slate-100 text-slate-700 border-b border-slate-200 font-extrabold">
+                      <th className="py-2 px-3 text-right">اسم المشغل</th>
+                      <th className="py-2 px-3 border-r border-slate-200 text-sky-800">الوردية الأولى (٢٤ ساعة)</th>
+                      <th className="py-2 px-3 border-r border-slate-200 text-amber-800">الوردية الثانية (٢٤ ساعة)</th>
+                      <th className="py-2 px-3 border-r border-slate-200 text-indigo-800">الوردية الثالثة (٢٤ ساعة)</th>
+                      <th className="py-2 px-3 border-r border-slate-200 text-emerald-800">إجمالي أيام العمل</th>
+                      <th className="py-2 px-3 border-r border-slate-200 text-slate-600">أيام الراحة</th>
+                      <th className="py-2 px-3 border-r border-slate-200 text-rose-700">الغياب والإجازات</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-border-custom/40 font-mono">
+                  <tbody className="divide-y divide-slate-200 font-mono tabular-nums">
                     {calculateOperatorStats().length === 0 ? (
                       <tr>
-                        <td colSpan={7} className="py-6 text-center text-text-dim italic">لا يوجد مشغلون أو بيانات لحساب إحصائياتهم حالياً.</td>
+                        <td colSpan={7} className="py-6 text-center text-slate-500 italic font-sans">لا يوجد مشغلون أو بيانات لحساب إحصائياتهم حالياً.</td>
                       </tr>
                     ) : (
                       calculateOperatorStats().map((row) => (
-                        <tr key={row.name} className="hover:bg-white/[0.01] text-text-main border-b border-border-custom/40">
-                          <td className="py-2.5 px-3 text-right font-black font-sans text-xs">{row.name}</td>
-                          <td className="py-2.5 px-3 border-r border-border-custom/30 text-brand-cyan font-bold">{row.morning.toLocaleString('ar-EG')}</td>
-                          <td className="py-2.5 px-3 border-r border-border-custom/30 text-brand-amber font-bold">{row.afternoon.toLocaleString('ar-EG')}</td>
-                          <td className="py-2.5 px-3 border-r border-border-custom/30 text-indigo-400 font-bold">{row.night.toLocaleString('ar-EG')}</td>
-                          <td className="py-2.5 px-3 border-r border-border-custom/30 bg-brand-green/5 text-brand-green font-extrabold text-xs">{row.totalWork.toLocaleString('ar-EG')} أيام</td>
-                          <td className="py-2.5 px-3 border-r border-border-custom/30 text-text-dim font-bold">{row.rest.toLocaleString('ar-EG')}</td>
-                          <td className="py-2.5 px-3 border-r border-border-custom/30 text-brand-red font-bold">{(row.vacation + row.sick + row.mission).toLocaleString('ar-EG')}</td>
+                        <tr key={row.name} className="hover:bg-slate-50 text-slate-900">
+                          <td className="py-2 px-3 text-right font-bold font-sans text-xs">{row.name}</td>
+                          <td className="py-2 px-3 border-r border-slate-200 text-sky-800 font-bold">{row.morning.toLocaleString('ar-EG')}</td>
+                          <td className="py-2 px-3 border-r border-slate-200 text-amber-800 font-bold">{row.afternoon.toLocaleString('ar-EG')}</td>
+                          <td className="py-2 px-3 border-r border-slate-200 text-indigo-800 font-bold">{row.night.toLocaleString('ar-EG')}</td>
+                          <td className="py-2 px-3 border-r border-slate-200 bg-emerald-50 text-emerald-800 font-extrabold text-xs">{row.totalWork.toLocaleString('ar-EG')} أيام</td>
+                          <td className="py-2 px-3 border-r border-slate-200 text-slate-600 font-bold">{row.rest.toLocaleString('ar-EG')}</td>
+                          <td className="py-2 px-3 border-r border-slate-200 text-rose-700 font-bold">{(row.vacation + row.sick + row.mission).toLocaleString('ar-EG')}</td>
                         </tr>
                       ))
                     )}
@@ -1021,36 +1051,37 @@ export function ShiftsTab({
 
       {/* Multi-Person and Multi-Status Edit Modal */}
       {editingShiftCell && (
-        <div className="fixed inset-0 bg-black/70 backdrop-blur-md flex items-center justify-center z-[100] p-4 no-print animate-in fade-in duration-200" onClick={() => setEditingShiftCell(null)}>
-          <div className="bg-panel border border-border-custom rounded-2xl w-full max-w-lg shadow-2xl p-6 relative overflow-hidden animate-in zoom-in-95 duration-150 flex flex-col max-h-[90vh]" onClick={(e) => e.stopPropagation()} dir="rtl">
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-[1px] flex items-center justify-center z-[100] p-3 no-print" onClick={() => setEditingShiftCell(null)}>
+          <div className="bg-white border border-slate-200 rounded-xl w-full max-w-lg shadow-xl p-4 sm:p-5 relative overflow-hidden flex flex-col max-h-[90vh] text-slate-900" onClick={(e) => e.stopPropagation()} dir="rtl">
             
             {/* Modal Header */}
-            <div className="flex items-center justify-between pb-4 border-b border-border-custom/60 mb-5">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-200 mb-3.5">
               <div>
-                <h3 className="text-sm font-black text-text-main flex items-center gap-2">
-                  <Users className="w-5 h-5 text-brand-amber" />
+                <h3 className="text-sm font-black text-slate-900 flex items-center gap-2">
+                  <Users className="w-4 h-4 text-amber-600" />
                   تعديل مناوبي وحالات الوردية
                 </h3>
-                <p className="text-[11px] text-text-dim mt-1 font-bold">
-                  يوم {editingShiftCell.day} من {selectedMonth} | {editingShiftCell.shift === 'morning' ? 'الوردية الأولى (٢٤ ساعة)' : editingShiftCell.shift === 'afternoon' ? 'الوردية الثانية (٢٤ ساعة)' : 'الوردية الثالثة (٢٤ ساعة)'}
+                <p className="text-[11px] text-slate-600 mt-0.5 font-bold">
+                  يوم <span className="tabular-nums font-mono">{editingShiftCell.day}</span> من <span className="tabular-nums font-mono">{selectedMonth}</span> · {editingShiftCell.shift === 'morning' ? 'الوردية الأولى (٢٤ ساعة)' : editingShiftCell.shift === 'afternoon' ? 'الوردية الثانية (٢٤ ساعة)' : 'الوردية الثالثة (٢٤ ساعة)'}
                 </p>
               </div>
               <button 
                 onClick={() => setEditingShiftCell(null)} 
-                className="text-text-dim hover:text-text-main hover:bg-panel-alt p-1.5 rounded-lg transition-all cursor-pointer"
+                className="text-slate-500 hover:text-slate-900 hover:bg-slate-100 p-1.5 rounded-lg transition-colors cursor-pointer"
+                aria-label="إغلاق النافذة"
               >
-                <X className="w-5 h-5" />
+                <X className="w-4 h-4" />
               </button>
             </div>
 
             {/* Modal Body / Entries list */}
-            <div className="space-y-4 overflow-y-auto mb-6 flex-1 pr-1 pl-1">
+            <div className="space-y-3 overflow-y-auto mb-4 flex-1 px-0.5">
               {editingEntries.length === 0 ? (
-                <div className="text-center py-8 text-text-dim text-xs italic bg-panel-alt/30 border border-dashed border-border-custom/40 rounded-xl">
+                <div className="text-center py-6 text-slate-500 text-xs bg-slate-50 border border-dashed border-slate-300 rounded-lg">
                   لم يتم تعيين أي مناوب أو حالة لهذه الوردية بعد.
                 </div>
               ) : (
-                <div className="space-y-3">
+                <div className="space-y-2.5">
                   {editingEntries.map((entry, index) => {
                     const isPredefined = monthlyShift?.operators.includes(entry.operatorName) || false;
                     const showCustomNameInput = entry.operatorName === 'custom-input' || (!isPredefined && entry.operatorName !== '' && entry.operatorName !== 'راحة' && entry.operatorName !== 'إجازة' && entry.operatorName !== 'مرضي' && entry.operatorName !== 'مأمورية');
@@ -1060,12 +1091,12 @@ export function ShiftsTab({
                     const showCustomStatusInput = entry.status === 'custom-status' || (!isStatusPredefined && entry.status !== '');
 
                     return (
-                      <div key={index} className="bg-panel-alt/40 p-3 rounded-xl border border-border-custom/60 space-y-3">
-                        <div className="flex gap-3 items-start">
+                      <div key={index} className="bg-slate-50 p-2.5 rounded-lg border border-slate-200 space-y-2">
+                        <div className="flex gap-2.5 items-start">
                           
                           {/* Name Dropdown */}
-                          <div className="flex-1">
-                            <label className="block text-[10px] text-text-dim font-black mb-1">اسم المناوب / المسمى</label>
+                          <div className="flex-1 min-w-0">
+                            <label className="block text-[10px] text-slate-600 font-bold mb-1">اسم المناوب / المسمى</label>
                             <select
                               value={showCustomNameInput ? 'custom-input' : entry.operatorName}
                               onChange={(e) => {
@@ -1078,7 +1109,7 @@ export function ShiftsTab({
                                 }
                                 setEditingEntries(updated);
                               }}
-                              className="bg-panel border border-border-custom text-text-main px-2 py-1.5 rounded-md text-[11px] outline-none focus:ring-1 focus:ring-brand-amber font-sans w-full cursor-pointer"
+                              className="bg-white border border-slate-300 text-slate-900 px-2 py-1.5 rounded-md text-xs outline-none focus:border-sky-600 focus:ring-1 focus:ring-sky-600 font-sans w-full cursor-pointer"
                             >
                               <option value="">-- تفريغ / عام --</option>
                               {editingShiftCell.shift === 'morning' && (
@@ -1112,7 +1143,7 @@ export function ShiftsTab({
                                   <option key={`m-gen-${idx}`} value={op}>{op}</option>
                                 ))}
                               </optgroup>
-                              <option value="custom-input">✍️ اسم أو مسمى مخصص...</option>
+                              <option value="custom-input">اسم أو مسمى مخصص...</option>
                             </select>
                             
                             {showCustomNameInput && (
@@ -1125,15 +1156,15 @@ export function ShiftsTab({
                                   updated[index].operatorName = e.target.value;
                                   setEditingEntries(updated);
                                 }}
-                                className="mt-1.5 bg-panel border border-border-custom text-text-main px-2 py-1 rounded text-xs outline-none focus:ring-1 focus:ring-brand-amber font-sans w-full"
+                                className="mt-1.5 bg-white border border-slate-300 text-slate-900 px-2 py-1 rounded-md text-xs outline-none focus:border-sky-600 focus:ring-1 focus:ring-sky-600 font-sans w-full"
                                 autoFocus
                               />
                             )}
                           </div>
 
                           {/* Status Dropdown */}
-                          <div className="w-36">
-                            <label className="block text-[10px] text-text-dim font-black mb-1">الحالة / الوضع</label>
+                          <div className="w-36 shrink-0">
+                            <label className="block text-[10px] text-slate-600 font-bold mb-1">الحالة / الوضع</label>
                             <select
                               value={showCustomStatusInput ? 'custom-status' : (entry.status || 'عمل')}
                               onChange={(e) => {
@@ -1146,14 +1177,14 @@ export function ShiftsTab({
                                 }
                                 setEditingEntries(updated);
                               }}
-                              className="bg-panel border border-border-custom text-text-main px-2 py-1.5 rounded-md text-[11px] outline-none focus:ring-1 focus:ring-brand-amber font-sans w-full cursor-pointer"
+                              className="bg-white border border-slate-300 text-slate-900 px-2 py-1.5 rounded-md text-xs outline-none focus:border-sky-600 focus:ring-1 focus:ring-sky-600 font-sans w-full cursor-pointer"
                             >
                               <option value="عمل">عمل / مناوب</option>
                               <option value="راحة">راحة</option>
                               <option value="إجازة">إجازة</option>
-                              <option value="مأمورية font-sans">مأمورية</option>
+                              <option value="مأمورية">مأمورية</option>
                               <option value="مرضي">مرضي</option>
-                              <option value="custom-status">✍️ حالة مخصصة...</option>
+                              <option value="custom-status">حالة مخصصة...</option>
                             </select>
 
                             {showCustomStatusInput && (
@@ -1166,7 +1197,7 @@ export function ShiftsTab({
                                   updated[index].status = e.target.value;
                                   setEditingEntries(updated);
                                 }}
-                                className="mt-1.5 bg-panel border border-border-custom text-text-main px-2 py-1 rounded text-xs outline-none focus:ring-1 focus:ring-brand-amber font-sans w-full"
+                                className="mt-1.5 bg-white border border-slate-300 text-slate-900 px-2 py-1 rounded-md text-xs outline-none focus:border-sky-600 focus:ring-1 focus:ring-sky-600 font-sans w-full"
                                 autoFocus
                               />
                             )}
@@ -1179,7 +1210,7 @@ export function ShiftsTab({
                               const updated = editingEntries.filter((_, i) => i !== index);
                               setEditingEntries(updated);
                             }}
-                            className="mt-5 bg-brand-red/10 hover:bg-brand-red/20 text-brand-red p-1.5 rounded-lg border border-brand-red/20 transition-all cursor-pointer self-start"
+                            className="mt-5 bg-red-50 hover:bg-red-100 text-red-700 p-1.5 rounded-md border border-red-200 transition-colors cursor-pointer self-start"
                             title="حذف المدخل"
                           >
                             <Trash2 className="w-4 h-4" />
@@ -1192,7 +1223,7 @@ export function ShiftsTab({
               )}
 
               {/* Add Buttons */}
-              <div className="grid grid-cols-2 gap-3 pt-2">
+              <div className="grid grid-cols-2 gap-2.5 pt-1">
                 <button
                   type="button"
                   onClick={() => {
@@ -1204,9 +1235,9 @@ export function ShiftsTab({
                     
                     setEditingEntries([...editingEntries, { operatorName: firstUnassigned, status: 'عمل' }]);
                   }}
-                  className="bg-brand-green/10 hover:bg-brand-green/20 border border-brand-green/20 text-brand-green text-[11px] font-black py-2 px-3 rounded-lg flex items-center justify-center gap-1.5 transition-all cursor-pointer active:scale-95"
+                  className="bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 text-xs font-bold py-2 px-3 rounded-lg flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
                 >
-                  <Plus className="w-4 h-4" />
+                  <Plus className="w-3.5 h-3.5" />
                   إضافة مناوب إضافي
                 </button>
                 <button
@@ -1214,9 +1245,9 @@ export function ShiftsTab({
                   onClick={() => {
                     setEditingEntries([...editingEntries, { operatorName: '', status: 'راحة' }]);
                   }}
-                  className="bg-brand-cyan/10 hover:bg-brand-cyan/20 border border-brand-cyan/20 text-brand-cyan text-[11px] font-black py-2 px-3 rounded-lg flex items-center justify-center gap-1.5 transition-all cursor-pointer active:scale-95"
+                  className="bg-sky-50 hover:bg-sky-100 border border-sky-200 text-sky-800 text-xs font-bold py-2 px-3 rounded-lg flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
                 >
-                  <Coffee className="w-4 h-4" />
+                  <Coffee className="w-3.5 h-3.5" />
                   إضافة حالة مخصصة
                 </button>
               </div>
@@ -1224,18 +1255,18 @@ export function ShiftsTab({
             </div>
 
             {/* Modal Actions */}
-            <div className="flex gap-3 pt-4 border-t border-border-custom/60">
+            <div className="flex gap-2.5 pt-3 border-t border-slate-200">
               <button
                 type="button"
                 onClick={handleSaveEditingEntries}
-                className="flex-1 bg-brand-green hover:brightness-105 active:scale-95 text-[#052b14] font-black py-2 px-4 rounded-lg text-xs cursor-pointer transition-all text-center shadow-md"
+                className="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-2 px-4 rounded-lg text-xs cursor-pointer transition-colors text-center shadow-2xs"
               >
                 حفظ التغييرات
               </button>
               <button
                 type="button"
                 onClick={() => setEditingShiftCell(null)}
-                className="flex-1 bg-panel-alt hover:bg-panel border border-border-custom text-text-main font-bold py-2 px-4 rounded-lg text-xs cursor-pointer transition-all text-center"
+                className="flex-1 bg-white hover:bg-slate-50 border border-slate-300 text-slate-700 font-bold py-2 px-4 rounded-lg text-xs cursor-pointer transition-colors text-center"
               >
                 تراجع
               </button>

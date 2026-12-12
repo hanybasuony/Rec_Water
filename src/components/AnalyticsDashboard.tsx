@@ -15,36 +15,30 @@ interface AnalyticsDashboardProps {
 
 export function AnalyticsDashboard({
   pumps,
-  events,
   dailySheet,
-  selectedDate,
-  getPumpActiveMinutesInInterval,
   getPumpDisplayValues,
   getRowTotalFlow,
   getRowTotalAmps
 }: AnalyticsDashboardProps) {
-  // Interactive Simulator Calculator States
-  const [calcFlow, setCalcFlow] = useState<string>('50'); // L/s
-  const [calcHours, setCalcHours] = useState<string>('12'); // hours
-  const [calcVolts, setCalcVolts] = useState<string>('380'); // V
-  const [calcAmps1, setCalcAmps1] = useState<string>('80'); // A (Phase 1)
-  const [calcAmps2, setCalcAmps2] = useState<string>('80'); // A (Phase 2)
-  const [calcAmps3, setCalcAmps3] = useState<string>('80'); // A (Phase 3)
+  const [calcFlow, setCalcFlow] = useState<string>('50');
+  const [calcHours, setCalcHours] = useState<string>('12');
+  const [calcVolts, setCalcVolts] = useState<string>('380');
+  const [calcAmps1, setCalcAmps1] = useState<string>('80');
+  const [calcAmps2, setCalcAmps2] = useState<string>('80');
+  const [calcAmps3, setCalcAmps3] = useState<string>('80');
 
-  // Helper to calculate total water volume produced in the entire 24-hour day (in cubic meters - m3)
   const calculateDailyWaterVolume = () => {
     if (!dailySheet) return 0;
     let totalM3 = 0;
     dailySheet.rows.forEach(row => {
       const totalFlowLps = parseFloat(getRowTotalFlow(row));
       if (!isNaN(totalFlowLps)) {
-        totalM3 += totalFlowLps * 3.6; // L/s * 3600 seconds / 1000 = m3 per hour
+        totalM3 += totalFlowLps * 3.6;
       }
     });
     return Math.round(totalM3 * 10) / 10;
   };
 
-  // Helper to calculate average voltage (V) over the 24-hour sheet
   const calculateAverageVoltage = () => {
     if (!dailySheet) return 0;
     let sum = 0;
@@ -61,7 +55,6 @@ export function AnalyticsDashboard({
     return count > 0 ? Math.round(sum / count) : 0;
   };
 
-  // Helper to calculate average amperage for phase 1, phase 2, and phase 3
   const calculateAverageAmps = () => {
     if (!dailySheet) return { p1: 0, p2: 0, p3: 0 };
     let sum = 0;
@@ -75,14 +68,9 @@ export function AnalyticsDashboard({
       }
     });
     const avgVal = count > 0 ? Math.round((sum / count) * 10) / 10 : 0;
-    return {
-      p1: avgVal,
-      p2: avgVal,
-      p3: avgVal,
-    };
+    return { p1: avgVal, p2: avgVal, p3: avgVal };
   };
 
-  // Helper to calculate total volume produced by a specific pump (in m3)
   const calculatePumpDailyVolume = (pumpId: string) => {
     if (!dailySheet) return 0;
     let totalM3 = 0;
@@ -100,184 +88,172 @@ export function AnalyticsDashboard({
     return Math.round(totalM3 * 10) / 10;
   };
 
+  const totalDailyVol = calculateDailyWaterVolume();
+  const avgVolts = calculateAverageVoltage();
+  const { p1, p2, p3 } = calculateAverageAmps();
+  const overallAvgAmps = (p1 + p2 + p3) / 3;
+  const hasAmps = p1 > 0 || p2 > 0 || p3 > 0;
+
   return (
-    <section className="bg-panel border border-border-custom rounded-xl p-6 mb-8 no-print" dir="rtl" id="analyticsDashboard">
-      <div className="border-b border-border-custom/50 pb-4 mb-6">
-        <h2 className="text-lg font-black text-text-main flex items-center gap-2.5">
-          <Calculator className="w-5.5 h-5.5 text-brand-cyan" />
-          شاشة رصد كميات المياه والطاقة اليومية
-        </h2>
-        <p className="text-text-dim text-xs mt-1">
-          رصد تلقائي وتحليلي لكمية التدفق اليومي بالمتر المكعب ومتوسطات الجهد والتيار الكهربائي بناءً على مخطط الـ 24 ساعة
-        </p>
+    <section className="bg-white border border-slate-200 rounded-xl p-3.5 shadow-2xs no-print" dir="rtl" id="analyticsDashboard">
+      <div className="border-b border-slate-100 pb-2.5 mb-3 flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 className="text-sm font-extrabold text-slate-900 flex items-center gap-1.5">
+            <Calculator className="w-4 h-4 text-sky-700" />
+            مؤشرات كميات المياه والطاقة اليومية
+          </h2>
+          <p className="text-slate-500 text-[11px] mt-0.5">
+            رصد تحليلي لكمية التدفق اليومي بالمتر المكعب ومتوسطات الجهد والتيار الكهربائي لمخطط الـ ٢٤ ساعة
+          </p>
+        </div>
       </div>
 
       {/* 3-Card KPI Summary Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-3 mb-3.5">
         {/* Card 1: Water Production Quantity */}
-        <div className="bg-panel-alt/60 border border-border-custom/80 hover:border-brand-cyan/40 rounded-xl p-5 relative overflow-hidden transition-all duration-300 shadow-md">
-          <div className="absolute -top-3 -left-3 w-16 h-16 bg-brand-cyan/5 rounded-full flex items-center justify-center">
-            <Droplet className="w-8 h-8 text-brand-cyan/20" />
-          </div>
-          
-          <div className="flex items-center justify-between mb-3">
-            <span className="text-text-dim text-xs font-bold flex items-center gap-1.5">
-              <Droplet className="w-4 h-4 text-brand-cyan" />
-              إجمالي كمية المياه اليومية
-            </span>
-            <span className="text-[10px] bg-brand-cyan/10 text-brand-cyan px-2 py-0.5 rounded-full font-bold">م³ / يوم</span>
-          </div>
-
-          <div className="text-3xl font-black text-brand-cyan tracking-tight select-all">
-            {calculateDailyWaterVolume().toLocaleString('ar-EG')} <span className="text-sm text-text-main font-bold">متر مكعب</span>
-          </div>
-
-          <div className="mt-4 pt-3 border-t border-border-custom/30 text-[11px] text-text-dim leading-relaxed">
-            <div className="flex justify-between items-center mb-1">
-              <span>المعادلة المعتمدة:</span>
-              <span className="font-mono text-brand-cyan">لتر/ث × ٣.٦ = م³ / ساعة</span>
+        <div className="bg-gradient-to-b from-sky-50/85 via-white to-white border border-sky-200 border-t-[3px] border-t-sky-600 rounded-xl p-3 flex flex-col justify-between shadow-2xs">
+          <div>
+            <div className="flex items-center justify-between mb-1.5">
+              <span className="text-slate-700 text-[11px] font-bold flex items-center gap-1.5">
+                <span className="p-1 bg-sky-100 text-sky-700 rounded-md">
+                  <Droplet className="w-3.5 h-3.5" />
+                </span>
+                إجمالي كمية المياه اليومية
+              </span>
+              <span className="text-[10px] bg-sky-100 text-sky-800 border border-sky-200 px-1.5 py-0.5 rounded font-bold">م³ / يوم</span>
             </div>
-            <p>تُحسب كمية المياه بالساعة بضرب مجموع تصرف الطلمبات العاملة في ٣.٦، ثم تُجمع على مدار الـ ٢٤ ساعة.</p>
+
+            <div className="text-xl font-black text-sky-800 tracking-tight tabular-nums select-all">
+              {totalDailyVol.toLocaleString('ar-EG')} <span className="text-xs text-slate-700 font-bold">متر مكعب</span>
+            </div>
+          </div>
+
+          <div className="mt-2.5 pt-2 border-t border-sky-100 text-[10px] text-slate-600 leading-relaxed">
+            <div className="flex justify-between items-center">
+              <span>المعادلة:</span>
+              <span className="font-mono text-sky-800 font-bold">لتر/ث × ٣.٦ = م³/س</span>
+            </div>
           </div>
         </div>
 
         {/* Card 2: Average Voltage */}
-        <div className="bg-panel-alt/60 border border-border-custom/80 hover:border-brand-green/40 rounded-xl p-5 relative overflow-hidden transition-all duration-300 shadow-md">
-          <div className="absolute -top-3 -left-3 w-16 h-16 bg-brand-green/5 rounded-full flex items-center justify-center">
-            <Zap className="w-8 h-8 text-brand-green/20" />
-          </div>
-
-          <div className="flex items-center justify-between mb-3">
-            <span className="text-text-dim text-xs font-bold flex items-center gap-1.5">
-              <Zap className="w-4 h-4 text-brand-green" />
-              متوسط جهد الشبكة (الفولت)
-            </span>
-            <span className="text-[10px] bg-brand-green/10 text-brand-green px-2 py-0.5 rounded-full font-bold">فولت</span>
-          </div>
-
-          <div className="text-3xl font-black text-brand-green tracking-tight">
-            {calculateAverageVoltage() > 0 ? `${calculateAverageVoltage().toLocaleString('ar-EG')} فولت` : 'غير مسجل'}
-          </div>
-
-          <div className="mt-4 pt-3 border-t border-border-custom/30 text-[11px] text-text-dim">
-            <div className="w-full bg-panel rounded-full h-1.5 mb-2 overflow-hidden">
-              <div 
-                className="bg-brand-green h-full rounded-full transition-all duration-500"
-                style={{ width: `${Math.min(100, (calculateAverageVoltage() / 440) * 100)}%` }}
-              ></div>
+        <div className="bg-gradient-to-b from-emerald-50/85 via-white to-white border border-emerald-200 border-t-[3px] border-t-emerald-600 rounded-xl p-3 flex flex-col justify-between shadow-2xs">
+          <div>
+            <div className="flex items-center justify-between mb-1.5">
+              <span className="text-slate-700 text-[11px] font-bold flex items-center gap-1.5">
+                <span className="p-1 bg-emerald-100 text-emerald-700 rounded-md">
+                  <Zap className="w-3.5 h-3.5" />
+                </span>
+                متوسط جهد الشبكة (الفولت)
+              </span>
+              <span className="text-[10px] bg-emerald-100 text-emerald-800 border border-emerald-200 px-1.5 py-0.5 rounded font-bold">فولت</span>
             </div>
-            <p className="flex justify-between">
-              <span>الجهد المقنن للمحطة:</span>
-              <span className="font-bold text-text-main">٣٨٠ ~ ٤٠٠ فولت</span>
-            </p>
+
+            <div className="text-xl font-black text-emerald-800 tracking-tight tabular-nums">
+              {avgVolts > 0 ? `${avgVolts.toLocaleString('ar-EG')} فولت` : 'غير مسجل'}
+            </div>
+          </div>
+
+          <div className="mt-2.5 pt-2 border-t border-emerald-100 text-[10px] text-slate-600">
+            <div className="w-full bg-emerald-100 rounded-full h-1.5 mb-1.5 overflow-hidden">
+              <div
+                className="bg-emerald-600 h-full rounded-full transition-all duration-500"
+                style={{ width: `${Math.min(100, (avgVolts / 440) * 100)}%` }}
+              />
+            </div>
+            <div className="flex justify-between">
+              <span>الجهد المقنن:</span>
+              <span className="font-bold text-slate-700">٣٨٠ ~ ٤٠٠ فولت</span>
+            </div>
           </div>
         </div>
 
         {/* Card 3: 3-Phase Amperage */}
-        <div className="bg-panel-alt/60 border border-border-custom/80 hover:border-brand-amber/40 rounded-xl p-5 relative overflow-hidden transition-all duration-300 shadow-md">
-          <div className="absolute -top-3 -left-3 w-16 h-16 bg-brand-amber/5 rounded-full flex items-center justify-center">
-            <Gauge className="w-8 h-8 text-brand-amber/20" />
+        <div className="bg-gradient-to-b from-amber-50/85 via-white to-white border border-amber-200 border-t-[3px] border-t-amber-500 rounded-xl p-3 flex flex-col justify-between shadow-2xs">
+          <div>
+            <div className="flex items-center justify-between mb-1.5">
+              <span className="text-slate-700 text-[11px] font-bold flex items-center gap-1.5">
+                <span className="p-1 bg-amber-100 text-amber-700 rounded-md">
+                  <Gauge className="w-3.5 h-3.5" />
+                </span>
+                متوسط أمبير اللوحة الكهربائية
+              </span>
+              <span className="text-[10px] bg-amber-100 text-amber-800 border border-amber-200 px-1.5 py-0.5 rounded font-bold">أمبير</span>
+            </div>
+
+            <div className="text-xl font-black text-amber-800 tracking-tight tabular-nums mb-2">
+              {hasAmps ? `${Math.round(overallAvgAmps).toLocaleString('ar-EG')} أمبير` : '٠ أمبير'}
+              <span className="text-[10px] text-slate-500 font-bold mr-1.5">(متوسط عام)</span>
+            </div>
+
+            <div className="grid grid-cols-3 gap-1.5">
+              {[
+                { label: 'وجه ١', val: p1 },
+                { label: 'وجه ٢', val: p2 },
+                { label: 'وجه ٣', val: p3 }
+              ].map((phase, idx) => (
+                <div key={idx} className="text-center bg-white border border-amber-200/80 rounded-lg py-1 px-1.5">
+                  <div className="text-[9px] text-slate-500 font-bold">{phase.label}</div>
+                  <div className="text-xs font-extrabold text-amber-800 tabular-nums">
+                    {phase.val > 0 ? `${phase.val.toLocaleString('ar-EG')} أ` : '-'}
+                  </div>
+                </div>
+              ))}
+            </div>
           </div>
 
-          <div className="flex items-center justify-between mb-3">
-            <span className="text-text-dim text-xs font-bold flex items-center gap-1.5">
-              <Gauge className="w-4 h-4 text-brand-amber" />
-              متوسط أمبير اللوحة الكهربائية
-            </span>
-            <span className="text-[10px] bg-brand-amber/10 text-brand-amber px-2 py-0.5 rounded-full font-bold">أمبير</span>
+          <div className="mt-2 pt-1.5 border-t border-amber-100 flex justify-between text-[10px] text-slate-600">
+            <span>اتزان الأحمال:</span>
+            {hasAmps ? (() => {
+              const maxAmp = Math.max(p1, p2, p3);
+              const minAmp = Math.min(p1, p2, p3);
+              const unbalance = maxAmp > 0 ? ((maxAmp - minAmp) / maxAmp) * 100 : 0;
+              return unbalance < 10
+                ? <span className="text-emerald-700 font-bold">متزن</span>
+                : unbalance < 20
+                  ? <span className="text-amber-700 font-bold">تفاوت بسيط</span>
+                  : <span className="text-red-700 font-bold">تفاوت كبير</span>;
+            })() : <span className="text-slate-400">بانتظار القراءات</span>}
           </div>
-
-          {(() => {
-            const { p1, p2, p3 } = calculateAverageAmps();
-            const overallAvg = (p1 + p2 + p3) / 3;
-            const hasAmps = p1 > 0 || p2 > 0 || p3 > 0;
-            return (
-              <>
-                <div className="text-3xl font-black text-brand-amber tracking-tight mb-3">
-                  {hasAmps ? `${Math.round(overallAvg).toLocaleString('ar-EG')} أمبير` : '٠ أمبير'}
-                  <span className="text-xs text-text-dim font-bold mr-2">(متوسط عام)</span>
-                </div>
-
-                <div className="flex justify-between items-center gap-2">
-                  <div className="text-center bg-panel border border-border-custom/50 rounded-lg p-2 flex-1">
-                    <div className="text-[10px] text-text-dim font-bold">وجه ١</div>
-                    <div className="text-sm font-black text-brand-amber mt-0.5">
-                      {p1 > 0 ? `${p1.toLocaleString('ar-EG')} أ` : '-'}
-                    </div>
-                  </div>
-                  <div className="text-center bg-panel border border-border-custom/50 rounded-lg p-2 flex-1">
-                    <div className="text-[10px] text-text-dim font-bold">وجه ٢</div>
-                    <div className="text-sm font-black text-brand-amber mt-0.5">
-                      {p2 > 0 ? `${p2.toLocaleString('ar-EG')} أ` : '-'}
-                    </div>
-                  </div>
-                  <div className="text-center bg-panel border border-border-custom/50 rounded-lg p-2 flex-1">
-                    <div className="text-[10px] text-text-dim font-bold">وجه ٣</div>
-                    <div className="text-sm font-black text-brand-amber mt-0.5">
-                      {p3 > 0 ? `${p3.toLocaleString('ar-EG')} أ` : '-'}
-                    </div>
-                  </div>
-                </div>
-
-                <div className="mt-4 pt-2 border-t border-border-custom/30 text-[11px] text-text-dim flex flex-col gap-1">
-                  <div className="flex justify-between text-[10px]">
-                    <span>اتزان الأحمال بين الأجهرة:</span>
-                    {hasAmps ? (() => {
-                      const maxAmp = Math.max(p1, p2, p3);
-                      const minAmp = Math.min(p1, p2, p3);
-                      const unbalance = maxAmp > 0 ? ((maxAmp - minAmp) / maxAmp) * 100 : 0;
-                      return unbalance < 10 
-                        ? <span className="text-brand-green font-bold">ممتاز (متزن)</span> 
-                        : unbalance < 20 
-                          ? <span className="text-brand-amber font-bold">مقبول (تفاوت بسيط)</span> 
-                          : <span className="text-brand-red font-bold">غير متزن (تفاوت كبير!)</span>;
-                    })() : <span className="text-text-dim italic">لم تُدخل قراءات أمبير بعد</span>}
-                  </div>
-                  <p className="text-[9px] leading-tight mt-1">توضح هذه الشاشة متوسط أمبير لوحة التشغيل لكل من الأوجه الثلاثة (Phase 1, 2, 3) المأخوذة من جدول السجل اليومي.</p>
-                </div>
-              </>
-            );
-          })()}
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5">
         {/* Section A: Individual Pump Water Contribution */}
-        <div className="lg:col-span-7 bg-panel-alt/30 border border-border-custom/50 rounded-xl p-5">
-          <h3 className="text-xs font-black text-text-main flex items-center gap-1.5 mb-4 border-b border-border-custom/40 pb-2">
-            <TrendingUp className="w-4 h-4 text-brand-cyan" />
+        <div className="lg:col-span-7 bg-slate-50/80 border border-slate-200 rounded-xl p-3">
+          <h3 className="text-xs font-extrabold text-slate-900 flex items-center gap-1.5 mb-2.5 border-b border-slate-200 pb-2">
+            <TrendingUp className="w-3.5 h-3.5 text-sky-700" />
             توزيع إسهام وإنتاجية كل طلمبة على حدة (م³ / يوم)
           </h3>
 
           {pumps.length === 0 ? (
-            <p className="text-xs text-text-dim text-center py-4">لا توجد طلمبات مضافة لحساب إنتاجيتها.</p>
+            <p className="text-xs text-slate-500 text-center py-4">لا توجد طلمبات مضافة لحساب إنتاجيتها.</p>
           ) : (
-            <div className="space-y-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               {pumps.map((pump) => {
                 const pVol = calculatePumpDailyVolume(pump.id);
-                const totalVol = calculateDailyWaterVolume();
-                const pct = totalVol > 0 ? Math.round((pVol / totalVol) * 100) : 0;
-                
+                const pct = totalDailyVol > 0 ? Math.round((pVol / totalDailyVol) * 100) : 0;
+
                 return (
-                  <div key={pump.id} className="bg-panel-alt/70 border border-border-custom/40 rounded-lg p-3">
-                    <div className="flex justify-between items-center mb-1.5 text-xs font-bold">
-                      <span className="text-text-main">{pump.name}</span>
-                      <div className="flex items-center gap-2">
-                        <span className="text-brand-cyan">{pVol.toLocaleString('ar-EG')} م³</span>
-                        <span className="text-text-dim text-[10px]">({pct.toLocaleString('ar-EG')}%)</span>
+                  <div key={pump.id} className="bg-white border border-slate-200 hover:border-sky-300 transition-colors rounded-lg p-2.5 shadow-2xs">
+                    <div className="flex justify-between items-center mb-1 text-[11px] font-bold">
+                      <span className="text-slate-900 truncate">{pump.name}</span>
+                      <div className="flex items-center gap-1.5 shrink-0 tabular-nums">
+                        <span className="text-sky-800 font-extrabold">{pVol.toLocaleString('ar-EG')} م³</span>
+                        <span className="text-sky-800 bg-sky-50 border border-sky-200 px-1 py-0.2 rounded text-[10px]">({pct.toLocaleString('ar-EG')}%)</span>
                       </div>
                     </div>
-                    
-                    <div className="w-full bg-panel rounded-full h-2 overflow-hidden flex">
-                      <div 
-                        className="bg-brand-cyan h-full rounded-full transition-all duration-500"
+
+                    <div className="w-full bg-slate-100 rounded-full h-1.5 overflow-hidden">
+                      <div
+                        className="bg-sky-600 h-full rounded-full transition-all duration-500"
                         style={{ width: `${pct}%` }}
-                      ></div>
+                      />
                     </div>
-                    
-                    <div className="flex justify-between text-[10px] text-text-dim mt-1">
-                      <span>تصرف الطلمبة التصميمي: {pump.discharge || 0} لتر/ث</span>
-                      <span>ضغط التشغيل: {pump.pressure || 0} بار</span>
+
+                    <div className="flex justify-between text-[10px] text-slate-500 mt-1 tabular-nums">
+                      <span>التصرف: {pump.discharge || 0} ل/ث</span>
+                      <span>الضغط: {pump.pressure || 0} بار</span>
                     </div>
                   </div>
                 );
@@ -287,105 +263,102 @@ export function AnalyticsDashboard({
         </div>
 
         {/* Section B: Scenario Calculator Tool */}
-        <div className="lg:col-span-5 bg-panel-alt/30 border border-border-custom/50 rounded-xl p-5">
-          <h3 className="text-xs font-black text-text-main flex items-center gap-1.5 mb-4 border-b border-border-custom/40 pb-2">
-            <Calculator className="w-4 h-4 text-brand-amber" />
-            الحاسبة التقديرية الذكية (للتصرف والقدرة)
+        <div className="lg:col-span-5 bg-slate-50 border border-slate-200 rounded-xl p-3">
+          <h3 className="text-xs font-extrabold text-slate-900 flex items-center gap-1.5 mb-2.5 border-b border-slate-200 pb-2">
+            <Calculator className="w-3.5 h-3.5 text-amber-600" />
+            الحاسبة التقديرية للتصرف والقدرة
           </h3>
 
-          <div className="space-y-4 text-xs">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
             {/* Part 1: Water Vol calculator */}
-            <div className="bg-panel/40 border border-border-custom/30 rounded-lg p-3">
-              <h4 className="text-[11px] font-bold text-brand-cyan mb-2.5 flex items-center gap-1">
-                <span>💧</span> تقدير كمية المياه المنتجة:
-              </h4>
-              
-              <div className="grid grid-cols-2 gap-3 mb-3">
-                <div>
-                  <label className="block text-[10px] text-text-dim mb-1 font-bold">معدل التصرف (لتر/ث):</label>
-                  <input 
-                    type="number"
-                    value={calcFlow}
-                    onChange={(e) => setCalcFlow(e.target.value)}
-                    className="w-full bg-panel-alt border border-border-custom text-text-main rounded p-1.5 text-center font-bold"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[10px] text-text-dim mb-1 font-bold">ساعات التشغيل (ساعة):</label>
-                  <input 
-                    type="number"
-                    max="24"
-                    value={calcHours}
-                    onChange={(e) => setCalcHours(e.target.value)}
-                    className="w-full bg-panel-alt border border-border-custom text-text-main rounded p-1.5 text-center font-bold"
-                  />
+            <div className="bg-white border border-slate-200 rounded-lg p-2.5 flex flex-col justify-between">
+              <div>
+                <h4 className="text-[11px] font-bold text-sky-800 mb-2">تقدير كمية المياه المنتجة</h4>
+                <div className="grid grid-cols-2 gap-1.5 mb-2">
+                  <div>
+                    <label className="block text-[9px] text-slate-500 mb-0.5 font-bold">التصرف (ل/ث):</label>
+                    <input
+                      type="number"
+                      value={calcFlow}
+                      onChange={(e) => setCalcFlow(e.target.value)}
+                      className="w-full bg-slate-50 border border-slate-300 text-slate-900 rounded py-1 px-1.5 text-center font-bold text-[11px] tabular-nums outline-none focus:border-sky-600"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[9px] text-slate-500 mb-0.5 font-bold">الساعات:</label>
+                    <input
+                      type="number"
+                      max="24"
+                      value={calcHours}
+                      onChange={(e) => setCalcHours(e.target.value)}
+                      className="w-full bg-slate-50 border border-slate-300 text-slate-900 rounded py-1 px-1.5 text-center font-bold text-[11px] tabular-nums outline-none focus:border-sky-600"
+                    />
+                  </div>
                 </div>
               </div>
 
-              <div className="bg-brand-cyan/5 border border-brand-cyan/20 rounded p-2 text-center">
-                <div className="text-[10px] text-text-dim font-bold">حجم المياه الناتج التقريبي:</div>
-                <div className="text-lg font-black text-brand-cyan mt-0.5">
+              <div className="bg-sky-50 border border-sky-200 rounded-md p-1.5 text-center">
+                <div className="text-[9px] text-slate-600 font-bold">حجم المياه الناتج:</div>
+                <div className="text-sm font-black text-sky-800 tabular-nums">
                   {(() => {
                     const f = parseFloat(calcFlow) || 0;
                     const h = parseFloat(calcHours) || 0;
-                    const vol = f * 3.6 * h;
-                    return Math.round(vol).toLocaleString('ar-EG');
-                  })()} <span className="text-xs text-text-main">متر مكعب (م³)</span>
+                    return Math.round(f * 3.6 * h).toLocaleString('ar-EG');
+                  })()} <span className="text-[10px] text-slate-700 font-bold">م³</span>
                 </div>
               </div>
             </div>
 
             {/* Part 2: Electrical Power calculator */}
-            <div className="bg-panel/40 border border-border-custom/30 rounded-lg p-3">
-              <h4 className="text-[11px] font-bold text-brand-amber mb-2.5 flex items-center gap-1">
-                <span>⚡</span> تقدير القدرة الكهربائية المستهلكة:
-              </h4>
+            <div className="bg-white border border-slate-200 rounded-lg p-2.5 flex flex-col justify-between">
+              <div>
+                <h4 className="text-[11px] font-bold text-amber-800 mb-2">تقدير القدرة الكهربائية</h4>
+                <div className="space-y-1.5 mb-2">
+                  <div>
+                    <label className="block text-[9px] text-slate-500 mb-0.5 font-bold">متوسط الجهد (فولت):</label>
+                    <input
+                      type="number"
+                      value={calcVolts}
+                      onChange={(e) => setCalcVolts(e.target.value)}
+                      className="w-full bg-slate-50 border border-slate-300 text-slate-900 rounded py-1 px-1.5 text-center font-bold text-[11px] tabular-nums outline-none focus:border-amber-600"
+                    />
+                  </div>
 
-              <div className="space-y-3 mb-3">
-                <div>
-                  <label className="block text-[10px] text-text-dim mb-1 font-bold">متوسط الجهد (فولت):</label>
-                  <input 
-                    type="number"
-                    value={calcVolts}
-                    onChange={(e) => setCalcVolts(e.target.value)}
-                    className="w-full bg-panel-alt border border-border-custom text-text-main rounded p-1.5 text-center font-bold"
-                  />
-                </div>
-                
-                <div className="grid grid-cols-3 gap-2">
-                  <div>
-                    <label className="block text-[9px] text-text-dim mb-1 font-bold text-center">أمبير وجه ١:</label>
-                    <input 
-                      type="number"
-                      value={calcAmps1}
-                      onChange={(e) => setCalcAmps1(e.target.value)}
-                      className="w-full bg-panel-alt border border-border-custom text-text-main rounded p-1.5 text-center font-bold text-xs"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[9px] text-text-dim mb-1 font-bold text-center">أمبير وجه ٢:</label>
-                    <input 
-                      type="number"
-                      value={calcAmps2}
-                      onChange={(e) => setCalcAmps2(e.target.value)}
-                      className="w-full bg-panel-alt border border-border-custom text-text-main rounded p-1.5 text-center font-bold text-xs"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[9px] text-text-dim mb-1 font-bold text-center">أمبير وجه ٣:</label>
-                    <input 
-                      type="number"
-                      value={calcAmps3}
-                      onChange={(e) => setCalcAmps3(e.target.value)}
-                      className="w-full bg-panel-alt border border-border-custom text-text-main rounded p-1.5 text-center font-bold text-xs"
-                    />
+                  <div className="grid grid-cols-3 gap-1">
+                    <div>
+                      <label className="block text-[9px] text-slate-500 mb-0.5 font-bold text-center">أ١</label>
+                      <input
+                        type="number"
+                        value={calcAmps1}
+                        onChange={(e) => setCalcAmps1(e.target.value)}
+                        className="w-full bg-slate-50 border border-slate-300 text-slate-900 rounded py-1 text-center font-bold text-[11px] tabular-nums outline-none focus:border-amber-600"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[9px] text-slate-500 mb-0.5 font-bold text-center">أ٢</label>
+                      <input
+                        type="number"
+                        value={calcAmps2}
+                        onChange={(e) => setCalcAmps2(e.target.value)}
+                        className="w-full bg-slate-50 border border-slate-300 text-slate-900 rounded py-1 text-center font-bold text-[11px] tabular-nums outline-none focus:border-amber-600"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[9px] text-slate-500 mb-0.5 font-bold text-center">أ٣</label>
+                      <input
+                        type="number"
+                        value={calcAmps3}
+                        onChange={(e) => setCalcAmps3(e.target.value)}
+                        className="w-full bg-slate-50 border border-slate-300 text-slate-900 rounded py-1 text-center font-bold text-[11px] tabular-nums outline-none focus:border-amber-600"
+                      />
+                    </div>
                   </div>
                 </div>
               </div>
 
-              <div className="bg-brand-amber/5 border border-brand-amber/20 rounded p-2 text-center">
-                <div className="text-[10px] text-text-dim font-bold">القدرة الظاهرية المستهلكة (ك.ف.أ):</div>
-                <div className="text-lg font-black text-brand-amber mt-0.5">
+              <div className="bg-amber-50 border border-amber-200 rounded-md p-1.5 text-center">
+                <div className="text-[9px] text-slate-600 font-bold">القدرة الظاهرية:</div>
+                <div className="text-sm font-black text-amber-800 tabular-nums">
                   {(() => {
                     const v = parseFloat(calcVolts) || 0;
                     const a1 = parseFloat(calcAmps1) || 0;
@@ -394,19 +367,10 @@ export function AnalyticsDashboard({
                     const avgAmps = (a1 + a2 + a3) / 3;
                     const kva = (Math.sqrt(3) * v * avgAmps) / 1000;
                     return kva.toFixed(1).replace(/\.0$/, '');
-                  })()} <span className="text-xs text-text-main">كيلو فولت أمبير (kVA)</span>
-                </div>
-                <div className="text-[9px] text-text-dim mt-1">
-                  يعتمد الحساب على متوسط تيار الأوجه الثلاثة ({(() => {
-                    const a1 = parseFloat(calcAmps1) || 0;
-                    const a2 = parseFloat(calcAmps2) || 0;
-                    const a3 = parseFloat(calcAmps3) || 0;
-                    return ((a1 + a2 + a3) / 3).toFixed(1).replace(/\.0$/, '');
-                  })()} أمبير)
+                  })()} <span className="text-[10px] text-slate-700 font-bold">kVA</span>
                 </div>
               </div>
             </div>
-
           </div>
         </div>
       </div>

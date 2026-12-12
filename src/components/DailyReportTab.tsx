@@ -25,7 +25,7 @@ import {
   limit 
 } from 'firebase/firestore';
 import { db } from '../firebase';
-import { Pump, PumpEvent, DailySheet, DailySheetRow, MonthlyShift, ChlorineInjector, TreatmentUnit } from '../types';
+import { Pump, PumpEvent, DailySheet, DailySheetRow, MonthlyShift, ChlorineInjector, TreatmentUnit, UserPermissions } from '../types';
 import { getDynamicDefaultTurbidityAndAlum, getDynamicLossOfHead } from './TreatmentUnitsTab';
 import { formatLastBackwashDateTime } from '../lib/backwashAutomation';
 import { isMahallaAbuAliStation } from '../lib/stationUtils';
@@ -50,6 +50,7 @@ interface DailyReportTabProps {
   getEventDetails: (e: PumpEvent) => { startTime: string; stopTime: string; duration: string };
   setActiveTab: (tab: 'control' | 'report' | 'shifts' | 'wash' | 'booster') => void;
   selectedStationId: string;
+  permissions?: UserPermissions;
 }
 
 export function DailyReportTab({
@@ -71,8 +72,10 @@ export function DailyReportTab({
   isTimestampOnSelectedDate,
   getEventDetails,
   setActiveTab,
-  selectedStationId
+  selectedStationId,
+  permissions
 }: DailyReportTabProps) {
+  const canExportPrint = permissions?.actions.exportAndPrint ?? true;
   // Local States for Wash and Booster sections to build a fully unified daily report
   const [washPumps, setWashPumps] = useState<Pump[]>([]);
   const [washEvents, setWashEvents] = useState<PumpEvent[]>([]);
@@ -646,28 +649,43 @@ export function DailyReportTab({
   };
 
   const getWashPumpRunningIntervals = (pumpId: string) => {
+    const pump = washPumps.find(p => p.id === pumpId);
+    const pumpName = pump?.name || '';
+    const isBlowerName = pumpName.includes('بلاور') || pumpName.toLowerCase().includes('blower');
+    const defaultRunMs = isBlowerName ? 10 * 60 * 1000 : 14 * 60 * 1000;
+    const maxCycleMs = isBlowerName ? 10 * 60 * 1000 : 14 * 60 * 1000;
+
     const pumpEvents = [...washEvents]
       .filter(e => e.pumpId === pumpId && (e.type === 'start' || e.type === 'stop'))
       .sort((a, b) => a.timestamp - b.timestamp);
+
     const intervals: { start: number; end: number }[] = [];
     let activeStart: number | null = null;
+
     pumpEvents.forEach(e => {
       if (e.type === 'start') {
         activeStart = e.timestamp;
       } else if (e.type === 'stop') {
         if (activeStart !== null) {
-          intervals.push({ start: activeStart, end: e.timestamp });
+          const duration = e.timestamp - activeStart;
+          const cappedEnd = duration > (maxCycleMs + 2 * 60 * 1000) ? activeStart + maxCycleMs : e.timestamp;
+          intervals.push({ start: activeStart, end: cappedEnd });
           activeStart = null;
         } else {
-          const range8Am = getHourTimeRange("8:00 ص", selectedDate);
-          const startOfShift = range8Am ? range8Am.startMs : 0;
-          intervals.push({ start: startOfShift, end: e.timestamp });
+          // Orphaned stop event: estimate realistic start based on wash cycle duration
+          const estimatedStart = Math.max(0, e.timestamp - defaultRunMs);
+          intervals.push({ start: estimatedStart, end: e.timestamp });
         }
       }
     });
+
     if (activeStart !== null) {
-      intervals.push({ start: activeStart, end: Date.now() });
+      const nowMs = Date.now();
+      const elapsed = nowMs - activeStart;
+      const cappedEnd = elapsed > maxCycleMs ? activeStart + maxCycleMs : nowMs;
+      intervals.push({ start: activeStart, end: cappedEnd });
     }
+
     return intervals;
   };
 
@@ -734,18 +752,43 @@ export function DailyReportTab({
   };
 
   const getWashPumpDailyStartsCount = (pumpId: string) => {
-    return washEvents.filter(e => 
+    const starts = washEvents.filter(e => 
       e.pumpId === pumpId && 
       e.type === 'start' && 
       isTimestampOnSelectedDate(e.timestamp, selectedDate)
     ).length;
+    const stops = washEvents.filter(e => 
+      e.pumpId === pumpId && 
+      e.type === 'stop' && 
+      isTimestampOnSelectedDate(e.timestamp, selectedDate)
+    ).length;
+    return Math.max(starts, stops);
   };
 
   const getWashPumpDailyTotalActiveMinutes = (pumpId: string) => {
+    const pump = washPumps.find(p => p.id === pumpId);
+    const pumpName = pump?.name || '';
+    const isBlowerName = pumpName.includes('بلاور') || pumpName.toLowerCase().includes('blower');
+    const maxMinutesPerCycle = isBlowerName ? 10 : 14;
+
+    const startsCount = getWashPumpDailyStartsCount(pumpId);
+
     let totalMins = 0;
     HOURS_ORDER.forEach(hour => {
       totalMins += getWashPumpActiveMinutesInInterval(pumpId, hour);
     });
+
+    if (startsCount === 0 && pump?.status !== 'running') {
+      return 0;
+    }
+
+    if (startsCount > 0) {
+      const expectedTotal = startsCount * maxMinutesPerCycle;
+      if (totalMins > expectedTotal + 2 * startsCount || totalMins < expectedTotal - 2 * startsCount) {
+        totalMins = expectedTotal;
+      }
+    }
+
     return totalMins;
   };
 
@@ -1084,40 +1127,40 @@ export function DailyReportTab({
         'power',
         'انقطاع / تذبذب التيار الكهربائي',
         categoryMins.powerOutage,
-        'bg-brand-amber/20 text-brand-amber border-brand-amber/30',
-        'bg-brand-amber',
+        'bg-amber-50 text-amber-800 border-amber-200',
+        'bg-amber-600',
         'توقف ناتج عن انقطاع التغذية الكهربائية أو سقوط الفازات'
       ),
       createCategoryItem(
         'maintenance',
         'أعمال الصيانة وإصلاح الأعطال',
         categoryMins.maintenance,
-        'bg-brand-red/20 text-brand-red border-brand-red/30',
-        'bg-brand-red',
+        'bg-red-50 text-red-800 border-red-200',
+        'bg-red-600',
         'أعمال صيانة طارئة أو دورية ميكانيكية وكهربائية'
       ),
       createCategoryItem(
         'backwash',
         'غسيل وصيانة المرشحات والوحدات',
         categoryMins.filterBackwash,
-        'bg-brand-cyan/20 text-brand-cyan border-brand-cyan/30',
-        'bg-brand-cyan',
+        'bg-sky-50 text-sky-800 border-sky-200',
+        'bg-sky-600',
         'دورات الغسيل العكسي وتجديد الوسط الرملي للمرشحات'
       ),
       createCategoryItem(
         'lowWater',
         'انخفاض منسوب مياه العكر بالمأخذ',
         categoryMins.lowWaterLevel,
-        'bg-brand-blue/20 text-brand-cyan border-brand-blue/30',
-        'bg-brand-blue',
+        'bg-blue-50 text-blue-800 border-blue-200',
+        'bg-blue-600',
         'إيقاف لحماية الطلمبات من السحب الجاف أو العكارة الشديدة'
       ),
       createCategoryItem(
         'standby',
         'توقف تشغيلي وتناوب احتياطي',
         categoryMins.operationalStandby,
-        'bg-brand-green/20 text-brand-green border-brand-green/30',
-        'bg-brand-green',
+        'bg-emerald-50 text-emerald-800 border-emerald-200',
+        'bg-emerald-600',
         'إراحة الطلمبات والعمل بالتناوب المخطط لإتاحة الاحتياطي'
       )
     ];
@@ -1137,66 +1180,68 @@ export function DailyReportTab({
   const dayShift = monthlyShift?.days?.[dayNumStr] || null;
 
   return (
-    <div className="space-y-6" id="dailyReportTab" dir="rtl">
+    <div className="space-y-3" id="dailyReportTab" dir="rtl">
       {/* Tab bar header actions (HIDDEN DURING PRINT) */}
-      <div className="flex flex-wrap justify-between items-center gap-4 bg-panel border border-border-custom rounded-xl p-4 no-print">
+      <div className="flex flex-wrap justify-between items-center gap-3 bg-white border border-slate-200 rounded-xl p-3.5 shadow-2xs no-print">
         <div>
-          <h3 className="text-base font-extrabold text-text-main flex items-center gap-2">
-            <FileText className="text-brand-green w-5 h-5" />
+          <h3 className="text-sm font-extrabold text-slate-900 flex items-center gap-2">
+            <FileText className="text-emerald-700 w-4 h-4 shrink-0" />
             استعراض وطباعة التقرير التشغيلي اليومي الموحد للمحطة
           </h3>
-          <p className="text-text-dim text-xs mt-0.5 font-bold">يقوم هذا التبويب بدمج وتجميع كافة بيانات وتفاصيل التشغيل والقراءات من جميع التبويب الأخرى لليوم المحدد</p>
+          <p className="text-slate-500 text-[11px] mt-0.5 font-medium">يقوم هذا التبويب بدمج وتجميع كافة بيانات وتفاصيل التشغيل والقراءات من جميع التبويبات الأخرى لليوم المحدد</p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="flex items-center gap-2">
-            <span className="text-xs font-bold text-text-dim">تاريخ التقرير:</span>
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-300 rounded-lg px-2.5 py-1">
+            <span className="text-[11px] font-bold text-slate-600">تاريخ التقرير:</span>
             <input 
               type="date" 
               value={selectedDate}
               onChange={(e) => setSelectedDate(e.target.value || selectedDate)}
-              className="bg-panel-alt border border-border-custom text-text-main px-3 py-1.5 rounded-md text-xs outline-none focus:ring-1 focus:ring-brand-cyan font-sans"
+              className="bg-transparent text-slate-900 text-xs outline-none font-bold font-mono tabular-nums cursor-pointer"
             />
           </div>
 
-          <button
-            onClick={() => {
-              if (isEmbedded) {
-                setErrorMessage("⚠️ تنبيه: تمنع المتصفحات الطباعة من داخل إطارات المعاينة المدمجة. يرجى الضغط على زر 'الفتح في علامة تبويب جديدة' بأعلى اليمين للطباعة بنجاح.");
-              } else {
-                window.print();
-              }
-            }}
-            className="btn bg-brand-green text-[#072412] hover:brightness-105 active:scale-95 transition-all flex items-center gap-2 text-xs font-bold px-4 py-2 rounded-md cursor-pointer shadow-lg shadow-brand-green/5 font-sans font-black"
-          >
-            <Printer className="w-4 h-4" />
-            طباعة التقرير الشامل
-          </button>
+          {canExportPrint && (
+            <button
+              onClick={() => {
+                if (isEmbedded) {
+                  setErrorMessage("⚠️ تنبيه: تمنع المتصفحات الطباعة من داخل إطارات المعاينة المدمجة. يرجى الضغط على زر 'الفتح في علامة تبويب جديدة' بأعلى اليمين للطباعة بنجاح.");
+                } else {
+                  window.print();
+                }
+              }}
+              className="bg-emerald-600 hover:bg-emerald-700 text-white transition-colors flex items-center gap-1.5 text-xs font-bold px-3.5 py-1.5 rounded-lg cursor-pointer whitespace-nowrap"
+            >
+              <Printer className="w-3.5 h-3.5" />
+              طباعة التقرير الشامل
+            </button>
+          )}
         </div>
       </div>
 
       {!hasAnyData ? (
-        <div className="bg-panel border border-border-custom rounded-xl p-10 text-center" dir="rtl">
-          <Calendar className="w-12 h-12 text-brand-amber mx-auto mb-4 animate-bounce" />
-          <h3 className="text-lg font-extrabold text-text-main mb-2 font-sans">لا توجد بيانات تشغيل مسجلة لهذا اليوم</h3>
-          <p className="text-text-dim text-xs mb-6 max-w-md mx-auto leading-relaxed">
-            لم يتم إنشاء بيان التشغيل أو تدوين أي قراءات لتاريخ {selectedDate} في أي من الأقسام. يرجى التوجه للتبويبات المختلفة للبدء بالتسجيل.
+        <div className="bg-white border border-slate-200 rounded-xl p-8 text-center shadow-2xs" dir="rtl">
+          <Calendar className="w-9 h-9 text-amber-600 mx-auto mb-3" />
+          <h3 className="text-base font-extrabold text-slate-900 mb-1.5">لا توجد بيانات تشغيل مسجلة لهذا اليوم</h3>
+          <p className="text-slate-500 text-xs mb-4 max-w-md mx-auto leading-relaxed">
+            لم يتم إنشاء بيان التشغيل أو تدوين أي قراءات لتاريخ <span className="font-mono font-bold text-slate-700 tabular-nums">{selectedDate}</span> في أي من الأقسام. يرجى التوجه للتبويبات المختلفة للبدء بالتسجيل.
           </p>
           <div className="flex flex-wrap gap-2 justify-center">
-            <button onClick={() => setActiveTab('control')} className="btn bg-brand-cyan text-[#0d2530] font-bold text-xs px-4 py-2 rounded-lg cursor-pointer transition-all hover:brightness-105 font-sans">الطلمبات العكرة</button>
-            <button onClick={() => setActiveTab('wash')} className="btn bg-brand-green text-[#072412] font-bold text-xs px-4 py-2 rounded-lg cursor-pointer transition-all hover:brightness-105 font-sans">طلمبات الغسيل</button>
-            <button onClick={() => setActiveTab('booster')} className="btn bg-brand-amber text-[#261605] font-bold text-xs px-4 py-2 rounded-lg cursor-pointer transition-all hover:brightness-105 font-sans">بوستر الكلور</button>
-            <button onClick={() => setActiveTab('shifts')} className="btn bg-panel-alt border border-border-custom text-text-main font-bold text-xs px-4 py-2 rounded-lg cursor-pointer transition-all hover:brightness-105 font-sans">الورديات</button>
+            <button onClick={() => setActiveTab('control')} className="bg-sky-700 hover:bg-sky-800 text-white font-bold text-xs px-3.5 py-1.5 rounded-lg cursor-pointer transition-colors">الطلمبات العكرة</button>
+            <button onClick={() => setActiveTab('wash')} className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs px-3.5 py-1.5 rounded-lg cursor-pointer transition-colors">طلمبات الغسيل</button>
+            <button onClick={() => setActiveTab('booster')} className="bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs px-3.5 py-1.5 rounded-lg cursor-pointer transition-colors">بوستر الكلور</button>
+            <button onClick={() => setActiveTab('shifts')} className="bg-white hover:bg-slate-50 border border-slate-300 text-slate-700 font-bold text-xs px-3.5 py-1.5 rounded-lg cursor-pointer transition-colors">الورديات</button>
           </div>
         </div>
       ) : (
-        <div className="bg-panel border border-border-custom rounded-xl p-8 shadow-xl text-text-main print:bg-white print:text-black print:border-none print:shadow-none print:p-0 font-sans" id="printableDailyReport">
+        <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-2xs text-slate-900 print:bg-white print:text-black print:border-none print:shadow-none print:p-0 font-sans" id="printableDailyReport">
           
           {/* Official Logo & Header */}
-          <div className="border-b-2 border-border-custom/40 pb-6 mb-6 print:border-black print:pb-4 print:mb-4">
-            <div className="flex flex-col md:flex-row print-flex-row justify-between items-start md:items-center gap-4">
-              <div className="flex items-center gap-4">
-                <div className="w-[60px] h-[60px] rounded-full overflow-hidden bg-panel/30 flex items-center justify-center shrink-0 border border-border-custom/40 print:bg-white print:border-black p-0.5">
+          <div className="border-b-2 border-slate-200 pb-4 mb-4 print:border-black print:pb-4 print:mb-4">
+            <div className="flex flex-col md:flex-row print-flex-row justify-between items-start md:items-center gap-3">
+              <div className="flex items-center gap-3">
+                <div className="w-12 h-12 rounded-full overflow-hidden bg-slate-50 flex items-center justify-center shrink-0 border border-slate-200 print:bg-white print:border-black p-0.5">
                   <img 
                     src={logoUrl} 
                     alt="شعار الشركة القابضة لمياه الشرب" 
@@ -1205,257 +1250,265 @@ export function DailyReportTab({
                   />
                 </div>
                 <div>
-                  <h4 className="text-xs font-black text-brand-green print:text-black">الشركة القابضة لمياه الشرب والصرف الصحي</h4>
-                  <h2 className="text-xl font-black text-text-main print:text-black mt-0.5">التقرير الشامل والبيان التشغيلي اليومي الموحد للمحطة</h2>
-                  <p className="text-text-dim text-xs print:text-gray-800 font-bold mt-1">سجل مدمج لمعطيات المياه العكرة، الغسيل، حقن بوستر الكلور، والمناوبات خلال ٢٤ ساعة</p>
+                  <h4 className="text-[11px] font-extrabold text-emerald-700 print:text-black">الشركة القابضة لمياه الشرب والصرف الصحي</h4>
+                  <h2 className="text-base font-extrabold text-slate-900 print:text-black mt-0.5">التقرير الشامل والبيان التشغيلي اليومي الموحد للمحطة</h2>
+                  <p className="text-slate-500 text-[11px] print:text-gray-800 font-medium mt-0.5">سجل مدمج لمعطيات المياه العكرة، الغسيل، حقن بوستر الكلور، والمناوبات خلال ٢٤ ساعة</p>
                 </div>
               </div>
 
-              <div className="text-right md:text-left text-xs bg-panel-alt/50 border border-border-custom/40 rounded-xl p-3 print:bg-transparent print:border-none print:p-0">
-                <p className="font-bold text-text-main print:text-black">📍 المحطة / الرافع: <span className="text-brand-cyan font-black print:text-black">{stationName || "غير محدد"}</span></p>
-                <p className="font-bold text-text-dim print:text-gray-800 mt-1">📅 التاريخ: <span className="text-brand-amber font-black print:text-black">{selectedDate}</span></p>
-                <p className="font-bold text-text-dim print:text-gray-800 mt-1">👤 مدير المحطة (المسؤول): <span className="text-text-main font-black print:text-black">{operator || "غير محدد"}</span></p>
+              <div className="text-right md:text-left text-xs bg-emerald-600 text-white border border-emerald-700 rounded-xl px-3.5 py-2.5 print:bg-transparent print:text-black print:border-none print:p-0 shadow-2xs">
+                <p className="font-bold text-emerald-50 print:text-black">المحطة / الرافع: <span className="text-white font-extrabold print:text-black">{stationName || "غير محدد"}</span></p>
+                <p className="font-semibold text-emerald-50 print:text-gray-800 mt-0.5 tabular-nums">التاريخ: <span className="text-white font-bold font-mono print:text-black">{selectedDate}</span></p>
+                <p className="font-semibold text-emerald-50 print:text-gray-800 mt-0.5">مدير المحطة (المسؤول): <span className="text-white font-bold print:text-black">{operator || "غير محدد"}</span></p>
               </div>
             </div>
           </div>
 
           {/* KPI Cards across ALL services */}
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 mb-8 print-grid-cols-6 print:gap-2">
+          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-2.5 mb-5 print-grid-cols-6 print:gap-2">
             {/* Produced raw water */}
-            <div className="bg-gradient-to-br from-panel-alt/60 to-[#0e2d3b]/20 border border-brand-cyan/20 rounded-2xl p-3.5 flex items-center gap-3 shadow-lg shadow-brand-cyan/5 hover:border-brand-cyan/40 hover:shadow-brand-cyan/10 transition-all duration-300 relative overflow-hidden group print:border-black print:bg-transparent print:p-2">
-              <div className="bg-brand-cyan/15 ring-4 ring-brand-cyan/5 text-brand-cyan p-2 rounded-xl print:hidden shrink-0 transition-transform group-hover:scale-105 duration-300">
-                <Droplet className="w-5 h-5" />
+            <div className="bg-gradient-to-b from-sky-50/85 via-white to-white border border-sky-200 border-t-2 border-t-sky-600 rounded-xl p-2.5 flex items-center gap-2.5 shadow-2xs print:border-black print:border-t print:bg-transparent print:shadow-none print:p-2">
+              <div className="bg-sky-600 text-white p-1.5 rounded-lg print:hidden shrink-0 shadow-2xs">
+                <Droplet className="w-4 h-4" />
               </div>
               <div className="flex-1 min-w-0">
-                <span className="text-text-dim print:text-gray-700 text-[10px] font-black tracking-wide block mb-1">إنتاج العكر اليومي</span>
-                <strong className="text-xl md:text-2xl font-[900] text-brand-cyan print:text-black block font-sans leading-none tracking-tight">
-                  {calculateDailyWaterVolume().toLocaleString('ar-EG')} <span className="text-[10px] font-black text-text-dim print:text-black">م³</span>
+                <span className="text-slate-600 print:text-gray-700 text-[10px] font-bold block mb-0.5">إنتاج العكر اليومي</span>
+                <strong className="text-base font-extrabold text-sky-900 print:text-black block leading-tight tabular-nums">
+                  {calculateDailyWaterVolume().toLocaleString('ar-EG')} <span className="text-[10px] font-bold text-slate-500 print:text-black">م³</span>
                 </strong>
               </div>
             </div>
 
             {/* Produced filtered water */}
-            <div className="bg-gradient-to-br from-panel-alt/60 to-[#0d2a40]/20 border border-brand-cyan/20 rounded-2xl p-3.5 flex items-center gap-3 shadow-lg shadow-brand-blue/5 hover:border-brand-cyan/40 hover:shadow-brand-cyan/10 transition-all duration-300 relative overflow-hidden group print:border-black print:bg-transparent print:p-2">
-              <div className="bg-brand-cyan/15 ring-4 ring-brand-cyan/5 text-brand-cyan p-2 rounded-xl print:hidden shrink-0 transition-transform group-hover:scale-105 duration-300">
-                <Droplet className="w-5 h-5 text-brand-cyan" />
+            <div className="bg-gradient-to-b from-emerald-50/85 via-white to-white border border-emerald-200 border-t-2 border-t-emerald-600 rounded-xl p-2.5 flex items-center gap-2.5 shadow-2xs print:border-black print:border-t print:bg-transparent print:shadow-none print:p-2">
+              <div className="bg-emerald-600 text-white p-1.5 rounded-lg print:hidden shrink-0 shadow-2xs">
+                <Droplet className="w-4 h-4" />
               </div>
               <div className="flex-1 min-w-0">
-                <span className="text-text-dim print:text-gray-700 text-[10px] font-black tracking-wide block mb-1">إنتاج المرشح اليومي</span>
-                <strong className="text-xl md:text-2xl font-[900] text-brand-cyan print:text-black block font-sans leading-none tracking-tight">
-                  {calculateFilteredDailyWaterVolume().toLocaleString('ar-EG')} <span className="text-[10px] font-black text-text-dim print:text-black">م³</span>
+                <span className="text-slate-600 print:text-gray-700 text-[10px] font-bold block mb-0.5">إنتاج المرشح اليومي</span>
+                <strong className="text-base font-extrabold text-emerald-800 print:text-black block leading-tight tabular-nums">
+                  {calculateFilteredDailyWaterVolume().toLocaleString('ar-EG')} <span className="text-[10px] font-bold text-slate-500 print:text-black">م³</span>
                 </strong>
               </div>
             </div>
 
             {/* Wash water volume */}
-            <div className="bg-gradient-to-br from-panel-alt/60 to-[#0e3b26]/20 border border-brand-green/20 rounded-2xl p-3.5 flex items-center gap-3 shadow-lg shadow-brand-green/5 hover:border-brand-green/40 hover:shadow-brand-green/10 transition-all duration-300 relative overflow-hidden group print:border-black print:bg-transparent print:p-2">
-              <div className="bg-brand-green/15 ring-4 ring-brand-green/5 text-brand-green p-2 rounded-xl print:hidden shrink-0 transition-transform group-hover:scale-105 duration-300">
-                <Clock className="w-5 h-5" />
+            <div className="bg-gradient-to-b from-cyan-50/85 via-white to-white border border-cyan-200 border-t-2 border-t-cyan-600 rounded-xl p-2.5 flex items-center gap-2.5 shadow-2xs print:border-black print:border-t print:bg-transparent print:shadow-none print:p-2">
+              <div className="bg-cyan-600 text-white p-1.5 rounded-lg print:hidden shrink-0 shadow-2xs">
+                <Clock className="w-4 h-4" />
               </div>
               <div className="flex-1 min-w-0">
-                <span className="text-text-dim print:text-gray-700 text-[10px] font-black tracking-wide block mb-1">كمية مياه الغسيل</span>
-                <strong className="text-xl md:text-2xl font-[900] text-brand-green print:text-black block font-sans leading-none tracking-tight">
-                  {calculateWashDailyWaterVolume().toLocaleString('ar-EG')} <span className="text-[10px] font-black text-text-dim print:text-black">م³</span>
+                <span className="text-slate-600 print:text-gray-700 text-[10px] font-bold block mb-0.5">كمية مياه الغسيل</span>
+                <strong className="text-base font-extrabold text-cyan-800 print:text-black block leading-tight tabular-nums">
+                  {calculateWashDailyWaterVolume().toLocaleString('ar-EG')} <span className="text-[10px] font-bold text-slate-500 print:text-black">م³</span>
                 </strong>
               </div>
             </div>
 
             {/* Booster volume */}
-            <div className="bg-gradient-to-br from-panel-alt/60 to-[#36210f]/20 border border-brand-amber/20 rounded-2xl p-3.5 flex items-center gap-3 shadow-lg shadow-brand-amber/5 hover:border-brand-amber/40 hover:shadow-brand-amber/10 transition-all duration-300 relative overflow-hidden group print:border-black print:bg-transparent print:p-2">
-              <div className="bg-brand-amber/15 ring-4 ring-brand-amber/5 text-brand-amber p-2 rounded-xl print:hidden shrink-0 transition-transform group-hover:scale-105 duration-300">
-                <Gauge className="w-5 h-5" />
+            <div className="bg-gradient-to-b from-amber-50/85 via-white to-white border border-amber-200 border-t-2 border-t-amber-500 rounded-xl p-2.5 flex items-center gap-2.5 shadow-2xs print:border-black print:border-t print:bg-transparent print:shadow-none print:p-2">
+              <div className="bg-amber-500 text-white p-1.5 rounded-lg print:hidden shrink-0 shadow-2xs">
+                <Gauge className="w-4 h-4" />
               </div>
               <div className="flex-1 min-w-0">
-                <span className="text-text-dim print:text-gray-700 text-[10px] font-black tracking-wide block mb-1">كمية مياه الكلور</span>
-                <strong className="text-xl md:text-2xl font-[900] text-brand-amber print:text-black block font-sans leading-none tracking-tight">
-                  {calculateBoosterDailyWaterVolume().toLocaleString('ar-EG')} <span className="text-[10px] font-black text-text-dim print:text-black">م³</span>
+                <span className="text-slate-600 print:text-gray-700 text-[10px] font-bold block mb-0.5">كمية مياه الكلور</span>
+                <strong className="text-base font-extrabold text-amber-800 print:text-black block leading-tight tabular-nums">
+                  {calculateBoosterDailyWaterVolume().toLocaleString('ar-EG')} <span className="text-[10px] font-bold text-slate-500 print:text-black">م³</span>
                 </strong>
               </div>
             </div>
 
             {/* Total chlorine injected */}
-            <div className="bg-gradient-to-br from-panel-alt/60 to-[#3a151b]/20 border border-brand-red/20 rounded-2xl p-3.5 flex items-center gap-3 shadow-lg shadow-brand-red/5 hover:border-brand-red/40 hover:shadow-brand-red/10 transition-all duration-300 relative overflow-hidden group print:border-black print:bg-transparent print:p-2">
-              <div className="bg-brand-red/15 ring-4 ring-brand-red/5 text-brand-red p-2 rounded-xl print:hidden shrink-0 transition-transform group-hover:scale-105 duration-300">
-                <Zap className="w-5 h-5" />
+            <div className="bg-gradient-to-b from-purple-50/85 via-white to-white border border-purple-200 border-t-2 border-t-purple-600 rounded-xl p-2.5 flex items-center gap-2.5 shadow-2xs print:border-black print:border-t print:bg-transparent print:shadow-none print:p-2">
+              <div className="bg-purple-600 text-white p-1.5 rounded-lg print:hidden shrink-0 shadow-2xs">
+                <Zap className="w-4 h-4" />
               </div>
               <div className="flex-1 min-w-0">
-                <span className="text-text-dim print:text-gray-700 text-[10px] font-black tracking-wide block mb-1">الكلور المستهلك</span>
-                <strong className="text-xl md:text-2xl font-[900] text-brand-red print:text-black block font-sans leading-none tracking-tight">
-                  {calculateTotalChlorineDoseToday().toLocaleString('ar-EG')} <span className="text-[10px] font-black text-text-dim print:text-black">كجم</span>
+                <span className="text-slate-600 print:text-gray-700 text-[10px] font-bold block mb-0.5">الكلور المستهلك</span>
+                <strong className="text-base font-extrabold text-purple-800 print:text-black block leading-tight tabular-nums">
+                  {calculateTotalChlorineDoseToday().toLocaleString('ar-EG')} <span className="text-[10px] font-bold text-slate-500 print:text-black">كجم</span>
                 </strong>
               </div>
             </div>
 
             {/* Total Downtime Hours */}
-            <div className="bg-gradient-to-br from-panel-alt/60 to-[#3b151b]/20 border border-brand-red/20 rounded-2xl p-3.5 flex items-center gap-3 shadow-lg shadow-brand-red/5 hover:border-brand-red/40 hover:shadow-brand-red/10 transition-all duration-300 relative overflow-hidden group print:border-black print:bg-transparent print:p-2">
-              <div className="bg-brand-red/15 ring-4 ring-brand-red/5 text-brand-red p-2 rounded-xl print:hidden shrink-0 transition-transform group-hover:scale-105 duration-300">
-                <ShieldAlert className="w-5 h-5 text-brand-red" />
+            <div className="bg-gradient-to-b from-rose-50/85 via-white to-white border border-rose-200 border-t-2 border-t-rose-600 rounded-xl p-2.5 flex items-center gap-2.5 shadow-2xs print:border-black print:border-t print:bg-transparent print:shadow-none print:p-2">
+              <div className="bg-rose-600 text-white p-1.5 rounded-lg print:hidden shrink-0 shadow-2xs">
+                <ShieldAlert className="w-4 h-4" />
               </div>
               <div className="flex-1 min-w-0">
-                <span className="text-text-dim print:text-gray-700 text-[10px] font-black tracking-wide block mb-1">توقف المحطة / المعدات</span>
-                <strong className="text-lg md:text-xl font-[900] text-brand-red print:text-black block font-sans leading-none tracking-tight">
-                  {calculateDailyDowntimeStats().stationOutageHours} <span className="text-[10px] font-black text-text-dim print:text-black">س محطة</span>
+                <span className="text-slate-600 print:text-gray-700 text-[10px] font-bold block mb-0.5">توقف المحطة / المعدات</span>
+                <strong className="text-sm font-extrabold text-rose-800 print:text-black block leading-tight tabular-nums">
+                  {calculateDailyDowntimeStats().stationOutageHours} <span className="text-[10px] font-bold text-slate-500 print:text-black">س محطة</span>
                 </strong>
-                <span className="text-[9px] font-bold text-text-dim/80 block mt-1">
+                <span className="text-[10px] font-semibold text-slate-500 block mt-0.5 tabular-nums">
                   ({calculateDailyDowntimeStats().totalEquipmentDowntimeHours} س-معدة)
                 </span>
               </div>
             </div>
           </div>
 
-
           {/* 0. Daily Shifts Schedule segment */}
-          <div className="mb-6 border border-border-custom/50 rounded-xl p-4 bg-panel-alt/20 print:border-black print:bg-transparent">
-            <h3 className="text-xs font-black text-text-main print:text-black mb-3 flex items-center gap-1.5 font-sans border-b border-border-custom/30 pb-2 print:border-black">
-              <Users className="w-4 h-4 text-brand-cyan print:hidden" />
-              👥 طاقم التشغيل والورديات المعين لليوم
+          <div className="mb-4 border border-sky-200/80 border-t-[3px] border-t-sky-600 rounded-xl p-3 bg-gradient-to-b from-sky-50/40 via-white to-white print:border-black print:border-t print:bg-transparent">
+            <h3 className="text-xs font-extrabold text-slate-900 print:text-black mb-2.5 flex items-center gap-1.5 border-b border-sky-200/70 pb-1.5 print:border-black">
+              <Users className="w-3.5 h-3.5 text-sky-700 print:hidden" />
+              طاقم التشغيل والورديات المعين لليوم
             </h3>
             {dayShift ? (
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4 print-grid-cols-3 text-center">
-                <div className="bg-panel border border-border-custom/40 rounded-lg p-2.5 print:border-black">
-                  <div className="flex justify-center items-center gap-1.5 text-xs font-black text-brand-cyan mb-1">
-                    <Sun className="w-3.5 h-3.5" />
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5 print-grid-cols-3 text-center">
+                <div className="bg-gradient-to-b from-sky-50/85 via-white to-white border border-sky-200 border-t-2 border-t-sky-600 rounded-lg p-2 print:border-black print:border-t print:bg-transparent">
+                  <div className="flex justify-center items-center gap-1 text-[11px] font-extrabold text-sky-900 print:text-black mb-0.5">
+                    <Sun className="w-3.5 h-3.5 text-sky-700 print:hidden" />
                     <span>الوردية الأولى (٢٤ ساعة)</span>
                   </div>
-                  <p className="text-xs text-text-main print:text-black font-bold">{dayShift.morning || '—'}</p>
+                  <p className="text-xs text-slate-900 print:text-black font-bold">{dayShift.morning || '—'}</p>
                 </div>
-                <div className="bg-panel border border-border-custom/40 rounded-lg p-2.5 print:border-black">
-                  <div className="flex justify-center items-center gap-1.5 text-xs font-black text-brand-green mb-1">
-                    <Coffee className="w-3.5 h-3.5" />
+                <div className="bg-gradient-to-b from-emerald-50/85 via-white to-white border border-emerald-200 border-t-2 border-t-emerald-600 rounded-lg p-2 print:border-black print:border-t print:bg-transparent">
+                  <div className="flex justify-center items-center gap-1 text-[11px] font-extrabold text-emerald-900 print:text-black mb-0.5">
+                    <Coffee className="w-3.5 h-3.5 text-emerald-700 print:hidden" />
                     <span>الوردية الثانية (٢٤ ساعة)</span>
                   </div>
-                  <p className="text-xs text-text-main print:text-black font-bold">{dayShift.afternoon || '—'}</p>
+                  <p className="text-xs text-slate-900 print:text-black font-bold">{dayShift.afternoon || '—'}</p>
                 </div>
-                <div className="bg-panel border border-border-custom/40 rounded-lg p-2.5 print:border-black">
-                  <div className="flex justify-center items-center gap-1.5 text-xs font-black text-brand-amber mb-1">
-                    <Moon className="w-3.5 h-3.5" />
+                <div className="bg-gradient-to-b from-amber-50/85 via-white to-white border border-amber-200 border-t-2 border-t-amber-500 rounded-lg p-2 print:border-black print:border-t print:bg-transparent">
+                  <div className="flex justify-center items-center gap-1 text-[11px] font-extrabold text-amber-900 print:text-black mb-0.5">
+                    <Moon className="w-3.5 h-3.5 text-amber-700 print:hidden" />
                     <span>الوردية الثالثة (٢٤ ساعة)</span>
                   </div>
-                  <p className="text-xs text-text-main print:text-black font-bold">{dayShift.night || '—'}</p>
+                  <p className="text-xs text-slate-900 print:text-black font-bold">{dayShift.night || '—'}</p>
                 </div>
               </div>
             ) : (
-              <p className="text-text-dim print:text-gray-700 text-xs text-center py-2 italic">لم يتم تعيين جدول الورديات المعتمد لهذا اليوم.</p>
+              <p className="text-slate-500 print:text-gray-700 text-xs text-center py-2 italic">لم يتم تعيين جدول الورديات المعتمد لهذا اليوم.</p>
             )}
           </div>
-
 
           {/* 0.1 Downtime Hours & Categorization Section Card */}
           {(() => {
             const downtimeStats = calculateDailyDowntimeStats();
             return (
-              <div className="mb-8 border border-border-custom/50 rounded-xl p-5 bg-panel-alt/20 print:border-black print:bg-transparent page-break-inside-avoid">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4 border-b border-border-custom/30 pb-3 print:border-black">
-                  <h3 className="text-xs sm:text-sm font-black text-brand-red print:text-black flex items-center gap-2 font-sans">
-                    <ShieldAlert className="w-4.5 h-4.5 text-brand-red print:hidden" />
+              <div className="mb-5 border border-rose-200/80 border-t-[3px] border-t-rose-600 rounded-xl p-3.5 bg-gradient-to-b from-rose-50/35 via-white to-white print:border-black print:border-t print:bg-transparent page-break-inside-avoid">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3 border-b border-rose-200/70 pb-2 print:border-black">
+                  <h3 className="text-xs font-extrabold text-rose-800 print:text-black flex items-center gap-1.5">
+                    <ShieldAlert className="w-4 h-4 text-rose-700 print:hidden" />
                     بطاقة وسجل ساعات التوقف وتصنيف الأسباب (Daily Downtime & Categorization)
                   </h3>
-                  <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono font-bold">
-                    <span className="bg-brand-red/10 border border-brand-red/30 text-brand-red px-2.5 py-1 rounded-full print:text-black print:border-black">
-                      ⏱️ توقف المحطة الكامل: <strong className="font-extrabold">{downtimeStats.stationOutageHours} / 24 ساعة</strong>
+                  <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-mono font-bold tabular-nums">
+                    <span className="bg-red-50 border border-red-200 text-red-800 px-2 py-0.5 rounded-md print:text-black print:border-black print:bg-transparent">
+                      توقف المحطة الكامل: <strong>{downtimeStats.stationOutageHours} / 24 ساعة</strong>
                     </span>
-                    <span className="bg-brand-amber/10 border border-brand-amber/30 text-brand-amber px-2.5 py-1 rounded-full print:text-black print:border-black">
-                      📊 إجمالي توقف المعدات: <strong className="font-extrabold">{downtimeStats.totalEquipmentDowntimeHours} ساعة-معدة</strong>
+                    <span className="bg-amber-50 border border-amber-200 text-amber-800 px-2 py-0.5 rounded-md print:text-black print:border-black print:bg-transparent">
+                      إجمالي توقف المعدات: <strong>{downtimeStats.totalEquipmentDowntimeHours} ساعة-معدة</strong>
                     </span>
-                    <span className="bg-panel border border-border-custom/40 text-text-main px-2.5 py-1 rounded-full print:text-black print:border-black">
-                      🚨 الوقائع والوقفات: <strong className="font-extrabold">{downtimeStats.stopEventsCount} وقائع</strong>
+                    <span className="bg-white border border-slate-200 text-slate-800 px-2 py-0.5 rounded-md print:text-black print:border-black print:bg-transparent">
+                      الوقائع والوقفات: <strong>{downtimeStats.stopEventsCount} وقائع</strong>
                     </span>
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-3 print-grid-cols-5 mb-3">
-                  {downtimeStats.categories.map((cat) => (
-                    <div key={cat.id} className="bg-panel border border-border-custom/40 rounded-xl p-3.5 print:border-black flex flex-col justify-between shadow-sm">
-                      <div>
-                        <div className="flex items-center justify-between gap-2 mb-2">
-                          <span className={`text-[10px] font-black px-2 py-0.5 rounded-md border ${cat.badgeClass} print:text-black print:border-black`}>
-                            {cat.eqHours} ساعة-معدة
-                          </span>
-                          <span className="text-[10px] font-mono font-extrabold text-text-dim print:text-black">
-                            {cat.percentage}%
-                          </span>
-                        </div>
-                        <div className="text-[9px] font-bold text-text-dim print:text-gray-700 mb-1">
-                          متوسط: {cat.avgHours} ساعة / معدة
-                        </div>
-                        <h4 className="text-xs font-black text-text-main print:text-black mb-1 leading-snug">
-                          {cat.name}
-                        </h4>
-                        <p className="text-[10px] text-text-dim print:text-gray-700 leading-relaxed font-medium mb-3">
-                          {cat.desc}
-                        </p>
-                      </div>
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-2.5 print-grid-cols-5 mb-2.5">
+                  {downtimeStats.categories.map((cat) => {
+                    const cardTone =
+                      cat.id === 'power'
+                        ? 'bg-gradient-to-b from-amber-50/85 via-white to-white border-amber-200 border-t-amber-500'
+                        : cat.id === 'maintenance'
+                        ? 'bg-gradient-to-b from-rose-50/85 via-white to-white border-rose-200 border-t-rose-600'
+                        : cat.id === 'backwash'
+                        ? 'bg-gradient-to-b from-sky-50/85 via-white to-white border-sky-200 border-t-sky-600'
+                        : cat.id === 'lowWater'
+                        ? 'bg-gradient-to-b from-blue-50/85 via-white to-white border-blue-200 border-t-blue-600'
+                        : 'bg-gradient-to-b from-emerald-50/85 via-white to-white border-emerald-200 border-t-emerald-600';
 
-                      {/* Progress Bar */}
-                      <div>
-                        <div className="w-full bg-panel-alt/80 rounded-full h-1.5 overflow-hidden border border-border-custom/20 print:border-black">
-                          <div 
-                            className={`h-full rounded-full ${cat.bgProgress} transition-all duration-500`} 
-                            style={{ width: `${Math.max(2, cat.percentage)}%` }}
-                          />
+                    return (
+                      <div key={cat.id} className={`${cardTone} border border-t-2 rounded-lg p-2.5 shadow-2xs print:border-black print:border-t print:bg-transparent print:shadow-none flex flex-col justify-between`}>
+                        <div>
+                          <div className="flex items-center justify-between gap-1.5 mb-1.5">
+                            <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded border print:text-black print:border-black print:bg-transparent tabular-nums ${cat.badgeClass}`}>
+                              {cat.eqHours} ساعة-معدة
+                            </span>
+                            <span className="text-[10px] font-mono font-bold text-slate-600 print:text-black tabular-nums">
+                              {cat.percentage}%
+                            </span>
+                          </div>
+                          <div className="text-[10px] font-semibold text-slate-500 print:text-gray-700 mb-0.5 tabular-nums">
+                            متوسط: {cat.avgHours} ساعة / معدة
+                          </div>
+                          <h4 className="text-xs font-extrabold text-slate-900 print:text-black mb-1 leading-snug">
+                            {cat.name}
+                          </h4>
+                          <p className="text-[10px] text-slate-600 print:text-gray-700 leading-relaxed mb-2">
+                            {cat.desc}
+                          </p>
+                        </div>
+
+                        <div>
+                          <div className="w-full bg-white rounded-full h-1.5 overflow-hidden border border-slate-200 print:border-black">
+                            <div 
+                              className={`h-full rounded-full ${cat.bgProgress} transition-all duration-500`} 
+                              style={{ width: `${Math.max(2, cat.percentage)}%` }}
+                            />
+                          </div>
                         </div>
                       </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
 
-                <p className="text-[10px] text-text-dim print:text-gray-800 bg-panel border border-border-custom/30 rounded-lg p-2 mt-2 leading-relaxed font-sans">
-                  💡 <strong>توضيح هندسي للفرق في الحسابات:</strong> تُحسب توقفات المعدات بوحدة <strong>(ساعة-معدة / Equipment-Hours)</strong> التراكمية لكافة الطلمبات والمعدات في المحطة (عدد {downtimeStats.totalPumpCount} طلمبة × 24 ساعة = {downtimeStats.totalPumpCount * 24} ساعة-معدة كحد أقصى)؛ ولذلك يُسجل التناوب الاحتياطي مجموع ساعات إراحة وتجهيز الطلمبات الاحتياطية طوال اليوم (بمتوسط {downtimeStats.avgDowntimeHoursPerPump} ساعة لكل طلمبة)، بينما <strong>ساعات توقف المحطة بالكامل عن ضخ المياه لا تتجاوز 24 ساعة يومياً</strong>.
+                <p className="text-[11px] text-slate-700 print:text-gray-800 bg-white border border-rose-200/70 rounded-lg p-2 mt-1 leading-relaxed print:border-black print:bg-transparent">
+                  <strong>توضيح هندسي للفرق في الحسابات:</strong> تُحسب توقفات المعدات بوحدة <strong>(ساعة-معدة / Equipment-Hours)</strong> التراكمية لكافة الطلمبات والمعدات في المحطة (عدد {downtimeStats.totalPumpCount} طلمبة × 24 ساعة = {downtimeStats.totalPumpCount * 24} ساعة-معدة كحد أقصى)؛ ولذلك يُسجل التناوب الاحتياطي مجموع ساعات إراحة وتجهيز الطلمبات الاحتياطية طوال اليوم (بمتوسط {downtimeStats.avgDowntimeHoursPerPump} ساعة لكل طلمبة)، بينما <strong>ساعات توقف المحطة بالكامل عن ضخ المياه لا تتجاوز 24 ساعة يومياً</strong>.
                 </p>
               </div>
             );
           })()}
 
-
           {/* 1. RAW WATER PUMPS SECTION */}
-          <div className="mb-10 border-t border-border-custom/40 pt-6 print:border-black">
-            <div className="flex items-center justify-between mb-4 border-b border-border-custom/20 pb-2 print:border-black">
-              <h3 className="text-sm font-black text-brand-cyan print:text-black flex items-center gap-2">
-                <Droplet className="w-4 h-4" />
+          <div className="mb-6 border-t border-slate-200 pt-4 print:border-black">
+            <div className="flex items-center justify-between mb-2.5 border-b border-slate-200 pb-1.5 print:border-black">
+              <h3 className="text-xs font-extrabold text-sky-800 print:text-black flex items-center gap-1.5">
+                <Droplet className="w-3.5 h-3.5" />
                 {isMahallaAbuAliStation(stationName) 
                   ? 'أولاً: منظومة طلمبات عكرة مأخذ النيل (Mahalla Abu Ali Nile Intake)' 
                   : 'أولاً: منظومة الطلمبات المأخذ العكر (Raw Water Pumps)'}
               </h3>
-              <span className="text-[10px] font-bold text-text-dim print:text-black">طاقة التغذية والجهد الرئيسي للمحطة</span>
+              <span className="text-[11px] font-semibold text-slate-500 print:text-black">طاقة التغذية والجهد الرئيسي للمحطة</span>
             </div>
 
-            {/* Performance/Efficiency table */}
-            <div className="mb-4">
-              <h4 className="text-xs font-bold text-text-main print:text-black mb-2">
+            <div className="mb-3">
+              <h4 className="text-xs font-bold text-slate-800 print:text-black mb-1.5">
                 {isMahallaAbuAliStation(stationName)
                   ? '١. بيان كفاءة وتشغيل طلمبات عكرة مأخذ النيل'
                   : '١. بيان كفاءة وتشغيل الطلمبات العكرة'}
               </h4>
-              <div className="overflow-x-auto rounded-lg border border-border-custom/60 print:border-black">
-                <table className="w-full text-[11px] text-center border-collapse">
+              <div className="overflow-x-auto rounded-lg border border-slate-200 print:border-black">
+                <table className="w-full text-[11px] text-center border-collapse tabular-nums">
                   <thead>
-                    <tr className="bg-panel-alt print:bg-gray-100 text-text-dim print:text-black border-b border-border-custom/60 print:border-black font-bold">
-                      <th className="py-2 px-3 text-right">اسم الطلمبة</th>
-                      <th className="py-2 px-3">التصرف (لتر/ث)</th>
-                      <th className="py-2 px-3">الضغط (بار)</th>
-                      <th className="py-2 px-3">الأمبير المقدر (A)</th>
-                      <th className="py-2 px-3">عدد مرات البدء</th>
-                      <th className="py-2 px-3">إجمالي ساعات التشغيل</th>
-                      <th className="py-2 px-3">الحجم المنتج اليوم (م³)</th>
-                      <th className="py-2 px-3">معدل الاستغلال</th>
+                    <tr className="bg-slate-100 print:bg-gray-100 text-slate-700 print:text-black border-b border-slate-200 print:border-black font-extrabold">
+                      <th className="py-2 px-2.5 text-right">اسم الطلمبة</th>
+                      <th className="py-2 px-2.5">التصرف (لتر/ث)</th>
+                      <th className="py-2 px-2.5">الضغط (بار)</th>
+                      <th className="py-2 px-2.5">الأمبير المقدر (A)</th>
+                      <th className="py-2 px-2.5">عدد مرات البدء</th>
+                      <th className="py-2 px-2.5">إجمالي ساعات التشغيل</th>
+                      <th className="py-2 px-2.5">الحجم المنتج اليوم (م³)</th>
+                      <th className="py-2 px-2.5">معدل الاستغلال</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-border-custom/30 print:divide-black">
+                  <tbody className="divide-y divide-slate-200 print:divide-black">
                     {pumps.map(p => {
                       const mins = getPumpDailyTotalActiveMinutes(p.id);
                       const starts = getPumpDailyStartsCount(p.id);
                       const vol = calculatePumpDailyVolume(p.id);
                       const rate = Math.min(100, Math.round((mins / (24 * 60)) * 100));
                       return (
-                        <tr key={p.id} className="hover:bg-white/[0.01] print:bg-white text-text-main print:text-black">
-                          <td className="py-2 px-3 text-right font-black">{p.name}</td>
-                          <td className="py-2 px-3 font-mono">{p.discharge ?? '—'}</td>
-                          <td className="py-2 px-3 font-mono">{p.pressure ?? '—'}</td>
-                          <td className="py-2 px-3 font-mono">{p.amperage ?? '—'}</td>
-                          <td className="py-2 px-3 font-mono font-bold text-brand-amber print:text-black">{starts}</td>
-                          <td className="py-2 px-3 font-bold text-brand-green print:text-black">{formatMinutesToArabic(mins)}</td>
-                          <td className="py-2 px-3 font-mono text-brand-cyan print:text-black">{vol.toLocaleString('ar-EG')} م³</td>
-                          <td className="py-2 px-3 font-mono font-bold">{rate}%</td>
+                        <tr key={p.id} className="hover:bg-slate-50 print:bg-white text-slate-900 print:text-black">
+                          <td className="py-1.5 px-2.5 text-right font-bold">{p.name}</td>
+                          <td className="py-1.5 px-2.5 font-mono">{p.discharge ?? '—'}</td>
+                          <td className="py-1.5 px-2.5 font-mono">{p.pressure ?? '—'}</td>
+                          <td className="py-1.5 px-2.5 font-mono">{p.amperage ?? '—'}</td>
+                          <td className="py-1.5 px-2.5 font-mono font-bold text-amber-700 print:text-black">{starts}</td>
+                          <td className="py-1.5 px-2.5 font-bold text-emerald-700 print:text-black">{formatMinutesToArabic(mins)}</td>
+                          <td className="py-1.5 px-2.5 font-mono font-bold text-sky-800 print:text-black">{vol.toLocaleString('ar-EG')} م³</td>
+                          <td className="py-1.5 px-2.5 font-mono font-bold">{rate}%</td>
                         </tr>
                       );
                     })}
@@ -1464,14 +1517,13 @@ export function DailyReportTab({
               </div>
             </div>
 
-            {/* 24-Hour Logs Grid for Raw Water */}
-            <div className="mb-4">
-              <h4 className="text-xs font-bold text-text-main print:text-black mb-2">٢. سجل القراءات والضغوط الساعي للطلمبات العكرة (٢٤ ساعة)</h4>
+            <div className="mb-3">
+              <h4 className="text-xs font-bold text-slate-800 print:text-black mb-1.5">٢. سجل القراءات والضغوط الساعي للطلمبات العكرة (٢٤ ساعة)</h4>
               {dailySheet ? (
-                <div className="overflow-x-auto rounded-lg border border-border-custom/60 print:border-black max-h-[300px] overflow-y-auto">
-                  <table className="w-full text-[10px] text-center border-collapse">
-                    <thead className="sticky top-0 bg-panel-alt print:bg-gray-100 z-10">
-                      <tr className="text-text-dim print:text-black border-b border-border-custom/60 print:border-black font-bold">
+                <div className="overflow-x-auto rounded-lg border border-slate-200 print:border-black max-h-[280px] overflow-y-auto">
+                  <table className="w-full text-[11px] text-center border-collapse tabular-nums">
+                    <thead className="sticky top-0 bg-slate-100 print:bg-gray-100 z-10">
+                      <tr className="text-slate-700 print:text-black border-b border-slate-200 print:border-black font-extrabold">
                         <th className="py-1.5 px-2">الساعة</th>
                         <th className="py-1.5 px-2">التصرف الكلي (ل/ث)</th>
                         <th className="py-1.5 px-2">الجهد (فولت)</th>
@@ -1479,72 +1531,70 @@ export function DailyReportTab({
                         <th className="py-1.5 px-2">أمبير فازة 2</th>
                         <th className="py-1.5 px-2">أمبير فازة 3</th>
                         {pumps.map(p => (
-                          <th key={p.id} className="py-1.5 px-2 border-r border-border-custom/20">{p.name}</th>
+                          <th key={p.id} className="py-1.5 px-2 border-r border-slate-200">{p.name}</th>
                         ))}
                         <th className="py-1.5 px-2">الملاحظات</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-border-custom/30 print:divide-black font-medium">
+                    <tbody className="divide-y divide-slate-200 print:divide-black font-medium">
                       {dailySheet.rows.map((row, idx) => (
-                        <tr key={idx} className="hover:bg-white/[0.01] print:bg-white">
-                          <td className="py-1.5 px-2 font-black bg-panel-alt/30 print:bg-gray-50">{row.hourLabel}</td>
-                          <td className="py-1.5 px-2 font-mono text-brand-cyan print:text-black font-bold">{getRowTotalFlow(row)}</td>
-                          <td className="py-1.5 px-2 font-mono">{row.voltage || '—'}</td>
-                          <td className="py-1.5 px-2 font-mono">{row.ampPhase1 || '—'}</td>
-                          <td className="py-1.5 px-2 font-mono">{row.ampPhase2 || '—'}</td>
-                          <td className="py-1.5 px-2 font-mono">{row.ampPhase3 || '—'}</td>
+                        <tr key={idx} className="hover:bg-slate-50 print:bg-white text-slate-800">
+                          <td className="py-1 px-2 font-bold bg-slate-50 print:bg-gray-50">{row.hourLabel}</td>
+                          <td className="py-1 px-2 font-mono text-sky-800 print:text-black font-bold">{getRowTotalFlow(row)}</td>
+                          <td className="py-1 px-2 font-mono">{row.voltage || '—'}</td>
+                          <td className="py-1 px-2 font-mono">{row.ampPhase1 || '—'}</td>
+                          <td className="py-1 px-2 font-mono">{row.ampPhase2 || '—'}</td>
+                          <td className="py-1 px-2 font-mono">{row.ampPhase3 || '—'}</td>
                           {pumps.map(p => {
                             const disp = getPumpDisplayValues(row, p);
                             return (
-                              <td key={p.id} className={`py-1.5 px-2 font-mono border-r border-border-custom/20 ${disp.wasRunning ? 'text-brand-green bg-brand-green/5 font-bold' : 'text-text-dim/40'}`}>
+                              <td key={p.id} className={`py-1 px-2 font-mono border-r border-slate-200 ${disp.wasRunning ? 'text-emerald-800 bg-emerald-50 font-bold' : 'text-slate-400'}`}>
                                 {disp.wasRunning ? `${disp.flow} ل/ث | ${disp.amps} A` : 'متوقفة'}
                               </td>
                             );
                           })}
-                          <td className="py-1.5 px-2 text-right truncate max-w-[120px]" title={row.notes}>{row.notes || '—'}</td>
+                          <td className="py-1 px-2 text-right truncate max-w-[120px]" title={row.notes}>{row.notes || '—'}</td>
                         </tr>
                       ))}
                     </tbody>
                   </table>
                 </div>
               ) : (
-                <p className="text-text-dim print:text-gray-700 text-xs italic">لا تتوفر قراءات مسجلة للطلمبات العكرة لليوم الحالي.</p>
+                <p className="text-slate-500 print:text-gray-700 text-xs italic">لا تتوفر قراءات مسجلة للطلمبات العكرة لليوم الحالي.</p>
               )}
             </div>
           </div>
 
-
           {/* 1.5. FILTERED WATER PUMPS SECTION */}
-          <div className="mb-10 border-t border-border-custom/40 pt-6 print:border-black page-break">
-            <div className="flex items-center justify-between mb-4 border-b border-border-custom/20 pb-2 print:border-black">
-              <h3 className="text-sm font-black text-brand-cyan print:text-black flex items-center gap-2">
-                <Droplet className="w-4 h-4 text-brand-cyan" />
+          <div className="mb-6 border-t border-slate-200 pt-4 print:border-black page-break">
+            <div className="flex items-center justify-between mb-2.5 border-b border-slate-200 pb-1.5 print:border-black">
+              <h3 className="text-xs font-extrabold text-sky-800 print:text-black flex items-center gap-1.5">
+                <Droplet className="w-3.5 h-3.5 text-sky-700" />
                 ثانياً: منظومة الطلمبات المرشحة (Filtered Water Pumps)
               </h3>
-              <span className="text-[10px] font-bold text-text-dim print:text-black">طاقة ضخ المياه المرشحة للمستهلكين والشبكة</span>
+              <span className="text-[11px] font-semibold text-slate-500 print:text-black">طاقة ضخ المياه المرشحة للمستهلكين والشبكة</span>
             </div>
 
-            {/* Performance/Efficiency table */}
-            <div className="mb-4">
-              <h4 className="text-xs font-bold text-text-main print:text-black mb-2">١. بيان كفاءة وتشغيل الطلمبات المرشحة</h4>
-              <div className="overflow-x-auto rounded-lg border border-border-custom/60 print:border-black">
-                <table className="w-full text-[11px] text-center border-collapse">
+            <div className="mb-3">
+              <h4 className="text-xs font-bold text-slate-800 print:text-black mb-1.5">١. بيان كفاءة وتشغيل الطلمبات المرشحة</h4>
+              <div className="overflow-x-auto rounded-lg border border-slate-200 print:border-black">
+                <table className="w-full text-[11px] text-center border-collapse tabular-nums">
                   <thead>
-                    <tr className="bg-panel-alt print:bg-gray-100 text-text-dim print:text-black border-b border-border-custom/60 print:border-black font-bold">
-                      <th className="py-2 px-3 text-right">اسم الطلمبة</th>
-                      <th className="py-2 px-3">التصرف (لتر/ث)</th>
-                      <th className="py-2 px-3">الضغط (بار)</th>
-                      <th className="py-2 px-3">الأمبير المقدر (A)</th>
-                      <th className="py-2 px-3">عدد مرات البدء</th>
-                      <th className="py-2 px-3">إجمالي ساعات التشغيل</th>
-                      <th className="py-2 px-3">الحجم المنتج اليوم (م³)</th>
-                      <th className="py-2 px-3">معدل الاستغلال</th>
+                    <tr className="bg-slate-100 print:bg-gray-100 text-slate-700 print:text-black border-b border-slate-200 print:border-black font-extrabold">
+                      <th className="py-2 px-2.5 text-right">اسم الطلمبة</th>
+                      <th className="py-2 px-2.5">التصرف (لتر/ث)</th>
+                      <th className="py-2 px-2.5">الضغط (بار)</th>
+                      <th className="py-2 px-2.5">الأمبير المقدر (A)</th>
+                      <th className="py-2 px-2.5">عدد مرات البدء</th>
+                      <th className="py-2 px-2.5">إجمالي ساعات التشغيل</th>
+                      <th className="py-2 px-2.5">الحجم المنتج اليوم (م³)</th>
+                      <th className="py-2 px-2.5">معدل الاستغلال</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-border-custom/30 print:divide-black">
+                  <tbody className="divide-y divide-slate-200 print:divide-black">
                     {filteredPumps.length === 0 ? (
                       <tr>
-                        <td colSpan={8} className="py-3 text-xs italic text-text-dim print:text-black">لا تتوفر طلمبات مرشحة معرفة حالياً.</td>
+                        <td colSpan={8} className="py-3 text-xs italic text-slate-500 print:text-black">لا تتوفر طلمبات مرشحة معرفة حالياً.</td>
                       </tr>
                     ) : (
                       filteredPumps.map(p => {
@@ -1553,15 +1603,15 @@ export function DailyReportTab({
                         const vol = calculateFilteredPumpDailyVolume(p.id);
                         const rate = Math.min(100, Math.round((mins / (24 * 60)) * 100));
                         return (
-                          <tr key={p.id} className="hover:bg-white/[0.01] print:bg-white text-text-main print:text-black">
-                            <td className="py-2 px-3 text-right font-black">{p.name}</td>
-                            <td className="py-2 px-3 font-mono">{p.discharge ?? '—'}</td>
-                            <td className="py-2 px-3 font-mono">{p.pressure ?? '—'}</td>
-                            <td className="py-2 px-3 font-mono">{p.amperage ?? '—'}</td>
-                            <td className="py-2 px-3 font-mono font-bold text-brand-amber print:text-black">{starts}</td>
-                            <td className="py-2 px-3 font-bold text-brand-green print:text-black">{formatMinutesToArabic(mins)}</td>
-                            <td className="py-2 px-3 font-mono text-brand-cyan print:text-black">{vol.toLocaleString('ar-EG')} م³</td>
-                            <td className="py-2 px-3 font-mono font-bold">{rate}%</td>
+                          <tr key={p.id} className="hover:bg-slate-50 print:bg-white text-slate-900 print:text-black">
+                            <td className="py-1.5 px-2.5 text-right font-bold">{p.name}</td>
+                            <td className="py-1.5 px-2.5 font-mono">{p.discharge ?? '—'}</td>
+                            <td className="py-1.5 px-2.5 font-mono">{p.pressure ?? '—'}</td>
+                            <td className="py-1.5 px-2.5 font-mono">{p.amperage ?? '—'}</td>
+                            <td className="py-1.5 px-2.5 font-mono font-bold text-amber-700 print:text-black">{starts}</td>
+                            <td className="py-1.5 px-2.5 font-bold text-emerald-700 print:text-black">{formatMinutesToArabic(mins)}</td>
+                            <td className="py-1.5 px-2.5 font-mono font-bold text-sky-800 print:text-black">{vol.toLocaleString('ar-EG')} م³</td>
+                            <td className="py-1.5 px-2.5 font-mono font-bold">{rate}%</td>
                           </tr>
                         );
                       })
@@ -1571,14 +1621,13 @@ export function DailyReportTab({
               </div>
             </div>
 
-            {/* 24-Hour Logs Grid for Filtered Water */}
-            <div className="mb-4">
-              <h4 className="text-xs font-bold text-text-main print:text-black mb-2">٢. سجل القراءات والضغوط الساعي للطلمبات المرشحة (٢٤ ساعة)</h4>
+            <div className="mb-3">
+              <h4 className="text-xs font-bold text-slate-800 print:text-black mb-1.5">٢. سجل القراءات والضغوط الساعي للطلمبات المرشحة (٢٤ ساعة)</h4>
               {filteredDailySheet ? (
-                <div className="overflow-x-auto rounded-lg border border-border-custom/60 print:border-black max-h-[300px] overflow-y-auto">
-                  <table className="w-full text-[10px] text-center border-collapse">
-                    <thead className="sticky top-0 bg-panel-alt print:bg-gray-100 z-10">
-                      <tr className="text-text-dim print:text-black border-b border-border-custom/60 print:border-black font-bold">
+                <div className="overflow-x-auto rounded-lg border border-slate-200 print:border-black max-h-[280px] overflow-y-auto">
+                  <table className="w-full text-[11px] text-center border-collapse tabular-nums">
+                    <thead className="sticky top-0 bg-slate-100 print:bg-gray-100 z-10">
+                      <tr className="text-slate-700 print:text-black border-b border-slate-200 print:border-black font-extrabold">
                         <th className="py-1.5 px-2">الساعة</th>
                         <th className="py-1.5 px-2">التصرف الكلي (ل/ث)</th>
                         <th className="py-1.5 px-2">الجهد (فولت)</th>
@@ -1586,71 +1635,71 @@ export function DailyReportTab({
                         <th className="py-1.5 px-2">أمبير فازة 2</th>
                         <th className="py-1.5 px-2">أمبير فازة 3</th>
                         {filteredPumps.map(p => (
-                          <th key={p.id} className="py-1.5 px-2 border-r border-border-custom/20">{p.name}</th>
+                          <th key={p.id} className="py-1.5 px-2 border-r border-slate-200">{p.name}</th>
                         ))}
                         <th className="py-1.5 px-2">الملاحظات</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-border-custom/30 print:divide-black font-medium">
+                    <tbody className="divide-y divide-slate-200 print:divide-black font-medium">
                       {filteredDailySheet.rows.map((row, idx) => (
-                        <tr key={idx} className="hover:bg-white/[0.01] print:bg-white">
-                          <td className="py-1.5 px-2 font-black bg-panel-alt/30 print:bg-gray-50">{row.hourLabel}</td>
-                          <td className="py-1.5 px-2 font-mono text-brand-cyan print:text-black font-bold">{getFilteredRowTotalFlow(row)}</td>
-                          <td className="py-1.5 px-2 font-mono">{row.voltage || '—'}</td>
-                          <td className="py-1.5 px-2 font-mono">{row.ampPhase1 || '—'}</td>
-                          <td className="py-1.5 px-2 font-mono">{row.ampPhase2 || '—'}</td>
-                          <td className="py-1.5 px-2 font-mono">{row.ampPhase3 || '—'}</td>
+                        <tr key={idx} className="hover:bg-slate-50 print:bg-white text-slate-800">
+                          <td className="py-1 px-2 font-bold bg-slate-50 print:bg-gray-50">{row.hourLabel}</td>
+                          <td className="py-1 px-2 font-mono text-sky-800 print:text-black font-bold">{getFilteredRowTotalFlow(row)}</td>
+                          <td className="py-1 px-2 font-mono">{row.voltage || '—'}</td>
+                          <td className="py-1 px-2 font-mono">{row.ampPhase1 || '—'}</td>
+                          <td className="py-1 px-2 font-mono">{row.ampPhase2 || '—'}</td>
+                          <td className="py-1 px-2 font-mono">{row.ampPhase3 || '—'}</td>
                           {filteredPumps.map(p => {
                             const disp = getFilteredPumpDisplayValues(row, p);
                             return (
-                              <td key={p.id} className={`py-1.5 px-2 font-mono border-r border-border-custom/20 ${disp.wasRunning ? 'text-brand-green bg-brand-green/5 font-bold' : 'text-text-dim/40'}`}>
+                              <td key={p.id} className={`py-1 px-2 font-mono border-r border-slate-200 ${disp.wasRunning ? 'text-emerald-800 bg-emerald-50 font-bold' : 'text-slate-400'}`}>
                                 {disp.wasRunning ? `${disp.flow} ل/ث | ${disp.amps} A` : 'متوقفة'}
                               </td>
                             );
                           })}
-                          <td className="py-1.5 px-2 text-right truncate max-w-[120px]" title={row.notes}>{row.notes || '—'}</td>
+                          <td className="py-1 px-2 text-right truncate max-w-[120px]" title={row.notes}>{row.notes || '—'}</td>
                         </tr>
                       ))}
                     </tbody>
                   </table>
                 </div>
               ) : (
-                <p className="text-text-dim print:text-gray-700 text-xs italic">لا تتوفر قراءات مسجلة للطلمبات المرشحة لليوم الحالي.</p>
+                <p className="text-slate-500 print:text-gray-700 text-xs italic">لا تتوفر قراءات مسجلة للطلمبات المرشحة لليوم الحالي.</p>
               )}
             </div>
           </div>
 
 
           {/* 2. WASH PUMPS & BLOWERS SECTION */}
-          <div className="mb-10 border-t border-border-custom/40 pt-6 print:border-black page-break">
-            <div className="flex items-center justify-between mb-4 border-b border-border-custom/20 pb-2 print:border-black">
-              <h3 className="text-sm font-black text-brand-green print:text-black flex items-center gap-2">
+          <div className="mb-6 border-t border-slate-200 pt-4 print:border-black page-break">
+            <div className="flex items-center justify-between mb-3 border-b border-slate-200 pb-1.5 print:border-black">
+              <h3 className="text-sm font-black text-emerald-700 print:text-black flex items-center gap-1.5">
                 <Zap className="w-4 h-4" />
-                ثالثاً: منظومة طلمبات غسيل المرشحات والبلاورات (Wash Pumps & Blowers)
+                ثالثاً: منظومة طلمبات غسيل المرشحات والبلاورات (Wash Pumps &amp; Blowers)
               </h3>
-              <span className="text-[10px] font-bold text-text-dim print:text-black">مياه غسيل المرشحات الرملية والمطهرات</span>
+              <span className="text-[11px] font-bold text-slate-500 print:text-black">مياه غسيل المرشحات الرملية والمطهرات</span>
             </div>
 
             {/* Performance table */}
-            <div className="mb-4">
-              <h4 className="text-xs font-bold text-text-main print:text-black mb-2">١. بيان كفاءة وتشغيل طلمبات الغسيل والبلاورات</h4>
-              <div className="overflow-x-auto rounded-lg border border-border-custom/60 print:border-black">
-                <table className="w-full text-[11px] text-center border-collapse">
+            <div className="mb-3">
+              <h4 className="text-xs font-bold text-slate-800 print:text-black mb-1.5">١. بيان كفاءة وتشغيل طلمبات الغسيل والبلاورات</h4>
+              <div className="overflow-x-auto rounded-lg border border-slate-200 print:border-black">
+                <table className="w-full text-[11px] text-center border-collapse tabular-nums">
                   <thead>
-                    <tr className="bg-panel-alt print:bg-gray-100 text-text-dim print:text-black border-b border-border-custom/60 print:border-black font-bold">
-                      <th className="py-2 px-3 text-right">اسم المعدة</th>
-                      <th className="py-2 px-3">التصرف (لتر/ث)</th>
-                      <th className="py-2 px-3">الضغط (بار)</th>
-                      <th className="py-2 px-3">الأمبير المقدر (A)</th>
-                      <th className="py-2 px-3">عدد مرات البدء</th>
-                      <th className="py-2 px-3">إجمالي ساعات التشغيل</th>
-                      <th className="py-2 px-3">معدل الاستغلال اليومي</th>
+                    <tr className="bg-slate-100 print:bg-gray-100 text-slate-700 print:text-black border-b border-slate-200 print:border-black font-extrabold">
+                      <th className="py-1.5 px-2.5 text-right">اسم المعدة</th>
+                      <th className="py-1.5 px-2.5">التصرف (لتر/ث)</th>
+                      <th className="py-1.5 px-2.5">الضغط (بار)</th>
+                      <th className="py-1.5 px-2.5">الأمبير المقدر (A)</th>
+                      <th className="py-1.5 px-2.5">عدد مرات البدء</th>
+                      <th className="py-1.5 px-2.5">إجمالي ساعات التشغيل</th>
+                      <th className="py-1.5 px-2.5">معدل الاستغلال اليومي</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-border-custom/30 print:divide-black">
+                  <tbody className="divide-y divide-slate-200 print:divide-black">
                     {washPumps.length === 0 ? (
                       <tr>
-                        <td colSpan={7} className="py-3 text-xs italic text-text-dim print:text-black">لا تتوفر طلمبات غسيل معرفة حالياً.</td>
+                        <td colSpan={7} className="py-2.5 text-xs text-slate-500 print:text-black">لا تتوفر طلمبات غسيل معرفة حالياً.</td>
                       </tr>
                     ) : (
                       washPumps.map(p => {
@@ -1658,14 +1707,14 @@ export function DailyReportTab({
                         const starts = getWashPumpDailyStartsCount(p.id);
                         const rate = Math.min(100, Math.round((mins / (24 * 60)) * 100));
                         return (
-                          <tr key={p.id} className="hover:bg-white/[0.01] print:bg-white text-text-main print:text-black">
-                            <td className="py-2 px-3 text-right font-black">{p.name}</td>
-                            <td className="py-2 px-3 font-mono">{p.discharge ?? '—'}</td>
-                            <td className="py-2 px-3 font-mono">{p.pressure ?? '—'}</td>
-                            <td className="py-2 px-3 font-mono">{p.amperage ?? '—'}</td>
-                            <td className="py-2 px-3 font-mono font-bold text-brand-amber print:text-black">{starts}</td>
-                            <td className="py-2 px-3 font-bold text-brand-green print:text-black">{formatMinutesToArabic(mins)}</td>
-                            <td className="py-2 px-3 font-mono font-bold">{rate}%</td>
+                          <tr key={p.id} className="hover:bg-slate-50 print:bg-white text-slate-900 print:text-black">
+                            <td className="py-1.5 px-2.5 text-right font-black">{p.name}</td>
+                            <td className="py-1.5 px-2.5 font-mono">{p.discharge ?? '—'}</td>
+                            <td className="py-1.5 px-2.5 font-mono">{p.pressure ?? '—'}</td>
+                            <td className="py-1.5 px-2.5 font-mono">{p.amperage ?? '—'}</td>
+                            <td className="py-1.5 px-2.5 font-mono font-bold text-amber-700 print:text-black">{starts}</td>
+                            <td className="py-1.5 px-2.5 font-bold text-emerald-700 print:text-black">{formatMinutesToArabic(mins)}</td>
+                            <td className="py-1.5 px-2.5 font-mono font-bold">{rate}%</td>
                           </tr>
                         );
                       })
@@ -1676,13 +1725,13 @@ export function DailyReportTab({
             </div>
 
             {/* 24-Hour Logs Grid for Wash Pumps */}
-            <div className="mb-4">
-              <h4 className="text-xs font-bold text-text-main print:text-black mb-2">٢. سجل القراءات والضغوط الساعي لمنظومة الغسيل (٢٤ ساعة)</h4>
+            <div>
+              <h4 className="text-xs font-bold text-slate-800 print:text-black mb-1.5">٢. سجل القراءات والضغوط الساعي لمنظومة الغسيل (٢٤ ساعة)</h4>
               {washDailySheet ? (
-                <div className="overflow-x-auto rounded-lg border border-border-custom/60 print:border-black max-h-[300px] overflow-y-auto">
-                  <table className="w-full text-[10px] text-center border-collapse">
-                    <thead className="sticky top-0 bg-panel-alt print:bg-gray-100 z-10">
-                      <tr className="text-text-dim print:text-black border-b border-border-custom/60 print:border-black font-bold">
+                <div className="overflow-x-auto rounded-lg border border-slate-200 print:border-black max-h-[280px] overflow-y-auto">
+                  <table className="w-full text-[10px] text-center border-collapse tabular-nums">
+                    <thead className="sticky top-0 bg-slate-100 print:bg-gray-100 z-10">
+                      <tr className="text-slate-700 print:text-black border-b border-slate-200 print:border-black font-extrabold">
                         <th className="py-1.5 px-2">الساعة</th>
                         <th className="py-1.5 px-2">استهلاك الغسيل (ل/ث)</th>
                         <th className="py-1.5 px-2">الجهد (فولت)</th>
@@ -1690,70 +1739,70 @@ export function DailyReportTab({
                         <th className="py-1.5 px-2">أمبير فازة 2</th>
                         <th className="py-1.5 px-2">أمبير فازة 3</th>
                         {washPumps.map(p => (
-                          <th key={p.id} className="py-1.5 px-2 border-r border-border-custom/20">{p.name}</th>
+                          <th key={p.id} className="py-1.5 px-2 border-r border-slate-200 print:border-black">{p.name}</th>
                         ))}
                         <th className="py-1.5 px-2">الملاحظات</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-border-custom/30 print:divide-black font-medium">
+                    <tbody className="divide-y divide-slate-200 print:divide-black font-medium text-slate-800 print:text-black">
                       {washDailySheet.rows.map((row, idx) => (
-                        <tr key={idx} className="hover:bg-white/[0.01] print:bg-white">
-                          <td className="py-1.5 px-2 font-black bg-panel-alt/30 print:bg-gray-50">{row.hourLabel}</td>
-                          <td className="py-1.5 px-2 font-mono text-brand-green print:text-black font-bold">{getWashRowTotalFlow(row)}</td>
-                          <td className="py-1.5 px-2 font-mono">{row.voltage || '—'}</td>
-                          <td className="py-1.5 px-2 font-mono">{row.ampPhase1 || '—'}</td>
-                          <td className="py-1.5 px-2 font-mono">{row.ampPhase2 || '—'}</td>
-                          <td className="py-1.5 px-2 font-mono">{row.ampPhase3 || '—'}</td>
+                        <tr key={idx} className="hover:bg-slate-50 print:bg-white">
+                          <td className="py-1 px-2 font-black bg-slate-50 print:bg-gray-50">{row.hourLabel}</td>
+                          <td className="py-1 px-2 font-mono text-emerald-700 print:text-black font-bold">{getWashRowTotalFlow(row)}</td>
+                          <td className="py-1 px-2 font-mono">{row.voltage || '—'}</td>
+                          <td className="py-1 px-2 font-mono">{row.ampPhase1 || '—'}</td>
+                          <td className="py-1 px-2 font-mono">{row.ampPhase2 || '—'}</td>
+                          <td className="py-1 px-2 font-mono">{row.ampPhase3 || '—'}</td>
                           {washPumps.map(p => {
                             const disp = getWashPumpDisplayValues(row, p);
                             return (
-                              <td key={p.id} className={`py-1.5 px-2 font-mono border-r border-border-custom/20 ${disp.wasRunning ? 'text-brand-green bg-brand-green/5 font-bold' : 'text-text-dim/40'}`}>
+                              <td key={p.id} className={`py-1 px-2 font-mono border-r border-slate-200 print:border-black ${disp.wasRunning ? 'text-emerald-800 bg-emerald-50 font-bold print:bg-transparent print:text-black' : 'text-slate-400 print:text-gray-500'}`}>
                                 {disp.wasRunning ? `${disp.flow} ل/ث | ${disp.amps} A` : 'متوقفة'}
                               </td>
                             );
                           })}
-                          <td className="py-1.5 px-2 text-right truncate max-w-[120px]" title={row.notes}>{row.notes || '—'}</td>
+                          <td className="py-1 px-2 text-right truncate max-w-[120px]" title={row.notes}>{row.notes || '—'}</td>
                         </tr>
                       ))}
                     </tbody>
                   </table>
                 </div>
               ) : (
-                <p className="text-text-dim print:text-gray-700 text-xs italic">لا تتوفر قراءات مسجلة لمنظومة الغسيل لليوم الحالي.</p>
+                <p className="text-slate-500 print:text-gray-700 text-xs">لا تتوفر قراءات مسجلة لمنظومة الغسيل لليوم الحالي.</p>
               )}
             </div>
           </div>
 
 
           {/* 3. BOOSTER CHLORINE PUMPS & INJECTORS SECTION */}
-          <div className="mb-10 border-t border-border-custom/40 pt-6 print:border-black page-break">
-            <div className="flex items-center justify-between mb-4 border-b border-border-custom/20 pb-2 print:border-black">
-              <h3 className="text-sm font-black text-brand-amber print:text-black flex items-center gap-2">
+          <div className="mb-6 border-t border-slate-200 pt-4 print:border-black page-break">
+            <div className="flex items-center justify-between mb-3 border-b border-slate-200 pb-1.5 print:border-black">
+              <h3 className="text-sm font-black text-amber-700 print:text-black flex items-center gap-1.5">
                 <Gauge className="w-4 h-4" />
-                رابعاً: منظومة حقن الكلور وطلمبات بوستر المروق (Booster Pumps & Injectors)
+                رابعاً: منظومة حقن الكلور وطلمبات بوستر المروق (Booster Pumps &amp; Injectors)
               </h3>
-              <span className="text-[10px] font-bold text-text-dim print:text-black">مستوى ضخ وتطهير وتعديل جرعات الكلور</span>
+              <span className="text-[11px] font-bold text-slate-500 print:text-black">مستوى ضخ وتطهير وتعديل جرعات الكلور</span>
             </div>
 
             {/* Performance table */}
-            <div className="mb-4">
-              <h4 className="text-xs font-bold text-text-main print:text-black mb-2">١. بيان كفاءة وتشغيل بوستر الكلور وأجهزة الحقن</h4>
-              <div className="overflow-x-auto rounded-lg border border-border-custom/60 print:border-black">
-                <table className="w-full text-[11px] text-center border-collapse">
+            <div className="mb-3">
+              <h4 className="text-xs font-bold text-slate-800 print:text-black mb-1.5">١. بيان كفاءة وتشغيل بوستر الكلور وأجهزة الحقن</h4>
+              <div className="overflow-x-auto rounded-lg border border-slate-200 print:border-black">
+                <table className="w-full text-[11px] text-center border-collapse tabular-nums">
                   <thead>
-                    <tr className="bg-panel-alt print:bg-gray-100 text-text-dim print:text-black border-b border-border-custom/60 print:border-black font-bold">
-                      <th className="py-2 px-3 text-right">اسم الجهاز/المعدة</th>
-                      <th className="py-2 px-3">النوع</th>
-                      <th className="py-2 px-3">الجرعة / الأمبير المقدر</th>
-                      <th className="py-2 px-3">عدد مرات البدء</th>
-                      <th className="py-2 px-3">إجمالي ساعات التشغيل</th>
-                      <th className="py-2 px-3">معدل الاستغلال اليومي</th>
+                    <tr className="bg-slate-100 print:bg-gray-100 text-slate-700 print:text-black border-b border-slate-200 print:border-black font-extrabold">
+                      <th className="py-1.5 px-2.5 text-right">اسم الجهاز/المعدة</th>
+                      <th className="py-1.5 px-2.5">النوع</th>
+                      <th className="py-1.5 px-2.5">الجرعة / الأمبير المقدر</th>
+                      <th className="py-1.5 px-2.5">عدد مرات البدء</th>
+                      <th className="py-1.5 px-2.5">إجمالي ساعات التشغيل</th>
+                      <th className="py-1.5 px-2.5">معدل الاستغلال اليومي</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-border-custom/30 print:divide-black">
+                  <tbody className="divide-y divide-slate-200 print:divide-black">
                     {boosterPumps.length === 0 && boosterInjectors.length === 0 ? (
                       <tr>
-                        <td colSpan={6} className="py-3 text-xs italic text-text-dim print:text-black">لا تتوفر معدات حقن أو بوستر معرفة حالياً.</td>
+                        <td colSpan={6} className="py-2.5 text-xs text-slate-500 print:text-black">لا تتوفر معدات حقن أو بوستر معرفة حالياً.</td>
                       </tr>
                     ) : (
                       <>
@@ -1762,13 +1811,13 @@ export function DailyReportTab({
                           const starts = getBoosterPumpDailyStartsCount(p.id);
                           const rate = Math.min(100, Math.round((mins / (24 * 60)) * 100));
                           return (
-                            <tr key={p.id} className="hover:bg-white/[0.01] print:bg-white text-text-main print:text-black">
-                              <td className="py-2 px-3 text-right font-black">{p.name}</td>
-                              <td className="py-2 px-3 text-brand-cyan">طلمبة بوستر</td>
-                              <td className="py-2 px-3 font-mono">{p.amperage ? `${p.amperage} A` : '—'}</td>
-                              <td className="py-2 px-3 font-mono font-bold text-brand-amber print:text-black">{starts}</td>
-                              <td className="py-2 px-3 font-bold text-brand-green print:text-black">{formatMinutesToArabic(mins)}</td>
-                              <td className="py-2 px-3 font-mono font-bold">{rate}%</td>
+                            <tr key={p.id} className="hover:bg-slate-50 print:bg-white text-slate-900 print:text-black">
+                              <td className="py-1.5 px-2.5 text-right font-black">{p.name}</td>
+                              <td className="py-1.5 px-2.5 text-sky-700 font-bold print:text-black">طلمبة بوستر</td>
+                              <td className="py-1.5 px-2.5 font-mono">{p.amperage ? `${p.amperage} A` : '—'}</td>
+                              <td className="py-1.5 px-2.5 font-mono font-bold text-amber-700 print:text-black">{starts}</td>
+                              <td className="py-1.5 px-2.5 font-bold text-emerald-700 print:text-black">{formatMinutesToArabic(mins)}</td>
+                              <td className="py-1.5 px-2.5 font-mono font-bold">{rate}%</td>
                             </tr>
                           );
                         })}
@@ -1777,13 +1826,13 @@ export function DailyReportTab({
                           const starts = getInjectorDailyStartsCount(inj.id);
                           const rate = Math.min(100, Math.round((mins / (24 * 60)) * 100));
                           return (
-                            <tr key={inj.id} className="hover:bg-white/[0.01] print:bg-white text-text-main print:text-black">
-                              <td className="py-2 px-3 text-right font-black">{inj.name}</td>
-                              <td className="py-2 px-3 text-brand-red">جهاز حقن كلور</td>
-                              <td className="py-2 px-3 font-mono">{inj.dose ? `${inj.dose} كجم/س` : '—'}</td>
-                              <td className="py-2 px-3 font-mono font-bold text-brand-amber print:text-black">{starts}</td>
-                              <td className="py-2 px-3 font-bold text-brand-green print:text-black">{formatMinutesToArabic(mins)}</td>
-                              <td className="py-2 px-3 font-mono font-bold">{rate}%</td>
+                            <tr key={inj.id} className="hover:bg-slate-50 print:bg-white text-slate-900 print:text-black">
+                              <td className="py-1.5 px-2.5 text-right font-black">{inj.name}</td>
+                              <td className="py-1.5 px-2.5 text-red-700 font-bold print:text-black">جهاز حقن كلور</td>
+                              <td className="py-1.5 px-2.5 font-mono">{inj.dose ? `${inj.dose} كجم/س` : '—'}</td>
+                              <td className="py-1.5 px-2.5 font-mono font-bold text-amber-700 print:text-black">{starts}</td>
+                              <td className="py-1.5 px-2.5 font-bold text-emerald-700 print:text-black">{formatMinutesToArabic(mins)}</td>
+                              <td className="py-1.5 px-2.5 font-mono font-bold">{rate}%</td>
                             </tr>
                           );
                         })}
@@ -1795,37 +1844,37 @@ export function DailyReportTab({
             </div>
 
             {/* 24-Hour Logs Grid for Booster */}
-            <div className="mb-4">
-              <h4 className="text-xs font-bold text-text-main print:text-black mb-2">٢. سجل القراءات والجرعات الساعي لبوستر الكلور وأجهزة الحقن (٢٤ ساعة)</h4>
+            <div>
+              <h4 className="text-xs font-bold text-slate-800 print:text-black mb-1.5">٢. سجل القراءات والجرعات الساعي لبوستر الكلور وأجهزة الحقن (٢٤ ساعة)</h4>
               {boosterDailySheet ? (
-                <div className="overflow-x-auto rounded-lg border border-border-custom/60 print:border-black max-h-[300px] overflow-y-auto">
-                  <table className="w-full text-[10px] text-center border-collapse">
-                    <thead className="sticky top-0 bg-panel-alt print:bg-gray-100 z-10">
-                      <tr className="text-text-dim print:text-black border-b border-border-custom/60 print:border-black font-bold">
+                <div className="overflow-x-auto rounded-lg border border-slate-200 print:border-black max-h-[280px] overflow-y-auto">
+                  <table className="w-full text-[10px] text-center border-collapse tabular-nums">
+                    <thead className="sticky top-0 bg-slate-100 print:bg-gray-100 z-10">
+                      <tr className="text-slate-700 print:text-black border-b border-slate-200 print:border-black font-extrabold">
                         <th className="py-1.5 px-2">الساعة</th>
                         <th className="py-1.5 px-2">استهلاك بوستر (ل/ث)</th>
                         <th className="py-1.5 px-2">الجهد (فولت)</th>
                         <th className="py-1.5 px-2">أمبير فازة 1</th>
                         {boosterPumps.map(p => (
-                          <th key={p.id} className="py-1.5 px-2 border-r border-border-custom/20">{p.name}</th>
+                          <th key={p.id} className="py-1.5 px-2 border-r border-slate-200 print:border-black">{p.name}</th>
                         ))}
                         {boosterInjectors.map(inj => (
-                          <th key={inj.id} className="py-1.5 px-2 border-r border-border-custom/20 text-brand-red">{inj.name}</th>
+                          <th key={inj.id} className="py-1.5 px-2 border-r border-slate-200 print:border-black text-red-700 print:text-black">{inj.name}</th>
                         ))}
                         <th className="py-1.5 px-2">الملاحظات</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-border-custom/30 print:divide-black font-medium">
+                    <tbody className="divide-y divide-slate-200 print:divide-black font-medium text-slate-800 print:text-black">
                       {boosterDailySheet.rows.map((row, idx) => (
-                        <tr key={idx} className="hover:bg-white/[0.01] print:bg-white">
-                          <td className="py-1.5 px-2 font-black bg-panel-alt/30 print:bg-gray-50">{row.hourLabel}</td>
-                          <td className="py-1.5 px-2 font-mono text-brand-amber print:text-black font-bold">{getBoosterRowTotalFlow(row)}</td>
-                          <td className="py-1.5 px-2 font-mono">{row.voltage || '—'}</td>
-                          <td className="py-1.5 px-2 font-mono">{row.ampPhase1 || '—'}</td>
+                        <tr key={idx} className="hover:bg-slate-50 print:bg-white">
+                          <td className="py-1 px-2 font-black bg-slate-50 print:bg-gray-50">{row.hourLabel}</td>
+                          <td className="py-1 px-2 font-mono text-amber-700 print:text-black font-bold">{getBoosterRowTotalFlow(row)}</td>
+                          <td className="py-1 px-2 font-mono">{row.voltage || '—'}</td>
+                          <td className="py-1 px-2 font-mono">{row.ampPhase1 || '—'}</td>
                           {boosterPumps.map(p => {
                             const disp = getBoosterPumpDisplayValues(row, p);
                             return (
-                              <td key={p.id} className={`py-1.5 px-2 font-mono border-r border-border-custom/20 ${disp.wasRunning ? 'text-brand-green bg-brand-green/5 font-bold' : 'text-text-dim/40'}`}>
+                              <td key={p.id} className={`py-1 px-2 font-mono border-r border-slate-200 print:border-black ${disp.wasRunning ? 'text-emerald-800 bg-emerald-50 font-bold print:bg-transparent print:text-black' : 'text-slate-400 print:text-gray-500'}`}>
                                 {disp.wasRunning ? `${disp.flow} ل/ث` : 'متوقفة'}
                               </td>
                             );
@@ -1833,97 +1882,99 @@ export function DailyReportTab({
                           {boosterInjectors.map(inj => {
                             const disp = getInjectorDisplayValues(row, inj);
                             return (
-                              <td key={inj.id} className={`py-1.5 px-2 font-mono border-r border-border-custom/20 ${disp.wasRunning ? 'text-brand-red bg-brand-red/5 font-bold' : 'text-text-dim/40'}`}>
+                              <td key={inj.id} className={`py-1 px-2 font-mono border-r border-slate-200 print:border-black ${disp.wasRunning ? 'text-red-800 bg-red-50 font-bold print:bg-transparent print:text-black' : 'text-slate-400 print:text-gray-500'}`}>
                                 {disp.wasRunning ? `${disp.dose} كجم/س` : 'متوقف'}
                               </td>
                             );
                           })}
-                          <td className="py-1.5 px-2 text-right truncate max-w-[120px]" title={row.notes}>{row.notes || '—'}</td>
+                          <td className="py-1 px-2 text-right truncate max-w-[120px]" title={row.notes}>{row.notes || '—'}</td>
                         </tr>
                       ))}
                     </tbody>
                   </table>
                 </div>
               ) : (
-                <p className="text-text-dim print:text-gray-700 text-xs italic">لا تتوفر قراءات مسجلة لبوستر الكلور لمنظومة اليوم الحالي.</p>
+                <p className="text-slate-500 print:text-gray-700 text-xs">لا تتوفر قراءات مسجلة لبوستر الكلور لمنظومة اليوم الحالي.</p>
               )}
             </div>
           </div>
 
 
           {/* 3.5. TREATMENT UNITS STATUS & METRICS SECTION */}
-          <div className="mb-10 border-t border-border-custom/40 pt-6 print:border-black page-break">
-            <div className="flex items-center justify-between mb-4 border-b border-border-custom/20 pb-2 print:border-black">
-              <h3 className="text-sm font-black text-brand-cyan print:text-black flex items-center gap-2">
+          <div className="mb-6 border-t border-slate-200 pt-4 print:border-black page-break">
+            <div className="flex items-center justify-between mb-3 border-b border-slate-200 pb-1.5 print:border-black">
+              <h3 className="text-sm font-black text-sky-700 print:text-black flex items-center gap-1.5">
                 <Droplet className="w-4 h-4" />
                 خامساً: بيان تشغيل وكفاءة وحدات المعالجة والترشيح (الفلاتر والمروبات)
               </h3>
-              <span className="text-[10px] font-bold text-text-dim print:text-black">متابعة العكارة، الفقد، معدلات الترشيح وجرعات الشبة</span>
+              <span className="text-[11px] font-bold text-slate-500 print:text-black">متابعة العكارة، الفقد، معدلات الترشيح وجرعات الشبة</span>
             </div>
 
             {/* Treatment Units KPI Summary */}
-            <div className="grid grid-cols-4 gap-4 mb-4 print-grid-cols-4 print:gap-2">
-              <div className="bg-panel-alt/30 border border-border-custom/20 rounded-xl p-2.5 text-center print:border-black print:bg-white">
-                <p className="text-[10px] font-bold text-text-dim print:text-black mb-1">إجمالي الوحدات</p>
-                <p className="text-sm font-black text-brand-cyan print:text-black">{treatmentUnits.length}</p>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 mb-3 print-grid-cols-4 print:gap-2 tabular-nums">
+              <div className="bg-slate-50 border border-slate-200 rounded-lg p-2 text-center print:border-black print:bg-white">
+                <p className="text-[10px] font-bold text-slate-600 print:text-black mb-0.5">إجمالي الوحدات</p>
+                <p className="text-sm font-black text-sky-700 print:text-black">{treatmentUnits.length}</p>
               </div>
-              <div className="bg-panel-alt/30 border border-border-custom/20 rounded-xl p-2.5 text-center print:border-black print:bg-white">
-                <p className="text-[10px] font-bold text-text-dim print:text-black mb-1">في الخدمة (نشط)</p>
-                <p className="text-sm font-black text-brand-green print:text-black">{treatmentUnits.filter(u => u.status === 'active').length}</p>
+              <div className="bg-slate-50 border border-slate-200 rounded-lg p-2 text-center print:border-black print:bg-white">
+                <p className="text-[10px] font-bold text-slate-600 print:text-black mb-0.5">في الخدمة (نشط)</p>
+                <p className="text-sm font-black text-emerald-700 print:text-black">{treatmentUnits.filter(u => u.status === 'active').length}</p>
               </div>
-              <div className="bg-panel-alt/30 border border-border-custom/20 rounded-xl p-2.5 text-center print:border-black print:bg-white">
-                <p className="text-[10px] font-bold text-text-dim print:text-black mb-1">المرشحات (رملية/زلطية)</p>
-                <p className="text-sm font-black text-brand-amber print:text-black">{treatmentUnits.filter(u => u.type === 'sand_filter' || u.type === 'gravel_filter').length}</p>
+              <div className="bg-slate-50 border border-slate-200 rounded-lg p-2 text-center print:border-black print:bg-white">
+                <p className="text-[10px] font-bold text-slate-600 print:text-black mb-0.5">المرشحات (رملية/زلطية)</p>
+                <p className="text-sm font-black text-amber-700 print:text-black">{treatmentUnits.filter(u => u.type === 'sand_filter' || u.type === 'gravel_filter').length}</p>
               </div>
-              <div className="bg-panel-alt/30 border border-border-custom/20 rounded-xl p-2.5 text-center print:border-black print:bg-white">
-                <p className="text-[10px] font-bold text-text-dim print:text-black mb-1">المروبات (مستطيلة)</p>
-                <p className="text-sm font-black text-brand-red print:text-black">{treatmentUnits.filter(u => u.type === 'clarifier' || u.type === 'clarifier_rect').length}</p>
+              <div className="bg-slate-50 border border-slate-200 rounded-lg p-2 text-center print:border-black print:bg-white">
+                <p className="text-[10px] font-bold text-slate-600 print:text-black mb-0.5">المروبات (مستطيلة)</p>
+                <p className="text-sm font-black text-red-700 print:text-black">{treatmentUnits.filter(u => u.type === 'clarifier' || u.type === 'clarifier_rect').length}</p>
               </div>
             </div>
 
             {/* Treatment Units Status Table */}
-            <div className="overflow-x-auto rounded-lg border border-border-custom/60 print:border-black mb-6">
-              <table className="w-full text-[11px] text-center border-collapse">
+            <div className="overflow-x-auto rounded-lg border border-slate-200 print:border-black mb-4">
+              <table className="w-full text-[11px] text-center border-collapse tabular-nums">
                 <thead>
-                  <tr className="bg-panel-alt print:bg-gray-100 text-text-dim print:text-black border-b border-border-custom/60 print:border-black font-bold font-sans">
-                    <th className="py-2 px-3 text-right">اسم الوحدة</th>
-                    <th className="py-2 px-3">النوع</th>
-                    <th className="py-2 px-3">الحالة التشغيلية</th>
-                    <th className="py-2 px-3">عكارة الدخول (NTU)</th>
-                    <th className="py-2 px-3">عكارة الخروج (NTU)</th>
-                    <th className="py-2 px-3">المعاملات التشغيلية المخصصة</th>
+                  <tr className="bg-slate-100 print:bg-gray-100 text-slate-700 print:text-black border-b border-slate-200 print:border-black font-extrabold font-sans">
+                    <th className="py-1.5 px-2.5 text-right">اسم الوحدة</th>
+                    <th className="py-1.5 px-2.5">النوع</th>
+                    <th className="py-1.5 px-2.5">الحالة التشغيلية</th>
+                    <th className="py-1.5 px-2.5">عكارة الدخول (NTU)</th>
+                    <th className="py-1.5 px-2.5">عكارة الخروج (NTU)</th>
+                    <th className="py-1.5 px-2.5">المعاملات التشغيلية المخصصة</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-border-custom/30 print:divide-black">
+                <tbody className="divide-y divide-slate-200 print:divide-black">
                   {treatmentUnits.length === 0 ? (
                     <tr>
-                      <td colSpan={6} className="py-3 text-xs italic text-text-dim print:text-black">لا تتوفر وحدات معالجة معرّفة حالياً في المحطة.</td>
+                      <td colSpan={6} className="py-2.5 text-xs text-slate-500 print:text-black">لا تتوفر وحدات معالجة معرّفة حالياً في المحطة.</td>
                     </tr>
                   ) : (
                     treatmentUnits.map(unit => {
                       const isFilter = unit.type === 'sand_filter' || unit.type === 'gravel_filter';
                       return (
-                        <tr key={unit.id} className="hover:bg-white/[0.01] print:bg-white text-text-main print:text-black font-medium font-sans">
-                          <td className="py-2 px-3 text-right font-black flex items-center gap-1.5">
-                            {unit.name}
-                            {unit.status === 'backwashing' && (
-                              <span className="text-[9px] bg-brand-cyan/20 text-brand-cyan px-1.5 py-0.5 rounded-full font-bold print:border print:border-black animate-pulse">
-                                🌊 يغسل الآن
-                              </span>
-                            )}
+                        <tr key={unit.id} className="hover:bg-slate-50 print:bg-white text-slate-900 print:text-black font-medium font-sans">
+                          <td className="py-1.5 px-2.5 text-right font-black">
+                            <div className="flex items-center gap-1.5">
+                              <span>{unit.name}</span>
+                              {unit.status === 'backwashing' && (
+                                <span className="text-[10px] bg-sky-100 text-sky-800 border border-sky-200 px-1.5 py-0.5 rounded-md font-bold print:border-black print:bg-transparent print:text-black">
+                                  يغسل الآن
+                                </span>
+                              )}
+                            </div>
                           </td>
-                          <td className="py-2 px-3 text-center">
+                          <td className="py-1.5 px-2.5 text-center">
                             {unit.type === 'sand_filter' && 'مرشح رملي'}
                             {unit.type === 'gravel_filter' && 'مرشح زلطي'}
                             {(unit.type === 'clarifier' || unit.type === 'clarifier_rect') && 'مروب مستطيل'}
                           </td>
-                          <td className="py-2 px-3 text-center">
-                            <div className="flex flex-col items-center gap-1.5">
-                              <span className={`px-2 py-0.5 rounded-full text-[10px] font-black ${
-                                unit.status === 'active' ? 'bg-brand-green/10 text-brand-green print:text-black print:bg-transparent' :
-                                unit.status === 'backwashing' ? 'bg-brand-cyan/10 text-brand-cyan print:text-black print:bg-transparent' :
-                                unit.status === 'maintenance' ? 'bg-brand-amber/10 text-brand-amber print:text-black print:bg-transparent' :
-                                'bg-brand-red/10 text-brand-red print:text-black print:bg-transparent'
+                          <td className="py-1.5 px-2.5 text-center">
+                            <div className="flex flex-col items-center gap-1">
+                              <span className={`px-2 py-0.5 rounded-md text-[10px] font-bold border ${
+                                unit.status === 'active' ? 'bg-emerald-50 text-emerald-800 border-emerald-200 print:border-0 print:text-black print:bg-transparent' :
+                                unit.status === 'backwashing' ? 'bg-sky-50 text-sky-800 border-sky-200 print:border-0 print:text-black print:bg-transparent' :
+                                unit.status === 'maintenance' ? 'bg-amber-50 text-amber-800 border-amber-200 print:border-0 print:text-black print:bg-transparent' :
+                                'bg-red-50 text-red-800 border-red-200 print:border-0 print:text-black print:bg-transparent'
                               }`}>
                                 {unit.status === 'active' && 'في الخدمة (نشط)'}
                                 {unit.status === 'backwashing' && 'تحت الغسيل العكسي'}
@@ -1932,25 +1983,25 @@ export function DailyReportTab({
                               </span>
 
                               {unit.status === 'backwashing' && (unit.backwashStartTime || unit.backwashEndTime || unit.backwashNotes) && (
-                                <div className="text-[9px] text-text-dim print:text-black font-semibold flex flex-col gap-0.5 max-w-[150px] leading-tight">
+                                <div className="text-[9px] text-slate-600 print:text-black font-semibold flex flex-col gap-0.5 max-w-[160px] leading-tight">
                                   {(unit.backwashStartTime || unit.backwashEndTime) && (
-                                    <span>🕒 {unit.backwashStartTime ?? '—'} إلى {unit.backwashEndTime ?? '—'}</span>
+                                    <span className="font-mono">{unit.backwashStartTime ?? '—'} إلى {unit.backwashEndTime ?? '—'}</span>
                                   )}
                                   {unit.backwashNotes && (
-                                    <span className="italic text-brand-cyan/90 print:text-black font-bold">📝 {unit.backwashNotes}</span>
+                                    <span className="text-sky-700 print:text-black font-bold">{unit.backwashNotes}</span>
                                   )}
                                 </div>
                               )}
 
                               {unit.status === 'maintenance' && unit.maintenanceNotes && (
-                                <div className="text-[9px] text-brand-amber/90 print:text-black font-bold italic max-w-[150px] leading-tight" title={unit.maintenanceNotes}>
-                                  🛠️ {unit.maintenanceNotes}
+                                <div className="text-[9px] text-amber-700 print:text-black font-bold max-w-[160px] leading-tight" title={unit.maintenanceNotes}>
+                                  {unit.maintenanceNotes}
                                 </div>
                               )}
 
                               {unit.status === 'out_of_service' && unit.stopNotes && (
-                                <div className="text-[9px] text-brand-red/90 print:text-black font-bold italic max-w-[150px] leading-tight" title={unit.stopNotes}>
-                                  ⚠️ {unit.stopNotes}
+                                <div className="text-[9px] text-red-700 print:text-black font-bold max-w-[160px] leading-tight" title={unit.stopNotes}>
+                                  {unit.stopNotes}
                                 </div>
                               )}
                             </div>
@@ -1963,38 +2014,38 @@ export function DailyReportTab({
 
                             return (
                               <>
-                                <td className="py-2 px-3 font-mono text-center">
-                                  {displayTurbIn} {unit.turbidityIn === null || unit.turbidityIn === undefined ? <span className="text-[8px] text-brand-cyan block font-sans">تلقائي</span> : null}
+                                <td className="py-1.5 px-2.5 font-mono text-center">
+                                  {displayTurbIn} {unit.turbidityIn === null || unit.turbidityIn === undefined ? <span className="text-[9px] text-sky-700 print:text-black block font-sans">تلقائي</span> : null}
                                 </td>
-                                <td className="py-2 px-3 font-mono text-center">
-                                  {displayTurbOut} {unit.turbidityOut === null || unit.turbidityOut === undefined ? <span className="text-[8px] text-brand-cyan block font-sans">تلقائي</span> : null}
+                                <td className="py-1.5 px-2.5 font-mono text-center">
+                                  {displayTurbOut} {unit.turbidityOut === null || unit.turbidityOut === undefined ? <span className="text-[9px] text-sky-700 print:text-black block font-sans">تلقائي</span> : null}
                                 </td>
-                                <td className="py-2 px-3 text-center">
+                                <td className="py-1.5 px-2.5 text-center">
                                   {isFilter ? (
-                                    <div className="flex justify-center gap-3 font-mono text-[10px]">
-                                      <span>فقد الشحنة: <strong className="text-brand-amber">{unit.lossOfHead ?? getDynamicLossOfHead(unit)}</strong> م</span>
-                                      <span className="text-text-dim">|</span>
-                                      <span>معدل الترشيح: <strong className="text-brand-cyan">{unit.filtrationRate ?? '—'}</strong> م/س</span>
+                                    <div className="flex justify-center gap-2.5 font-mono text-[10px]">
+                                      <span>فقد الشحنة: <strong className="text-amber-700 print:text-black">{unit.lossOfHead ?? getDynamicLossOfHead(unit)}</strong> م</span>
+                                      <span className="text-slate-300">|</span>
+                                      <span>معدل الترشيح: <strong className="text-sky-700 print:text-black">{unit.filtrationRate ?? '—'}</strong> م/س</span>
                                     </div>
                                   ) : (
-                                    <div className="flex flex-col gap-1 items-center justify-center font-mono text-[10px]">
-                                      <div className="flex justify-center gap-3">
-                                        <span>جرعة الشبة: <strong className="text-brand-red">{displayAlum}</strong> PPM</span>
-                                        <span className="text-text-dim">|</span>
-                                        <span>تطهير ونزح: <strong className="text-brand-cyan">{unit.sludgeBlowdown ? 'نشط' : 'مغلق'}</strong></span>
+                                    <div className="flex flex-col gap-0.5 items-center justify-center font-mono text-[10px]">
+                                      <div className="flex justify-center gap-2.5">
+                                        <span>جرعة الشبة: <strong className="text-red-700 print:text-black">{displayAlum}</strong> PPM</span>
+                                        <span className="text-slate-300">|</span>
+                                        <span>تطهير ونزح: <strong className="text-sky-700 print:text-black">{unit.sludgeBlowdown ? 'نشط' : 'مغلق'}</strong></span>
                                       </div>
                                       {(unit.purgeStartTime || unit.purgeEndTime) && (
-                                        <div className="text-[9px] text-brand-amber font-bold">
-                                          🕒 النزح: {unit.purgeStartTime ?? '—'} إلى {unit.purgeEndTime ?? '—'} (غلق المحابس)
+                                        <div className="text-[9px] text-amber-700 print:text-black font-bold">
+                                          النزح: {unit.purgeStartTime ?? '—'} إلى {unit.purgeEndTime ?? '—'} (غلق المحابس)
                                         </div>
                                       )}
                                       {(unit.purgeSludgeVolume !== undefined && unit.purgeSludgeVolume !== null) ? (
-                                        <div className="text-brand-green/90 font-black mt-0.5">
-                                          💧 كمية نزح الروبة: <strong className="text-brand-green font-black">{unit.purgeSludgeVolume}</strong> م³
+                                        <div className="text-emerald-700 print:text-black font-black mt-0.5">
+                                          كمية نزح الروبة: <strong>{unit.purgeSludgeVolume}</strong> م³
                                         </div>
                                       ) : (unit.calculatedSludgeWet !== undefined && unit.calculatedSludgeWet !== null) ? (
-                                        <div className="text-brand-green/90 font-black mt-0.5">
-                                          💧 كمية نزح الرواسب (محسوبة): <strong className="text-brand-green font-black">{unit.calculatedSludgeWet}</strong> م³/يوم
+                                        <div className="text-emerald-700 print:text-black font-black mt-0.5">
+                                          كمية نزح الرواسب (محسوبة): <strong>{unit.calculatedSludgeWet}</strong> م³/يوم
                                         </div>
                                       ) : null}
                                     </div>
@@ -2012,9 +2063,9 @@ export function DailyReportTab({
             </div>
 
             {/* Dedicated Filter Backwash Log & Active Backwashing Status */}
-            <div className="bg-panel-alt/30 border border-border-custom/40 rounded-xl p-4 print:border-black print:bg-white">
-              <h4 className="text-xs font-black text-brand-cyan print:text-black mb-3 flex items-center gap-2">
-                <Waves className="w-4 h-4 text-brand-cyan" />
+            <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 print:border-black print:bg-white">
+              <h4 className="text-xs font-black text-sky-800 print:text-black mb-2.5 flex items-center gap-1.5">
+                <Waves className="w-4 h-4 text-sky-700 print:text-black" />
                 ٢. بيان وتوقيتات المرشح الجاري غسيله وسجل الغسيل العكسي للمرشحات
               </h4>
 
@@ -2023,69 +2074,68 @@ export function DailyReportTab({
                 const currentlyWashing = filters.find(u => u.status === 'backwashing');
 
                 return (
-                  <div className="space-y-3">
+                  <div className="space-y-2.5">
                     {/* Active Backwash Banner */}
                     {currentlyWashing ? (
-                      <div className="bg-brand-cyan/10 border border-brand-cyan/30 rounded-lg p-3 flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-brand-cyan print:text-black print:border-black">
+                      <div className="bg-sky-50 border border-sky-300 rounded-lg p-2.5 flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-sky-900 print:bg-transparent print:text-black print:border-black">
                         <div className="flex items-center gap-2">
-                          <span className="relative flex h-3 w-3">
-                            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-brand-cyan opacity-75"></span>
-                            <span className="relative inline-flex rounded-full h-3 w-3 bg-brand-cyan"></span>
-                          </span>
-                          <span>المرشح الجاري غسيله الآن: <strong className="text-white print:text-black text-sm underline">{currentlyWashing.name}</strong></span>
+                          <span className="inline-flex h-2.5 w-2.5 rounded-full bg-sky-600 print:bg-black"></span>
+                          <span>المرشح الجاري غسيله الآن: <strong className="text-sky-950 print:text-black text-sm font-black underline">{currentlyWashing.name}</strong></span>
                         </div>
-                        <div className="flex items-center gap-3 text-[11px] font-mono">
-                          <span>🕒 توقيت البدء: <strong>{currentlyWashing.backwashStartTime || 'الآن'}</strong></span>
-                          <span>🕒 التوقيت المتوقع للانتهاء: <strong>{currentlyWashing.backwashEndTime || '—'}</strong></span>
-                          {currentlyWashing.backwashBlowerName && <span>💨 البلاور: <strong>{currentlyWashing.backwashBlowerName}</strong></span>}
-                          {currentlyWashing.backwashWashPumpName && <span>💧 طلمبة الغسيل: <strong>{currentlyWashing.backwashWashPumpName}</strong></span>}
+                        <div className="flex flex-wrap items-center gap-3 text-[11px] font-mono tabular-nums">
+                          <span>توقيت البدء: <strong>{currentlyWashing.backwashStartTime || 'الآن'}</strong></span>
+                          <span>التوقيت المتوقع للانتهاء: <strong>{currentlyWashing.backwashEndTime || '—'}</strong></span>
+                          {currentlyWashing.backwashBlowerName && <span>البلاور: <strong>{currentlyWashing.backwashBlowerName}</strong></span>}
+                          {currentlyWashing.backwashWashPumpName && <span>طلمبة الغسيل: <strong>{currentlyWashing.backwashWashPumpName}</strong></span>}
                         </div>
                       </div>
                     ) : (
-                      <div className="bg-panel-alt/40 border border-border-custom/20 rounded-lg p-2.5 text-center text-xs text-text-dim print:text-black font-medium">
-                        ✅ لا يوجد مرشح تحت الغسيل العكسي حالياً (جميع المرشحات في وضع الخدمة أو الانتظار بالتناوب).
+                      <div className="bg-white border border-slate-200 rounded-lg p-2 text-center text-xs text-slate-600 print:text-black print:border-black font-medium">
+                        لا يوجد مرشح تحت الغسيل العكسي حالياً (جميع المرشحات في وضع الخدمة أو الانتظار بالتناوب).
                       </div>
                     )}
 
                     {/* Filter Backwash History Table */}
-                    <div className="overflow-x-auto rounded-lg border border-border-custom/40 print:border-black">
-                      <table className="w-full text-[10px] text-center border-collapse">
+                    <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white print:border-black">
+                      <table className="w-full text-[10px] text-center border-collapse tabular-nums">
                         <thead>
-                          <tr className="bg-panel-alt print:bg-gray-100 text-text-dim print:text-black border-b border-border-custom/40 print:border-black font-bold">
-                            <th className="py-2 px-3 text-right">اسم المرشح</th>
-                            <th className="py-2 px-3">الحالة الحالية</th>
-                            <th className="py-2 px-3">توقيت آخر غسلة</th>
-                            <th className="py-2 px-3">عدد مرات الغسيل اليومية</th>
-                            <th className="py-2 px-3">المعدات المخصصة للغسيل</th>
-                            <th className="py-2 px-3">حجم مياه الغسيل</th>
+                          <tr className="bg-slate-100 print:bg-gray-100 text-slate-700 print:text-black border-b border-slate-200 print:border-black font-extrabold">
+                            <th className="py-1.5 px-2.5 text-right">اسم المرشح</th>
+                            <th className="py-1.5 px-2.5">الحالة الحالية</th>
+                            <th className="py-1.5 px-2.5">توقيت آخر غسلة</th>
+                            <th className="py-1.5 px-2.5">عدد مرات الغسيل اليومية</th>
+                            <th className="py-1.5 px-2.5">المعدات المخصصة للغسيل</th>
+                            <th className="py-1.5 px-2.5">حجم مياه الغسيل</th>
                           </tr>
                         </thead>
-                        <tbody className="divide-y divide-border-custom/20 print:divide-black">
+                        <tbody className="divide-y divide-slate-200 print:divide-black">
                           {filters.length === 0 ? (
                             <tr>
-                              <td colSpan={6} className="py-2 text-text-dim print:text-black">لا تتوفر مرشحات معرّفة.</td>
+                              <td colSpan={6} className="py-2 text-slate-500 print:text-black">لا تتوفر مرشحات معرّفة.</td>
                             </tr>
                           ) : (
                             filters.map(filter => (
-                              <tr key={filter.id} className="hover:bg-white/[0.01] print:bg-white text-text-main print:text-black">
-                                <td className="py-2 px-3 text-right font-black text-xs">{filter.name}</td>
-                                <td className="py-2 px-3">
-                                  <span className={`px-2 py-0.5 rounded-full text-[9px] font-bold ${
-                                    filter.status === 'backwashing' ? 'bg-brand-cyan/15 text-brand-cyan print:text-black' : 'bg-brand-green/15 text-brand-green print:text-black'
+                              <tr key={filter.id} className="hover:bg-slate-50 print:bg-white text-slate-900 print:text-black">
+                                <td className="py-1.5 px-2.5 text-right font-black text-xs">{filter.name}</td>
+                                <td className="py-1.5 px-2.5">
+                                  <span className={`px-2 py-0.5 rounded-md text-[10px] font-bold border ${
+                                    filter.status === 'backwashing'
+                                      ? 'bg-sky-50 text-sky-800 border-sky-200 print:border-0 print:bg-transparent print:text-black'
+                                      : 'bg-emerald-50 text-emerald-800 border-emerald-200 print:border-0 print:bg-transparent print:text-black'
                                   }`}>
-                                    {filter.status === 'backwashing' ? '🌊 جاري الغسيل الآن' : '🟢 في الخدمة (نشط)'}
+                                    {filter.status === 'backwashing' ? 'جاري الغسيل الآن' : 'في الخدمة (نشط)'}
                                   </span>
                                 </td>
-                                <td className="py-2 px-3 font-mono font-bold text-brand-cyan print:text-black">
+                                <td className="py-1.5 px-2.5 font-mono font-bold text-sky-800 print:text-black">
                                   {formatLastBackwashDateTime(filter.lastBackwashTime, filter.lastMaintenance, filter.backwashEndTime)}
                                 </td>
-                                <td className="py-2 px-3 font-mono font-black text-brand-amber print:text-black text-xs">
+                                <td className="py-1.5 px-2.5 font-mono font-black text-amber-700 print:text-black text-xs">
                                   {filter.backwashCount || 0} مرات
                                 </td>
-                                <td className="py-2 px-3 text-text-dim print:text-black font-semibold">
+                                <td className="py-1.5 px-2.5 text-slate-700 print:text-black font-semibold">
                                   {filter.backwashBlowerName || 'بلاور رقم 1'} + {filter.backwashWashPumpName || 'طلمبة غسيل رقم 1'}
                                 </td>
-                                <td className="py-2 px-3 font-mono font-bold text-brand-green print:text-black">
+                                <td className="py-1.5 px-2.5 font-mono font-bold text-emerald-700 print:text-black">
                                   {filter.backwashWaterVolume ? `${filter.backwashWaterVolume} م³` : '50 م³ (مقترح)'}
                                 </td>
                               </tr>
@@ -2102,31 +2152,31 @@ export function DailyReportTab({
 
 
           {/* 4. CONSOLIDATED GENERAL NOTES */}
-          <div className="mb-10 border-t border-border-custom/40 pt-6 print:border-black page-break">
-            <h3 className="text-xs font-black text-brand-amber print:text-black mb-3 flex items-center gap-1.5 pb-2 border-b border-border-custom/40 print:border-black font-sans">
-              💬 سادساً: الملاحظات والوقائع الفنية المجمعة لجميع المنظومات (٢٤ ساعة)
+          <div className="mb-6 border-t border-slate-200 pt-4 print:border-black page-break">
+            <h3 className="text-xs font-black text-amber-700 print:text-black mb-2.5 flex items-center gap-1.5 pb-1.5 border-b border-slate-200 print:border-black font-sans">
+              سادساً: الملاحظات والوقائع الفنية المجمعة لجميع المنظومات (٢٤ ساعة)
             </h3>
             {getUnifiedNotesByHour().length === 0 ? (
-              <p className="text-text-dim print:text-gray-700 text-xs py-4 text-center italic font-sans">لم يتم تدوين أي ملاحظات فنية في أي قسم خلال هذا اليوم.</p>
+              <p className="text-slate-500 print:text-gray-700 text-xs py-3 text-center font-sans">لم يتم تدوين أي ملاحظات فنية في أي قسم خلال هذا اليوم.</p>
             ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 print-grid-cols-2">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 print-grid-cols-2">
                 {getUnifiedNotesByHour().map((item, idx) => (
-                  <div key={idx} className="bg-panel-alt/40 border border-border-custom/30 rounded-lg p-3 print:border-black print:p-2 avoid-break">
-                    <span className="text-[10px] font-black text-brand-cyan print:text-black bg-brand-cyan/15 px-2 py-0.5 rounded-full inline-block mb-2 font-mono">
+                  <div key={idx} className="bg-slate-50 border border-slate-200 rounded-lg p-2.5 print:bg-white print:border-black print:p-2 avoid-break">
+                    <span className="text-[10px] font-black text-sky-800 print:text-black bg-sky-100 border border-sky-200 print:bg-transparent print:border-black px-2 py-0.5 rounded-md inline-block mb-1.5 font-mono tabular-nums">
                       الساعة: {item.hour}
                     </span>
-                    <div className="space-y-1.5 text-xs text-text-main print:text-black font-medium leading-relaxed font-sans">
+                    <div className="space-y-1 text-xs text-slate-800 print:text-black font-medium leading-relaxed font-sans">
                       {item.rawNote && (
-                        <p><span className="font-extrabold text-brand-cyan">💧 مأخذ عكر:</span> {item.rawNote}</p>
+                        <p><span className="font-extrabold text-sky-800 print:text-black">مأخذ عكر:</span> {item.rawNote}</p>
                       )}
                       {item.filteredNote && (
-                        <p><span className="font-extrabold text-brand-cyan">🥛 طلمبات مرشحة:</span> {item.filteredNote}</p>
+                        <p><span className="font-extrabold text-sky-800 print:text-black">طلمبات مرشحة:</span> {item.filteredNote}</p>
                       )}
                       {item.washNote && (
-                        <p><span className="font-extrabold text-brand-green">🧼 غسيل:</span> {item.washNote}</p>
+                        <p><span className="font-extrabold text-emerald-700 print:text-black">غسيل:</span> {item.washNote}</p>
                       )}
                       {item.boosterNote && (
-                        <p><span className="font-extrabold text-brand-amber">🧪 بوستر وكلور:</span> {item.boosterNote}</p>
+                        <p><span className="font-extrabold text-amber-700 print:text-black">بوستر وكلور:</span> {item.boosterNote}</p>
                       )}
                     </div>
                   </div>
@@ -2137,23 +2187,23 @@ export function DailyReportTab({
 
 
           {/* 5. PRINTABLE OFFICIAL SIGNATURES BLOCK */}
-          <div className="mt-12 pt-6 border-t border-border-custom/50 print:border-black print:mt-16 avoid-break">
-            <div className="grid grid-cols-4 print-grid-cols-4 text-center text-[11px] font-black leading-loose text-text-dim print:text-black font-sans">
+          <div className="mt-8 pt-4 border-t border-slate-300 print:border-black print:mt-12 avoid-break">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 print-grid-cols-4 text-center text-[11px] font-black leading-loose text-slate-600 print:text-black font-sans">
               <div>
-                <p className="mb-10 text-text-main print:text-black font-black">توقيع مسؤول الوردية (المناوب):</p>
-                <p className="border-b border-dashed border-border-custom print:border-black w-36 mx-auto h-5 font-bold text-text-main print:text-black">{operator || '.......................'}</p>
+                <p className="mb-8 text-slate-900 print:text-black font-black">توقيع مسؤول الوردية (المناوب):</p>
+                <p className="border-b border-dashed border-slate-400 print:border-black w-36 mx-auto h-5 font-bold text-slate-900 print:text-black">{operator || '.......................'}</p>
               </div>
               <div>
-                <p className="mb-10">توقيع مشرف المحطة:</p>
-                <p className="border-b border-dashed border-border-custom print:border-black w-36 mx-auto h-5">......................................</p>
+                <p className="mb-8">توقيع مشرف المحطة:</p>
+                <p className="border-b border-dashed border-slate-400 print:border-black w-36 mx-auto h-5">......................................</p>
               </div>
               <div>
-                <p className="mb-10">مهندس تشغيل المنطقة:</p>
-                <p className="border-b border-dashed border-border-custom print:border-black w-36 mx-auto h-5">......................................</p>
+                <p className="mb-8">مهندس تشغيل المنطقة:</p>
+                <p className="border-b border-dashed border-slate-400 print:border-black w-36 mx-auto h-5">......................................</p>
               </div>
               <div>
-                <p className="mb-10 text-brand-green print:text-black font-black">اعتماد مدير عام التشغيل:</p>
-                <p className="border-b border-dashed border-border-custom print:border-black w-36 mx-auto h-5">......................................</p>
+                <p className="mb-8 text-emerald-700 print:text-black font-black">اعتماد مدير عام التشغيل:</p>
+                <p className="border-b border-dashed border-slate-400 print:border-black w-36 mx-auto h-5">......................................</p>
               </div>
             </div>
           </div>

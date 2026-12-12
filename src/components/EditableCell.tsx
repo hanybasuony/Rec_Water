@@ -5,19 +5,34 @@ interface EditableCellProps {
   onChange: (val: string) => void;
   placeholder?: string;
   className?: string;
+  readOnly?: boolean;
 }
 
 export function EditableCell({ 
   value, 
   onChange, 
   placeholder = '-', 
-  className = '' 
+  className = '',
+  readOnly = false
 }: EditableCellProps) {
   const [localVal, setLocalVal] = useState(value || '');
 
   useEffect(() => {
     setLocalVal(value || '');
   }, [value]);
+
+  if (readOnly) {
+    return (
+      <div
+        className="w-full h-full relative flex items-center justify-center bg-slate-50/40"
+        title="عرض فقط — غير مصرح بتعديل جداول القراءات"
+      >
+        <span className={`font-bold text-[11px] tabular-nums text-slate-700 text-center w-full truncate px-1 ${className}`}>
+          {localVal || placeholder}
+        </span>
+      </div>
+    );
+  }
 
   return (
     <div className="w-full h-full relative flex items-center justify-center">
@@ -37,7 +52,7 @@ export function EditableCell({
             onChange(localVal);
           }
         }}
-        className={`print:hidden w-full h-full bg-transparent text-center border-none outline-none focus:bg-brand-cyan/15 focus:text-white font-extrabold text-xs select-all placeholder-text-dim/20 transition-all text-text-main ${className}`}
+        className={`print:hidden w-full h-full bg-transparent text-center border-none outline-none focus:bg-sky-50 focus:text-slate-900 font-bold text-[11px] tabular-nums select-all placeholder-slate-400 transition-colors text-slate-900 ${className}`}
       />
     </div>
   );

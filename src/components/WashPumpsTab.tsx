@@ -28,7 +28,7 @@ import {
   getDocs
 } from 'firebase/firestore';
 import { db } from '../firebase';
-import { Pump, PumpEvent, DailySheet, DailySheetRow } from '../types';
+import { Pump, PumpEvent, DailySheet, DailySheetRow, UserPermissions } from '../types';
 import { EditableCell } from './EditableCell';
 import { processBackwashAutomationForStation } from '../lib/backwashAutomation';
 
@@ -53,13 +53,13 @@ function renderOdometer(seconds: number, compact = false) {
   const hours = seconds / 3600;
   const [intPart, decPart] = hours.toFixed(1).split('.');
   return (
-    <div className={`flex items-center gap-[1.5px] bg-[#0c0f12] border border-[#040608] rounded-lg shadow-inner w-fit font-mono ${compact ? 'p-1 text-xs' : 'p-1.5 text-base'}`} style={{ direction: 'ltr' }}>
+    <div className={`flex items-center gap-[1.5px] bg-slate-900 border border-slate-700 rounded-md shadow-inner w-fit font-mono tabular-nums ${compact ? 'px-1.5 py-0.5 text-[11px]' : 'p-1 text-sm'}`} style={{ direction: 'ltr' }}>
       {intPart.padStart(5, '0').split('').map((char, idx) => (
-        <span key={idx} className={`bg-[#181c20] text-[#d7f5e2] text-center font-extrabold rounded-sm border-r border-black/30 ${compact ? 'w-[13px] text-[11px]' : 'w-[16px] text-[14px]'}`}>{char}</span>
+        <span key={idx} className={`bg-slate-800 text-emerald-300 text-center font-bold rounded-[2px] border-r border-slate-950/60 ${compact ? 'w-[12px] text-[10px]' : 'w-[15px] text-[13px]'}`}>{char}</span>
       ))}
-      <span className="text-gray-500 font-bold self-end pb-0.5 px-0.5">.</span>
-      <span className={`bg-[#181c20] text-brand-red text-center font-extrabold rounded-sm ${compact ? 'w-[13px] text-[11px]' : 'w-[16px] text-[14px]'}`}>{decPart}</span>
-      <span className={`text-text-dim font-sans self-center pl-1.5 pr-0.5 select-none ${compact ? 'text-[9px]' : 'text-[11px]'}`}>ساعة</span>
+      <span className="text-slate-400 font-bold self-end pb-0.5 px-0.5">.</span>
+      <span className={`bg-slate-800 text-rose-400 text-center font-bold rounded-[2px] ${compact ? 'w-[12px] text-[10px]' : 'w-[15px] text-[13px]'}`}>{decPart}</span>
+      <span className={`text-slate-300 font-sans self-center pl-1 pr-0.5 select-none ${compact ? 'text-[9px]' : 'text-[10px]'}`}>س</span>
     </div>
   );
 }
@@ -94,9 +94,16 @@ interface WashPumpsTabProps {
   stationName: string;
   setErrorMessage: (msg: string) => void;
   selectedStationId: string;
+  permissions?: UserPermissions;
 }
 
-export function WashPumpsTab({ operator, stationName, setErrorMessage, selectedStationId }: WashPumpsTabProps) {
+export function WashPumpsTab({ operator, stationName, setErrorMessage, selectedStationId, permissions }: WashPumpsTabProps) {
+  const canTogglePumps = permissions?.actions.togglePumps ?? true;
+  const canAddDelete = permissions?.actions.addDeleteEquipment ?? true;
+  const canEditSpecs = permissions?.actions.editEquipmentSpecs ?? true;
+  const canEditSheets = permissions?.actions.editHourlySheets ?? true;
+  const canExport = permissions?.actions.exportAndPrint ?? true;
+  const canDeleteLogs = permissions?.actions.deleteLogs ?? true;
   const [washPumps, setWashPumps] = useState<Pump[]>([]);
   const [washEvents, setWashEvents] = useState<PumpEvent[]>([]);
   const [washDailySheet, setWashDailySheet] = useState<DailySheet | null>(null);
@@ -266,14 +273,22 @@ export function WashPumpsTab({ operator, stationName, setErrorMessage, selectedS
   };
 
   const getWashPumpLiveSeconds = (pump: Pump) => {
-    let total = pump.totalSeconds;
+    let total = pump.totalSeconds || 0;
+    const isBlower = pump.name.includes('بلاور') || pump.name.toLowerCase().includes('blower');
+    const maxCycleSecs = isBlower ? 10 * 60 : 14 * 60;
+
     if (pump.status === 'running' && pump.currentStart) {
-      total += (Date.now() - pump.currentStart) / 1000;
+      const elapsedSecs = (Date.now() - pump.currentStart) / 1000;
+      total += Math.min(elapsedSecs, maxCycleSecs);
     }
     return total;
   };
 
   const handleToggleWashPump = async (pumpId: string) => {
+    if (!canTogglePumps) {
+      setErrorMessage('عذراً، غير مصرح لك بتشغيل أو إيقاف معدات الغسيل.');
+      return;
+    }
     const pump = washPumps.find(p => p.id === pumpId);
     if (!pump) return;
     try {
@@ -373,6 +388,10 @@ export function WashPumpsTab({ operator, stationName, setErrorMessage, selectedS
   };
 
   const handleAddWashPump = () => {
+    if (!canAddDelete) {
+      setErrorMessage('عذراً، غير مصرح لك بإضافة معدات غسيل جديدة.');
+      return;
+    }
     setNewWashPumpName(`معدة ${washPumps.length + 1}`);
     setNewWashPumpDischarge('');
     setNewWashPumpPressure('');
@@ -436,6 +455,10 @@ export function WashPumpsTab({ operator, stationName, setErrorMessage, selectedS
   };
 
   const handleDeleteWashPump = (pumpId: string, name: string) => {
+    if (!canAddDelete) {
+      setErrorMessage('عذراً، غير مصرح لك بحذف معدات الغسيل.');
+      return;
+    }
     setWashDeletePumpModal({ id: pumpId, name });
   };
 
@@ -463,6 +486,7 @@ export function WashPumpsTab({ operator, stationName, setErrorMessage, selectedS
   };
 
   const handleRenameWashPump = async (pumpId: string, newName: string) => {
+    if (!canEditSpecs) return;
     if (!newName.trim()) return;
     try {
       setErrorMessage('');
@@ -475,6 +499,10 @@ export function WashPumpsTab({ operator, stationName, setErrorMessage, selectedS
   };
 
   const handleDeleteWashEvent = (eventId: string) => {
+    if (!canDeleteLogs) {
+      setErrorMessage('عذراً، غير مصرح لك بحذف سجلات الأحداث.');
+      return;
+    }
     setWashDeleteEventModal(eventId);
   };
 
@@ -511,28 +539,43 @@ export function WashPumpsTab({ operator, stationName, setErrorMessage, selectedS
   };
 
   const getWashPumpRunningIntervals = (pumpId: string) => {
+    const pump = washPumps.find(p => p.id === pumpId);
+    const pumpName = pump?.name || '';
+    const isBlowerName = pumpName.includes('بلاور') || pumpName.toLowerCase().includes('blower');
+    const defaultRunMs = isBlowerName ? 10 * 60 * 1000 : 14 * 60 * 1000;
+    const maxCycleMs = isBlowerName ? 10 * 60 * 1000 : 14 * 60 * 1000;
+
     const pumpEvents = [...washEvents]
       .filter(e => e.pumpId === pumpId && (e.type === 'start' || e.type === 'stop'))
       .sort((a, b) => a.timestamp - b.timestamp);
+
     const intervals: { start: number; end: number }[] = [];
     let activeStart: number | null = null;
+
     pumpEvents.forEach(e => {
       if (e.type === 'start') {
         activeStart = e.timestamp;
       } else if (e.type === 'stop') {
         if (activeStart !== null) {
-          intervals.push({ start: activeStart, end: e.timestamp });
+          const duration = e.timestamp - activeStart;
+          const cappedEnd = duration > (maxCycleMs + 2 * 60 * 1000) ? activeStart + maxCycleMs : e.timestamp;
+          intervals.push({ start: activeStart, end: cappedEnd });
           activeStart = null;
         } else {
-          const range8Am = getWashHourTimeRange("8:00 ص", selectedWashDate);
-          const startOfShift = range8Am ? range8Am.startMs : 0;
-          intervals.push({ start: startOfShift, end: e.timestamp });
+          // Orphaned stop event: estimate realistic start based on wash cycle duration
+          const estimatedStart = Math.max(0, e.timestamp - defaultRunMs);
+          intervals.push({ start: estimatedStart, end: e.timestamp });
         }
       }
     });
+
     if (activeStart !== null) {
-      intervals.push({ start: activeStart, end: Date.now() });
+      const nowMs = Date.now();
+      const elapsed = nowMs - activeStart;
+      const cappedEnd = elapsed > maxCycleMs ? activeStart + maxCycleMs : nowMs;
+      intervals.push({ start: activeStart, end: cappedEnd });
     }
+
     return intervals;
   };
 
@@ -785,464 +828,509 @@ export function WashPumpsTab({ operator, stationName, setErrorMessage, selectedS
   });
 
   return (
-    <>
-      {/* Wash Pumps & Blowers Action Buttons */}
-      <div className="flex flex-wrap gap-3 mb-6 no-print" id="washActionRow">
-        <button
-          onClick={handleAddWashPump}
-          className="btn bg-brand-blue text-[#0a1c3d] hover:brightness-105 active:scale-95 transition-all flex items-center gap-2 text-sm font-bold px-4 py-2 rounded-md cursor-pointer"
-        >
-          <Plus className="w-4 h-4" />
-          إضافة معدة جديدة (طلمبة غسيل / بلاور)
-        </button>
-        <button
-          onClick={handleExportWashDailySheetCsv}
-          className="btn bg-brand-green text-[#072412] hover:brightness-105 active:scale-95 transition-all flex items-center gap-2 text-sm font-bold px-4 py-2 rounded-md cursor-pointer"
-        >
-          <Download className="w-4 h-4" />
-          تصدير مخطط التشغيل اليومي (CSV)
-        </button>
-        <button
-          onClick={handleExportWashCsv}
-          className="btn bg-panel-alt border border-border-custom text-text-main hover:brightness-110 active:scale-95 transition-all flex items-center gap-2 text-sm font-bold px-4 py-2 rounded-md cursor-pointer"
-        >
-          <Download className="w-4 h-4 text-brand-amber" />
-          تصدير سجل أحداث التشغيل (CSV)
-        </button>
-      </div>
-
-      <main className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4 mb-10 no-print" id="washPumpCardsGrid">
-        {washPumps.map((pump, index) => {
-          const isRunning = pump.status === 'running';
-          const liveSecs = getWashPumpLiveSeconds(pump);
-          const pumpEvents = washEvents.filter(e => e.pumpId === pump.id);
-          const lastEvent = pumpEvents[0];
-
-          return (
-            <div
-              key={pump.id}
-              id={`wash-pump-card-${pump.id}`}
-              draggable
-              onDragStart={(e) => handleDragStart(e, index)}
-              onDragOver={handleDragOver}
-              onDrop={(e) => handleDrop(e, index)}
-              onDragEnd={() => setDraggedIndex(null)}
-              className={`card bg-gradient-to-b from-panel to-panel-alt border rounded-xl p-3.5 relative shadow-lg overflow-hidden flex flex-col justify-between transition-all duration-200 cursor-grab active:cursor-grabbing ${
-                draggedIndex === index 
-                  ? 'opacity-40 border-dashed border-brand-blue/60 scale-95 shadow-none' 
-                  : 'border-border-custom hover:border-border-custom/80 hover:translate-y-[-2px]'
-              }`}
-            >
-              <div>
-                <div className="flex items-center justify-between mb-3">
-                  <div className="flex items-center gap-1.5">
-                    <GripVertical className="w-3.5 h-3.5 text-text-dim/40 hover:text-text-dim cursor-grab shrink-0" />
-                    <span className={`w-2.5 h-2.5 rounded-full transition-all duration-500 shrink-0 ${isRunning ? 'bg-brand-green shadow-[0_0_8px_1px_rgba(82,193,122,0.6)]' : 'bg-gray-500'}`}></span>
-                    <input
-                      type="text"
-                      value={pump.name}
-                      title="انقر لتعديل الاسم"
-                      onChange={(e) => handleRenameWashPump(pump.id, e.target.value)}
-                      className="pump-name bg-transparent font-black text-text-main text-sm border-none outline-none focus:border-b focus:border-dashed focus:border-brand-blue/60 w-24"
-                    />
-                  </div>
-                  <span className={`text-[9px] font-black px-1.5 py-0.5 rounded ${isRunning ? 'bg-brand-green/10 text-brand-green' : 'bg-text-dim/10 text-text-dim'}`}>
-                    {isRunning ? 'تعمل' : 'متوقفة'}
-                  </span>
-                </div>
-
-                <div className="mb-3 bg-panel-alt/50 p-2 rounded-lg border border-border-custom/30">
-                  <div className="text-[9px] text-text-dim font-bold tracking-wider mb-1">عداد التشغيل:</div>
-                  {renderOdometer(liveSecs, true)}
-                </div>
-
-                <div className="grid grid-cols-3 gap-1 text-[11px] text-center mb-1">
-                  <div className="p-1 bg-panel/30 border border-border-custom/20 rounded-lg flex flex-col justify-between">
-                    <span className="text-[8px] text-text-dim block">التصرف</span>
-                    <div className="flex items-center justify-center gap-0.5 mt-0.5">
-                      <input
-                        type="number"
-                        step="any"
-                        value={pump.discharge ?? ''}
-                        placeholder="-"
-                        title="انقر لتعديل التصرف"
-                        onChange={async (e) => {
-                          const val = e.target.value === '' ? null : parseFloat(e.target.value);
-                          await updateDoc(doc(db, 'stations', selectedStationId, 'washPumps', pump.id), { discharge: val });
-                          (window as any).logUserActivity?.('edit', 'تغيير مواصفات معدة غسيل', `تعديل تصرف معدة الغسيل (${pump.name}) إلى: ${val !== null ? `${val} ل/ث` : 'فارغ'}`);
-                        }}
-                        className="w-10 bg-transparent text-text-main text-center text-[11px] font-black outline-none border-b border-border-custom/30 focus:border-brand-blue"
-                      />
-                      <span className="text-text-dim text-[8px] block">ل/ث</span>
-                    </div>
-                  </div>
-
-                  <div className="p-1 bg-panel/30 border border-border-custom/20 rounded-lg flex flex-col justify-between">
-                    <span className="text-[8px] text-text-dim block">الضغط</span>
-                    <div className="flex items-center justify-center gap-0.5 mt-0.5">
-                      <input
-                        type="number"
-                        step="any"
-                        value={pump.pressure ?? ''}
-                        placeholder="-"
-                        title="انقر لتعديل الضغط"
-                        onChange={async (e) => {
-                          const val = e.target.value === '' ? null : parseFloat(e.target.value);
-                          await updateDoc(doc(db, 'stations', selectedStationId, 'washPumps', pump.id), { pressure: val });
-                          (window as any).logUserActivity?.('edit', 'تغيير مواصفات معدة غسيل', `تعديل ضغط معدة الغسيل (${pump.name}) إلى: ${val !== null ? `${val} بار` : 'فارغ'}`);
-                        }}
-                        className="w-10 bg-transparent text-text-main text-center text-[11px] font-black outline-none border-b border-border-custom/30 focus:border-brand-blue"
-                      />
-                      <span className="text-text-dim text-[8px] block">بار</span>
-                    </div>
-                  </div>
-
-                  <div className="p-1 bg-panel/30 border border-border-custom/20 rounded-lg flex flex-col justify-between">
-                    <span className="text-[8px] text-text-dim block">الأمبير</span>
-                    <div className="flex items-center justify-center gap-0.5 mt-0.5">
-                      <input
-                        type="number"
-                        step="any"
-                        value={pump.amperage ?? ''}
-                        placeholder="-"
-                        title="انقر لتعديل الأمبير"
-                        onChange={async (e) => {
-                          const val = e.target.value === '' ? null : parseFloat(e.target.value);
-                          await updateDoc(doc(db, 'stations', selectedStationId, 'washPumps', pump.id), { amperage: val });
-                          (window as any).logUserActivity?.('edit', 'تغيير مواصفات معدة غسيل', `تعديل أمبير معدة الغسيل (${pump.name}) إلى: ${val !== null ? `${val} أمبير` : 'فارغ'}`);
-                        }}
-                        className="w-10 bg-transparent text-text-main text-center text-[11px] font-black outline-none border-b border-border-custom/30 focus:border-brand-blue"
-                      />
-                      <span className="text-text-dim text-[8px] block">أمبير</span>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              <button
-                onClick={() => {
-                  const element = document.getElementById('washHourlySection');
-                  if (element) element.scrollIntoView({ behavior: 'smooth' });
-                }}
-                className="w-full mt-2.5 bg-panel-alt hover:bg-panel-alt/80 border border-border-custom/40 hover:border-brand-blue/30 text-text-dim hover:text-brand-blue text-[10px] font-bold py-1.5 rounded-lg flex items-center justify-center gap-1 transition-all duration-200 cursor-pointer no-print"
-                title="عرض وتعديل قراءات هذه المعدة في مخطط التشغيل الـ 24 ساعة"
-              >
-                <Eye className="w-3 h-3" />
-                عرض ومتابعة في المخطط
-              </button>
-
-              <div className="flex justify-between items-center gap-2 mt-3 border-t border-border-custom/20 pt-2.5">
-                <div className="text-[9px] text-text-dim flex items-center gap-1 max-w-[100px] truncate leading-tight">
-                  <Clock className="w-3 h-3 text-brand-blue shrink-0" />
-                  <span>
-                    {lastEvent
-                      ? `${lastEvent.type === 'start' ? 'بدأ: ' : 'إيقاف: '} ${formatDateTime(lastEvent.timestamp)}`
-                      : 'لا أحداث'}
-                  </span>
-                </div>
-                <div className="flex items-center gap-1 shrink-0">
-                  <button
-                    onClick={() => handleToggleWashPump(pump.id)}
-                    className={`btn px-2.5 py-1 text-[10px] font-black rounded-md flex items-center gap-1 transition-all cursor-pointer ${
-                      isRunning
-                        ? 'bg-brand-red text-[#380a0a]'
-                        : 'bg-brand-green text-[#08301a]'
-                    }`}
-                  >
-                    {isRunning ? (
-                      <>
-                        <Square className="w-2.5 h-2.5 fill-current" />
-                        إيقاف
-                      </>
-                    ) : (
-                      <>
-                        <Play className="w-2.5 h-2.5 fill-current" />
-                        تشغيل
-                      </>
-                    )}
-                  </button>
-                  <button
-                    title="حذف المعدة"
-                    onClick={() => handleDeleteWashPump(pump.id, pump.name)}
-                    className="p-1 text-text-dim hover:text-brand-red rounded-md hover:bg-brand-red/10 transition-colors cursor-pointer"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              </div>
+    <div className="space-y-3" dir="rtl">
+      {/* Wash Pumps & Blowers Section */}
+      <section className="bg-gradient-to-b from-blue-50/40 via-white to-white border border-blue-200/80 rounded-xl p-3.5 shadow-2xs no-print" id="washActionRow">
+        <div className="flex flex-wrap items-center justify-between gap-2.5 mb-3 pb-2.5 border-b border-blue-100">
+          <div className="flex items-center gap-2">
+            <div className="p-2 bg-blue-600 text-white rounded-lg shadow-2xs">
+              <Droplet className="w-4 h-4" />
             </div>
-          );
-        })}
-        {washPumps.length === 0 && (
-          <div className="col-span-full bg-panel/30 border border-dashed border-border-custom rounded-xl py-12 text-center text-text-dim text-sm">
-            لا توجد معدات مضافة بعد. اضغط على "إضافة معدة جديدة" للبدء.
+            <div>
+              <div className="flex items-center gap-2">
+                <h2 className="text-sm font-extrabold text-slate-900">قسم طلمبات الغسيل والبلاورات</h2>
+                <span className="text-[10px] bg-blue-100 text-blue-800 border border-blue-200 px-1.5 py-0.5 rounded font-bold tabular-nums">{washPumps.length} معدة</span>
+              </div>
+              <p className="text-[11px] text-slate-500">إدارة وتشغيل طلمبات غسيل المرشحات ونفخ الهواء (اسحب البطاقات لإعادة الترتيب)</p>
+            </div>
           </div>
-        )}
-      </main>
 
+          <div className="flex flex-wrap items-center gap-2">
+            {canAddDelete && (
+              <button
+                onClick={handleAddWashPump}
+                className="btn bg-sky-700 hover:bg-sky-800 text-white flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-lg cursor-pointer transition-colors"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                إضافة معدة غسيل / بلاور
+              </button>
+            )}
+            {canExport && (
+              <>
+                <button
+                  onClick={handleExportWashDailySheetCsv}
+                  className="btn bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-300 flex items-center gap-1.5 text-xs font-bold px-2.5 py-1.5 rounded-lg cursor-pointer"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  مخطط اليوم (CSV)
+                </button>
+                <button
+                  onClick={handleExportWashCsv}
+                  className="btn bg-slate-50 hover:bg-slate-100 border border-slate-300 text-slate-700 flex items-center gap-1.5 text-xs font-bold px-2.5 py-1.5 rounded-lg cursor-pointer"
+                >
+                  <Download className="w-3.5 h-3.5 text-amber-600" />
+                  الأحداث (CSV)
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+
+        <main className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-2.5" id="washPumpCardsGrid">
+          {washPumps.map((pump, index) => {
+            const isRunning = pump.status === 'running';
+            const liveSecs = getWashPumpLiveSeconds(pump);
+            const pumpEvents = washEvents.filter(e => e.pumpId === pump.id);
+            const lastEvent = pumpEvents[0];
+
+            return (
+              <div
+                key={pump.id}
+                id={`wash-pump-card-${pump.id}`}
+                draggable
+                onDragStart={(e) => handleDragStart(e, index)}
+                onDragOver={handleDragOver}
+                onDrop={(e) => handleDrop(e, index)}
+                onDragEnd={() => setDraggedIndex(null)}
+                className={`border rounded-xl p-3 flex flex-col justify-between transition-all cursor-grab active:cursor-grabbing ${
+                  draggedIndex === index
+                    ? 'opacity-40 border-dashed border-sky-400 scale-95 bg-white'
+                    : isRunning
+                      ? 'bg-gradient-to-b from-emerald-50/90 via-white to-white border-emerald-300 border-t-[3px] border-t-emerald-600 shadow-xs'
+                      : 'bg-gradient-to-b from-slate-100/75 via-white to-white border-slate-200 border-t-[3px] border-t-slate-400 hover:border-slate-300 shadow-2xs'
+                }`}
+              >
+                <div>
+                  <div className="flex items-center justify-between mb-2">
+                    <div className="flex items-center gap-1 min-w-0">
+                      <GripVertical className="w-3.5 h-3.5 text-slate-400 cursor-grab shrink-0" />
+                      <span className={`w-2 h-2 rounded-full shrink-0 ${isRunning ? 'bg-emerald-600' : 'bg-slate-400'}`}></span>
+                      <input
+                        type="text"
+                        readOnly={!canEditSpecs}
+                        value={pump.name}
+                        title={canEditSpecs ? "انقر لتعديل الاسم" : "عرض فقط"}
+                        onChange={(e) => handleRenameWashPump(pump.id, e.target.value)}
+                        className="pump-name bg-transparent font-extrabold text-slate-900 text-xs outline-none focus:border-b focus:border-sky-600 w-24 truncate"
+                      />
+                    </div>
+                    <span className={`text-[10px] font-bold px-2 py-0.5 rounded border shrink-0 ${
+                      isRunning
+                        ? 'bg-emerald-600 text-white border-emerald-700'
+                        : 'bg-slate-200/80 text-slate-700 border-slate-300/70'
+                    }`}>
+                      {isRunning ? 'تعمل' : 'متوقفة'}
+                    </span>
+                  </div>
+
+                  <div className={`mb-2 p-1.5 rounded-lg border flex items-center justify-between gap-2 ${
+                    isRunning ? 'bg-white border-emerald-200/80' : 'bg-white border-slate-200'
+                  }`}>
+                    <span className="text-[10px] text-slate-600 font-bold">التشغيل:</span>
+                    {renderOdometer(liveSecs, true)}
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-1 text-[11px] text-center mb-1">
+                    <div className={`p-1 bg-white border rounded flex flex-col justify-between ${isRunning ? 'border-emerald-200/80' : 'border-slate-200'}`}>
+                      <span className="text-[9px] text-slate-500 font-semibold block">التصرف</span>
+                      <div className="flex items-center justify-center gap-0.5">
+                        <input
+                          type="number"
+                          step="any"
+                          readOnly={!canEditSpecs}
+                          value={pump.discharge ?? ''}
+                          placeholder="-"
+                          title={canEditSpecs ? "انقر لتعديل التصرف" : "عرض فقط"}
+                          onChange={async (e) => {
+                            if (!canEditSpecs) return;
+                            const val = e.target.value === '' ? null : parseFloat(e.target.value);
+                            await updateDoc(doc(db, 'stations', selectedStationId, 'washPumps', pump.id), { discharge: val });
+                            (window as any).logUserActivity?.('edit', 'تغيير مواصفات معدة غسيل', `تعديل تصرف معدة الغسيل (${pump.name}) إلى: ${val !== null ? `${val} ل/ث` : 'فارغ'}`);
+                          }}
+                          className="w-9 bg-transparent text-slate-900 text-center text-[11px] font-bold tabular-nums outline-none border-b border-slate-300 focus:border-sky-600"
+                        />
+                        <span className="text-slate-500 text-[9px]">ل/ث</span>
+                      </div>
+                    </div>
+
+                    <div className={`p-1 bg-white border rounded flex flex-col justify-between ${isRunning ? 'border-emerald-200/80' : 'border-slate-200'}`}>
+                      <span className="text-[9px] text-slate-500 font-semibold block">الضغط</span>
+                      <div className="flex items-center justify-center gap-0.5">
+                        <input
+                          type="number"
+                          step="any"
+                          readOnly={!canEditSpecs}
+                          value={pump.pressure ?? ''}
+                          placeholder="-"
+                          title={canEditSpecs ? "انقر لتعديل الضغط" : "عرض فقط"}
+                          onChange={async (e) => {
+                            if (!canEditSpecs) return;
+                            const val = e.target.value === '' ? null : parseFloat(e.target.value);
+                            await updateDoc(doc(db, 'stations', selectedStationId, 'washPumps', pump.id), { pressure: val });
+                            (window as any).logUserActivity?.('edit', 'تغيير مواصفات معدة غسيل', `تعديل ضغط معدة الغسيل (${pump.name}) إلى: ${val !== null ? `${val} بار` : 'فارغ'}`);
+                          }}
+                          className="w-9 bg-transparent text-slate-900 text-center text-[11px] font-bold tabular-nums outline-none border-b border-slate-300 focus:border-sky-600"
+                        />
+                        <span className="text-slate-500 text-[9px]">بار</span>
+                      </div>
+                    </div>
+
+                    <div className={`p-1 bg-white border rounded flex flex-col justify-between ${isRunning ? 'border-emerald-200/80' : 'border-slate-200'}`}>
+                      <span className="text-[9px] text-slate-500 font-semibold block">الأمبير</span>
+                      <div className="flex items-center justify-center gap-0.5">
+                        <input
+                          type="number"
+                          step="any"
+                          readOnly={!canEditSpecs}
+                          value={pump.amperage ?? ''}
+                          placeholder="-"
+                          title={canEditSpecs ? "انقر لتعديل الأمبير" : "عرض فقط"}
+                          onChange={async (e) => {
+                            if (!canEditSpecs) return;
+                            const val = e.target.value === '' ? null : parseFloat(e.target.value);
+                            await updateDoc(doc(db, 'stations', selectedStationId, 'washPumps', pump.id), { amperage: val });
+                            (window as any).logUserActivity?.('edit', 'تغيير مواصفات معدة غسيل', `تعديل أمبير معدة الغسيل (${pump.name}) إلى: ${val !== null ? `${val} أمبير` : 'فارغ'}`);
+                          }}
+                          className="w-9 bg-transparent text-slate-900 text-center text-[11px] font-bold tabular-nums outline-none border-b border-slate-300 focus:border-sky-600"
+                        />
+                        <span className="text-slate-500 text-[9px]">أ</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <div className={`flex flex-col gap-1.5 mt-2 border-t pt-2 ${isRunning ? 'border-emerald-200/60' : 'border-slate-200/70'}`}>
+                  <div className="flex justify-between items-center gap-1.5">
+                    <button
+                      onClick={() => {
+                        const element = document.getElementById('washHourlySection');
+                        if (element) element.scrollIntoView({ behavior: 'smooth' });
+                      }}
+                      className="text-[10px] font-bold text-sky-800 hover:bg-sky-100 bg-sky-50 border border-sky-200 px-1.5 py-0.5 rounded flex items-center gap-1 cursor-pointer transition-colors"
+                      title="عرض في مخطط التشغيل الـ 24 ساعة"
+                    >
+                      <Eye className="w-3 h-3" />
+                      المخطط
+                    </button>
+                    <div className="flex items-center gap-1 shrink-0">
+                      {canTogglePumps && (
+                        <button
+                          onClick={() => handleToggleWashPump(pump.id)}
+                          className={`px-2.5 py-1 text-[10px] font-bold rounded flex items-center gap-1 cursor-pointer transition-colors ${
+                            isRunning
+                              ? 'bg-red-600 hover:bg-red-700 text-white'
+                              : 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                          }`}
+                        >
+                          {isRunning ? (
+                            <>
+                              <Square className="w-2.5 h-2.5 fill-current" />
+                              إيقاف
+                            </>
+                          ) : (
+                            <>
+                              <Play className="w-2.5 h-2.5 fill-current" />
+                              تشغيل
+                            </>
+                          )}
+                        </button>
+                      )}
+                      {canAddDelete && (
+                        <button
+                          title="حذف المعدة"
+                          onClick={() => handleDeleteWashPump(pump.id, pump.name)}
+                          className="p-1 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded transition-colors cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                  <div className="text-[9px] text-slate-500 flex items-center gap-1 truncate">
+                    <Clock className="w-2.5 h-2.5 text-sky-600 shrink-0" />
+                    <span className="truncate">
+                      {lastEvent
+                        ? `${lastEvent.type === 'start' ? 'بدأ: ' : 'إيقاف: '} ${formatDateTime(lastEvent.timestamp)}`
+                        : 'لا أحداث'}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+          {washPumps.length === 0 && (
+            <div className="col-span-full bg-slate-50 border border-dashed border-slate-300 rounded-lg py-6 text-center text-slate-500 text-xs">
+              لا توجد معدات مضافة بعد. اضغط على "إضافة معدة غسيل / بلاور" للبدء.
+            </div>
+          )}
+        </main>
+      </section>
 
       {/* Wash 24-hour Daily Sheet */}
-      <section className="bg-panel/40 border border-border-custom rounded-xl p-5 mb-8" id="washHourlySection">
-        <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-4 border-b border-border-custom/50 pb-4 mb-5 no-print">
+      <section className="bg-white border border-slate-200 rounded-xl p-3.5 shadow-2xs" id="washHourlySection">
+        <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-2 border-b border-slate-100 pb-2.5 mb-3 no-print">
           <div>
-            <h2 className="text-base font-extrabold text-text-main flex items-center gap-2">
-              <Calendar className="w-5 h-5 text-brand-blue" />
-              مخطط وبيان تشغيل الغسيل والبلاورات اليومي (٢٤ ساعة)
+            <h2 className="text-sm font-extrabold text-slate-900 flex items-center gap-1.5">
+              <Calendar className="w-4 h-4 text-sky-700" />
+              مخطط تشغيل الغسيل والبلاورات اليومي (٢٤ ساعة)
             </h2>
-            <p className="text-text-dim text-xs mt-0.5">جدول التشغيل التفصيلي لتسجيل الأحمال والتدفقات والملاحظات ساعة بساعة</p>
+            <p className="text-slate-500 text-[11px]">جدول التشغيل التفصيلي لتسجيل الأحمال والتدفقات ساعة بساعة</p>
           </div>
           <div className="flex items-center gap-2">
-            <span className="text-xs font-bold text-text-dim">تاريخ البيان:</span>
+            <span className="text-[11px] font-bold text-slate-600">التاريخ:</span>
             <input
               type="date"
               value={selectedWashDate}
               onChange={(e) => setSelectedWashDate(e.target.value || getTodayStr())}
-              className="bg-panel-alt border border-border-custom text-text-main px-3 py-1.5 rounded-md text-xs outline-none focus:ring-1 focus:ring-brand-blue"
+              className="bg-slate-50 border border-slate-300 text-slate-900 px-2.5 py-1 rounded-md text-[11px] font-bold outline-none focus:border-sky-600"
             />
           </div>
         </div>
 
-        <div className="overflow-x-auto rounded-lg border border-border-custom" dir="rtl">
-          <table className="w-full text-xs text-center border-collapse">
-            <thead className="bg-[#dbe8fb] text-[#0a1c3d] border-b-2 border-black font-sans select-none">
-              <tr className="border-b border-black">
-                <th rowSpan={3} className="p-2 border-l border-black text-center align-middle font-black text-xs min-w-[80px] sticky right-0 bg-[#dbe8fb] z-20">
+        <div className="overflow-x-auto rounded-lg border border-slate-300" dir="rtl">
+          <table className="w-full text-[11px] text-center border-collapse tabular-nums">
+            <thead className="bg-sky-50 text-slate-900 border-b border-slate-300 font-sans select-none">
+              <tr className="border-b border-slate-300">
+                <th rowSpan={3} className="p-1.5 border-l border-slate-300 text-center align-middle font-extrabold text-[11px] min-w-[72px] sticky right-0 bg-sky-50 z-20">
                   الساعة
                 </th>
-                <th rowSpan={3} className="p-2 border-l border-black text-center align-middle font-black text-xs min-w-[120px]">
+                <th rowSpan={3} className="p-1.5 border-l border-slate-300 text-center align-middle font-extrabold text-[11px] min-w-[100px]">
                   التصرف الكلي (ل/ث)
                 </th>
-                <th colSpan={4} className="p-2 border-l border-black text-center align-middle font-black text-xs">
+                <th colSpan={4} className="p-1.5 border-l border-slate-300 text-center align-middle font-extrabold text-[11px]">
                   اللوحة الكهربية
                 </th>
                 {washPumps.map((pump) => (
-                  <th key={pump.id} colSpan={2} className="p-2 border-l border-black text-center align-middle font-black text-xs min-w-[150px]">
-                    <div className="flex items-center gap-1 font-black justify-center">
-                      <span>{pump.name}</span>
-                    </div>
-                    <div className="flex flex-wrap justify-center items-center gap-x-1.5 text-[9.5px] text-[#233a5e] font-extrabold mt-0.5">
-                      {pump.discharge !== undefined && pump.discharge !== null && <span>({pump.discharge} لتر/ث)</span>}
+                  <th key={pump.id} colSpan={2} className="p-1.5 border-l border-slate-300 text-center align-middle font-extrabold text-[11px] min-w-[130px]">
+                    <div className="font-extrabold">{pump.name}</div>
+                    <div className="flex flex-wrap justify-center items-center gap-x-1.5 text-[9.5px] text-sky-800 font-bold mt-0.5">
+                      {pump.discharge !== undefined && pump.discharge !== null && <span>({pump.discharge} ل/ث)</span>}
                       {pump.pressure !== undefined && pump.pressure !== null && <span>({pump.pressure} بار)</span>}
                       {pump.amperage !== undefined && pump.amperage !== null && <span>({pump.amperage} أ)</span>}
                     </div>
                   </th>
                 ))}
                 {washPumps.length === 0 && (
-                  <th colSpan={2} className="p-2 border-l border-black text-center align-middle font-black text-xs min-w-[150px] italic text-[#7f1d1d]">
-                    لا توجد معدات مضافة بعد
+                  <th colSpan={2} className="p-1.5 border-l border-slate-300 text-center align-middle font-bold text-[11px] min-w-[130px] text-red-700">
+                    لا توجد معدات مضافة
                   </th>
                 )}
-                <th rowSpan={3} className="p-2 text-center align-middle font-black text-xs min-w-[220px]">
+                <th rowSpan={3} className="p-1.5 text-center align-middle font-extrabold text-[11px] min-w-[180px]">
                   ملاحظات التشغيل
                 </th>
               </tr>
-              <tr className="border-b border-black">
-                <th rowSpan={2} className="p-1 border-l border-black text-center align-middle font-black text-[10px] min-w-[70px]">فولت (V)</th>
-                <th colSpan={3} className="p-1 border-l border-black text-center align-middle font-black text-[10px]">الامبيـــــر</th>
+              <tr className="border-b border-slate-300">
+                <th rowSpan={2} className="p-1 border-l border-slate-300 text-center align-middle font-bold text-[10px] min-w-[60px]">فولت (V)</th>
+                <th colSpan={3} className="p-1 border-l border-slate-300 text-center align-middle font-bold text-[10px]">الأمبير</th>
                 {washPumps.map((pump) => (
                   <Fragment key={pump.id}>
-                    <th rowSpan={2} className="p-1 border-l border-black text-center align-middle font-black text-[10px] min-w-[75px]">تصرف (ل/ث)</th>
-                    <th rowSpan={2} className="p-1 border-l border-black text-center align-middle font-black text-[10px] min-w-[75px]">أمبير (A)</th>
+                    <th rowSpan={2} className="p-1 border-l border-slate-300 text-center align-middle font-bold text-[10px] min-w-[65px]">تصرف (ل/ث)</th>
+                    <th rowSpan={2} className="p-1 border-l border-slate-300 text-center align-middle font-bold text-[10px] min-w-[65px]">أمبير (A)</th>
                   </Fragment>
                 ))}
                 {washPumps.length === 0 && (
                   <>
-                    <th rowSpan={2} className="p-1 border-l border-black text-center align-middle font-black text-[10px] min-w-[75px] opacity-50">-</th>
-                    <th rowSpan={2} className="p-1 border-l border-black text-center align-middle font-black text-[10px] min-w-[75px] opacity-50">-</th>
+                    <th rowSpan={2} className="p-1 border-l border-slate-300 text-center align-middle font-bold text-[10px] min-w-[65px] opacity-50">-</th>
+                    <th rowSpan={2} className="p-1 border-l border-slate-300 text-center align-middle font-bold text-[10px] min-w-[65px] opacity-50">-</th>
                   </>
                 )}
               </tr>
-              <tr className="border-b border-black">
-                <th className="p-1 border-l border-black text-center align-middle font-black text-[9px] min-w-[50px]">وجه (1)</th>
-                <th className="p-1 border-l border-black text-center align-middle font-black text-[9px] min-w-[50px]">وجه (2)</th>
-                <th className="p-1 border-l border-black text-center align-middle font-black text-[9px] min-w-[50px]">وجه (3)</th>
+              <tr className="border-b border-slate-300">
+                <th className="p-1 border-l border-slate-300 text-center align-middle font-bold text-[9px] min-w-[44px]">وجه ١</th>
+                <th className="p-1 border-l border-slate-300 text-center align-middle font-bold text-[9px] min-w-[44px]">وجه ٢</th>
+                <th className="p-1 border-l border-slate-300 text-center align-middle font-bold text-[9px] min-w-[44px]">وجه ٣</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-border-custom/50">
+            <tbody className="divide-y divide-slate-200 bg-white">
               {washDailySheet?.rows.map((row, rowIndex) => (
-                <tr key={rowIndex} className="hover:bg-white/[0.02] transition-colors h-9">
-                  <td className="p-1.5 border-l border-border-custom text-center font-bold text-brand-blue bg-panel-alt/90 text-[11px] select-none sticky right-0 z-10">
+                <tr key={rowIndex} className="hover:bg-slate-50 transition-colors h-8">
+                  <td className="px-1.5 py-1 border-l border-slate-200 text-center font-bold text-sky-800 bg-slate-50 text-[11px] select-none sticky right-0 z-10">
                     {row.hourLabel}
                   </td>
-                  <td className="p-0 border-l border-border-custom h-9 text-center bg-panel-alt/25 text-brand-blue font-black text-xs">
+                  <td className="p-0 border-l border-slate-200 h-8 text-center bg-sky-50/40 text-sky-800 font-extrabold text-[11px]">
                     <div className="w-full h-full flex items-center justify-center">
                       {getWashRowTotalFlow(row)}
                     </div>
                   </td>
-                  <td className="p-0 border-l border-border-custom h-9">
-                    <EditableCell value={row.voltage} onChange={(val) => handleWashCellChange(rowIndex, 'voltage', val)} placeholder="-" />
+                  <td className="p-0 border-l border-slate-200 h-8">
+                    <EditableCell readOnly={!canEditSheets} value={row.voltage} onChange={(val) => handleWashCellChange(rowIndex, 'voltage', val)} placeholder="-" />
                   </td>
-                  <td className="p-0 border-l border-border-custom h-9 text-center bg-panel-alt/10 text-brand-amber font-black text-xs">
+                  <td className="p-0 border-l border-slate-200 h-8 text-center bg-amber-50/30 text-amber-800 font-bold text-[11px]">
                     <div className="w-full h-full flex items-center justify-center">{getWashRowTotalAmps(row)}</div>
                   </td>
-                  <td className="p-0 border-l border-border-custom h-9 text-center bg-panel-alt/10 text-brand-amber font-black text-xs">
+                  <td className="p-0 border-l border-slate-200 h-8 text-center bg-amber-50/30 text-amber-800 font-bold text-[11px]">
                     <div className="w-full h-full flex items-center justify-center">{getWashRowTotalAmps(row)}</div>
                   </td>
-                  <td className="p-0 border-l border-border-custom h-9 text-center bg-panel-alt/10 text-brand-amber font-black text-xs">
+                  <td className="p-0 border-l border-slate-200 h-8 text-center bg-amber-50/30 text-amber-800 font-bold text-[11px]">
                     <div className="w-full h-full flex items-center justify-center">{getWashRowTotalAmps(row)}</div>
                   </td>
                   {washPumps.map((pump) => {
                     const { flow, amps, activeMins, wasRunning } = getWashPumpDisplayValues(row, pump);
-                    const cellBg = wasRunning ? 'bg-[#5b8def]/[0.08] border-b-2 border-b-brand-blue/30' : '';
+                    const cellBg = wasRunning ? 'bg-sky-50/70 border-b-2 border-b-sky-300' : '';
                     const cellTitle = wasRunning
-                      ? `⏱️ المعدة مسجل تشغيلها لمدة ${activeMins} دقيقة خلال هذه الساعة`
-                      : `⏱️ المعدة كانت متوقفة خلال هذه الساعة`;
+                      ? `المعدة مسجل تشغيلها لمدة ${activeMins} دقيقة خلال هذه الساعة`
+                      : `المعدة كانت متوقفة خلال هذه الساعة`;
                     return (
                       <Fragment key={pump.id}>
-                        <td className={`p-0 border-l border-border-custom h-9 relative transition-all duration-300 ${cellBg}`} title={cellTitle}>
-                          <EditableCell value={flow} onChange={(val) => handleWashPumpCellChange(rowIndex, pump.id, 'flow', val)} placeholder="-" />
-                          {wasRunning && <span className="absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-brand-blue animate-pulse" title={`تشغيل: ${activeMins} دقيقة`} />}
+                        <td className={`p-0 border-l border-slate-200 h-8 relative ${cellBg}`} title={cellTitle}>
+                          <EditableCell readOnly={!canEditSheets} value={flow} onChange={(val) => handleWashPumpCellChange(rowIndex, pump.id, 'flow', val)} placeholder="-" />
+                          {wasRunning && <span className="absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-sky-600" title={`تشغيل: ${activeMins} دقيقة`} />}
                         </td>
-                        <td className={`p-0 border-l border-border-custom h-9 relative transition-all duration-300 ${cellBg}`} title={cellTitle}>
-                          <EditableCell value={amps} onChange={(val) => handleWashPumpCellChange(rowIndex, pump.id, 'amps', val)} placeholder="-" />
-                          {wasRunning && <span className="absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-brand-blue animate-pulse" title={`تشغيل: ${activeMins} دقيقة`} />}
+                        <td className={`p-0 border-l border-slate-200 h-8 relative ${cellBg}`} title={cellTitle}>
+                          <EditableCell readOnly={!canEditSheets} value={amps} onChange={(val) => handleWashPumpCellChange(rowIndex, pump.id, 'amps', val)} placeholder="-" />
+                          {wasRunning && <span className="absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-sky-600" title={`تشغيل: ${activeMins} دقيقة`} />}
                         </td>
                       </Fragment>
                     );
                   })}
                   {washPumps.length === 0 && (
                     <>
-                      <td className="p-0 border-l border-border-custom h-9 bg-panel/20 text-text-dim text-center">-</td>
-                      <td className="p-0 border-l border-border-custom h-9 bg-panel/20 text-text-dim text-center">-</td>
+                      <td className="p-0 border-l border-slate-200 h-8 bg-slate-50 text-slate-400 text-center">-</td>
+                      <td className="p-0 border-l border-slate-200 h-8 bg-slate-50 text-slate-400 text-center">-</td>
                     </>
                   )}
-                  <td className="p-0 h-9">
-                    <EditableCell value={row.notes} onChange={(val) => handleWashCellChange(rowIndex, 'notes', val)} placeholder="أضف ملاحظات..." className="text-right px-2" />
+                  <td className="p-0 h-8">
+                    <EditableCell readOnly={!canEditSheets} value={row.notes} onChange={(val) => handleWashCellChange(rowIndex, 'notes', val)} placeholder="أضف ملاحظات..." className="text-right px-2" />
                   </td>
                 </tr>
               ))}
               {(!washDailySheet || washDailySheet.rows.length === 0) && (
                 <tr>
-                  <td colSpan={7 + (washPumps.length > 0 ? washPumps.length * 2 : 2)} className="py-8 text-center text-text-dim text-xs">جاري تحميل مخطط التشغيل اليومي...</td>
+                  <td colSpan={7 + (washPumps.length > 0 ? washPumps.length * 2 : 2)} className="py-6 text-center text-slate-500 text-xs">جاري تحميل مخطط التشغيل اليومي...</td>
                 </tr>
               )}
             </tbody>
           </table>
         </div>
-        <p className="text-xs text-brand-blue italic mt-4 no-print">💡 يتم حفظ البيانات تلقائياً بمجرد الانتقال بين الخلايا أو الضغط خارج الخلية.</p>
+        <p className="text-[11px] text-sky-700 mt-2.5 no-print">يتم حفظ البيانات تلقائياً بمجرد الانتقال بين الخلايا أو الضغط خارج الخلية.</p>
       </section>
 
       {/* Wash Events Log */}
-      <section className="bg-panel/40 border border-border-custom rounded-xl p-5 no-print" id="washEventsSection">
-        <div className="border-b border-border-custom/50 pb-4 mb-5">
-          <h2 className="text-base font-extrabold text-text-main flex items-center gap-2">
-            <Activity className="w-5 h-5 text-brand-blue" />
-            سجل أحداث تشغيل الغسيل والبلاورات
-          </h2>
-          <p className="text-text-dim text-xs mt-0.5">تتبع زمني لجميع عمليات التشغيل والإيقاف لمعدات الغسيل والبلاورات</p>
+      <section className="bg-white border border-slate-200 rounded-xl p-3.5 shadow-2xs no-print" id="washEventsSection">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2.5 mb-3">
+          <div>
+            <h2 className="text-sm font-extrabold text-slate-900 flex items-center gap-1.5">
+              <Activity className="w-4 h-4 text-sky-700" />
+              سجل أحداث تشغيل الغسيل والبلاورات
+            </h2>
+            <p className="text-slate-500 text-[11px]">تتبع زمني لجميع عمليات التشغيل والإيقاف لمعدات الغسيل والبلاورات</p>
+          </div>
+          <div className="flex flex-wrap gap-2 items-center">
+            <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-300 rounded-md px-2.5 py-1">
+              <Filter className="w-3.5 h-3.5 text-slate-500" />
+              <select
+                value={washFilterPumpId}
+                onChange={(e) => setWashFilterPumpId(e.target.value)}
+                className="bg-transparent text-xs text-slate-900 outline-none cursor-pointer border-none font-bold"
+              >
+                <option value="all">كل المعدات</option>
+                {washPumps.map(p => (
+                  <option key={p.id} value={p.id}>{p.name}</option>
+                ))}
+              </select>
+            </div>
+            <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-300 rounded-md px-2.5 py-1">
+              <Search className="w-3.5 h-3.5 text-slate-400" />
+              <input
+                type="text"
+                placeholder="البحث في الملاحظات أو المديرين..."
+                value={washSearchQuery}
+                onChange={(e) => setWashSearchQuery(e.target.value)}
+                className="bg-transparent text-xs text-slate-900 border-none outline-none w-48"
+              />
+            </div>
+          </div>
         </div>
 
-        <div className="flex flex-wrap gap-4 items-center mb-4">
-          <div className="flex items-center gap-2 bg-panel-alt border border-border-custom rounded-md px-3 py-1.5 shrink-0">
-            <Filter className="w-3.5 h-3.5 text-text-dim" />
-            <select
-              value={washFilterPumpId}
-              onChange={(e) => setWashFilterPumpId(e.target.value)}
-              className="bg-transparent text-xs text-text-main outline-none cursor-pointer border-none font-bold"
-            >
-              <option value="all">كل المعدات</option>
-              {washPumps.map(p => (
-                <option key={p.id} value={p.id}>{p.name}</option>
-              ))}
-            </select>
-          </div>
-          <div className="flex items-center gap-2 bg-panel-alt border border-border-custom rounded-md px-3 py-1.5 flex-1 min-w-[200px]">
-            <Search className="w-3.5 h-3.5 text-text-dim" />
-            <input
-              type="text"
-              placeholder="البحث في الملاحظات أو المديرين..."
-              value={washSearchQuery}
-              onChange={(e) => setNewWashPumpName(e.target.value)}
-              className="bg-transparent text-xs text-text-main border-none outline-none w-full"
-            />
-          </div>
-        </div>
-
-        <div className="overflow-x-auto rounded-lg border border-border-custom/80 bg-panel animate-in fade-in duration-300">
-          <table className="w-full text-xs text-right border-collapse">
+        <div className="overflow-x-auto rounded-lg border border-slate-200">
+          <table className="w-full text-[11px] text-right border-collapse">
             <thead>
-              <tr className="bg-panel-alt">
-                <th className="py-3 px-4 font-bold text-text-dim border-b border-border-custom">المعدة</th>
-                <th className="py-3 px-4 font-bold text-text-dim border-b border-border-custom text-center">الحدث</th>
-                <th className="py-3 px-4 font-bold text-text-dim border-b border-border-custom">ساعة التشغيل</th>
-                <th className="py-3 px-4 font-bold text-text-dim border-b border-border-custom">ساعة التوقف</th>
-                <th className="py-3 px-4 font-bold text-text-dim border-b border-border-custom">اجمالي ساعات التشغيل</th>
-                <th className="py-3 px-4 font-bold text-text-dim border-b border-border-custom">مدير المحطة</th>
-                <th className="py-3 px-4 font-bold text-text-dim border-b border-border-custom">ملاحظات فنية</th>
-                <th className="py-3 px-4 border-b border-border-custom w-12"></th>
+              <tr className="bg-slate-50 border-b border-slate-200 text-slate-600">
+                <th className="py-2 px-3 font-bold">المعدة</th>
+                <th className="py-2 px-3 font-bold text-center">الحدث</th>
+                <th className="py-2 px-3 font-bold">ساعة التشغيل</th>
+                <th className="py-2 px-3 font-bold">ساعة التوقف</th>
+                <th className="py-2 px-3 font-bold">إجمالي ساعات التشغيل</th>
+                <th className="py-2 px-3 font-bold">مدير المحطة</th>
+                <th className="py-2 px-3 font-bold">ملاحظات فنية</th>
+                <th className="py-2 px-3 w-10"></th>
               </tr>
             </thead>
-            <tbody>
+            <tbody className="divide-y divide-slate-100 bg-white">
               {filteredWashEvents.map((e) => {
                 const details = getWashEventDetails(e);
                 return (
-                  <tr key={e.id} className="hover:bg-white/[0.01] transition-colors border-b border-border-custom/40 last:border-none">
-                    <td className="py-3 px-4 font-bold text-text-main">{e.pumpName}</td>
-                    <td className="py-3 px-4 text-center">
-                      <span className={`inline-block text-[10px] font-extrabold px-2.5 py-0.5 rounded-full ${
+                  <tr key={e.id} className="hover:bg-slate-50 transition-colors">
+                    <td className="py-2 px-3 font-bold text-slate-900">{e.pumpName}</td>
+                    <td className="py-2 px-3 text-center">
+                      <span className={`inline-block text-[10px] font-bold px-2 py-0.5 rounded ${
                         e.type === 'start'
-                          ? 'bg-brand-green/10 text-brand-green border border-brand-green/20'
+                          ? 'bg-emerald-100 text-emerald-800'
                           : e.type === 'stop'
-                          ? 'bg-brand-red/10 text-brand-red border border-brand-red/20'
+                          ? 'bg-red-100 text-red-800'
                           : e.type === 'add'
-                          ? 'bg-brand-blue/10 text-brand-blue border border-brand-blue/20'
-                          : 'bg-yellow-500/10 text-yellow-500 border border-yellow-500/20'
+                          ? 'bg-sky-100 text-sky-800'
+                          : 'bg-amber-100 text-amber-800'
                       }`}>
                         {e.type === 'start' ? 'تشغيل' : e.type === 'stop' ? 'إيقاف' : e.type === 'add' ? 'إضافة' : 'إزالة'}
                       </span>
                     </td>
-                    <td className="py-3 px-4 text-text-main font-semibold">{details.startTime}</td>
-                    <td className="py-3 px-4 text-text-main font-semibold">
+                    <td className="py-2 px-3 text-slate-700 tabular-nums">{details.startTime}</td>
+                    <td className="py-2 px-3 text-slate-700 tabular-nums">
                       {details.stopTime === 'قيد التشغيل حالياً' ? (
-                        <span className="text-brand-green font-bold animate-pulse">● قيد التشغيل</span>
+                        <span className="text-emerald-700 font-bold">قيد التشغيل</span>
                       ) : (
                         details.stopTime
                       )}
                     </td>
-                    <td className="py-3 px-4 text-brand-blue font-bold font-mono">{details.duration}</td>
-                    <td className="py-3 px-4 text-text-main font-medium flex items-center gap-1.5 h-full mt-2.5">
-                      <User className="w-3 h-3 text-brand-blue" />
-                      {e.operator || '—'}
+                    <td className="py-2 px-3 text-sky-700 font-bold font-mono tabular-nums">{details.duration}</td>
+                    <td className="py-2 px-3 text-slate-700">
+                      <span className="inline-flex items-center gap-1">
+                        <User className="w-3 h-3 text-sky-700" />
+                        {e.operator || '—'}
+                      </span>
                     </td>
-                    <td className="py-3 px-4 text-text-dim max-w-xs truncate" title={e.note}>{e.note || '—'}</td>
-                    <td className="py-3 px-4 text-left">
-                      <button title="حذف الحدث من السجل" onClick={() => handleDeleteWashEvent(e.id)} className="text-text-dim hover:text-brand-red transition-colors p-1">✕</button>
+                    <td className="py-2 px-3 text-slate-600 max-w-xs truncate" title={e.note}>{e.note || '—'}</td>
+                    <td className="py-2 px-3 text-center">
+                      {canDeleteLogs && (
+                        <button title="حذف الحدث من السجل" onClick={() => handleDeleteWashEvent(e.id)} className="text-slate-400 hover:text-red-600 transition-colors cursor-pointer"><Trash2 className="w-3.5 h-3.5" /></button>
+                      )}
                     </td>
                   </tr>
                 );
               })}
               {filteredWashEvents.length === 0 && (
                 <tr>
-                  <td colSpan={8} className="py-8 text-center text-text-dim text-sm">لا توجد أحداث مطابقة للبحث أو تصفية المعدات.</td>
+                  <td colSpan={8} className="py-5 text-center text-slate-500 text-xs">لا توجد أحداث مطابقة للبحث أو تصفية المعدات.</td>
                 </tr>
               )}
             </tbody>
           </table>
         </div>
-        <div className="flex flex-wrap justify-between items-center gap-4 mt-4 text-xs text-text-dim">
+        <div className="flex flex-wrap justify-between items-center gap-2 mt-2.5 text-[11px] text-slate-500">
           <span>{filteredWashEvents.length} من {washEvents.length} سجل حدث</span>
-          <span>يتم المزامنة التلقائية لكل إجراء مع قاعدة البيانات السحابية بشكل آمن ولحظي</span>
+          <span>مزامنة لحظية مع قاعدة البيانات السحابية</span>
         </div>
       </section>
 
       {/* Wash Pump Stop Notes Modal */}
       {washStopPumpModal && (
-        <div className="fixed inset-0 bg-black/75 flex items-center justify-center z-50 p-4" dir="rtl">
-          <div className="bg-panel border border-border-custom rounded-xl p-6 w-full max-w-sm shadow-2xl animate-in fade-in zoom-in duration-200">
-            <h3 className="text-base font-extrabold text-text-main mb-2">إيقاف تشغيل "{washStopPumpModal.name}"</h3>
-            <p className="text-text-dim text-xs mb-4">هل ترغب في تسجيل أي ملاحظات فنية أو فحص لأسباب الإيقاف؟</p>
-            <div className="mb-4">
-              <label className="block text-xs font-bold text-text-dim mb-1.5">ملاحظات فنية (اختياري):</label>
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-[1px] flex items-center justify-center z-50 p-4" dir="rtl">
+          <div className="bg-white border border-slate-200 rounded-xl p-5 w-full max-w-sm shadow-xl text-slate-900">
+            <h3 className="text-sm font-extrabold text-slate-900 mb-1.5">إيقاف تشغيل "{washStopPumpModal.name}"</h3>
+            <p className="text-slate-500 text-xs mb-3">هل ترغب في تسجيل أي ملاحظات فنية أو فحص لأسباب الإيقاف؟</p>
+            <div className="mb-3">
+              <label className="block text-[11px] font-bold text-slate-700 mb-1">ملاحظات فنية (اختياري):</label>
               <textarea
                 placeholder="مثال: انتهاء عملية الغسيل، فحص دوري..."
                 value={washStopNote}
                 onChange={(e) => setWashStopNote(e.target.value)}
-                className="w-full bg-panel-alt border border-border-custom text-text-main px-3 py-2 rounded-md text-sm outline-none focus:ring-1 focus:ring-brand-red min-h-[80px] resize-y"
+                className="w-full bg-slate-50 border border-slate-300 text-slate-900 px-3 py-2 rounded-lg text-xs outline-none focus:border-red-500 min-h-[76px] resize-y"
               />
             </div>
-            <div className="flex justify-end gap-2.5">
-              <button onClick={() => setWashStopPumpModal(null)} className="btn bg-panel-alt border border-border-custom text-text-main px-4 py-2 rounded-md text-xs font-bold cursor-pointer hover:bg-panel-alt/80">إلغاء</button>
-              <button onClick={confirmStopWashPump} className="btn bg-brand-red text-[#380a0a] px-4 py-2 rounded-md text-xs font-bold cursor-pointer hover:brightness-110">تأكيد الإيقاف والتدوين</button>
+            <div className="flex justify-end gap-2">
+              <button onClick={() => setWashStopPumpModal(null)} className="bg-slate-100 hover:bg-slate-200 text-slate-700 px-3.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer">إلغاء</button>
+              <button onClick={confirmStopWashPump} className="bg-red-600 hover:bg-red-700 text-white px-3.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer">تأكيد الإيقاف والتدوين</button>
             </div>
           </div>
         </div>
@@ -1250,13 +1338,13 @@ export function WashPumpsTab({ operator, stationName, setErrorMessage, selectedS
 
       {/* Wash Delete Pump Confirm Modal */}
       {washDeletePumpModal && (
-        <div className="fixed inset-0 bg-black/75 flex items-center justify-center z-50 p-4" dir="rtl">
-          <div className="bg-panel border border-border-custom rounded-xl p-6 w-full max-w-sm shadow-2xl animate-in fade-in zoom-in duration-200">
-            <h3 className="text-base font-extrabold text-text-main mb-2">حذف معدة</h3>
-            <p className="text-text-dim text-xs mb-4">هل أنت متأكد من رغبتك في حذف "{washDeletePumpModal.name}"؟ (سيتم الاحتفاظ بسجل الأحداث السابق لتوثيق القراءات)</p>
-            <div className="flex justify-end gap-2.5">
-              <button onClick={() => setWashDeletePumpModal(null)} className="btn bg-panel-alt border border-border-custom text-text-main px-4 py-2 rounded-md text-xs font-bold cursor-pointer hover:bg-panel-alt/80">إلغاء</button>
-              <button onClick={confirmDeleteWashPump} className="btn bg-brand-red text-white px-4 py-2 rounded-md text-xs font-bold cursor-pointer hover:brightness-110">تأكيد الحذف</button>
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-[1px] flex items-center justify-center z-50 p-4" dir="rtl">
+          <div className="bg-white border border-slate-200 rounded-xl p-5 w-full max-w-sm shadow-xl text-slate-900">
+            <h3 className="text-sm font-extrabold text-slate-900 mb-1.5">حذف معدة</h3>
+            <p className="text-slate-600 text-xs mb-4">هل أنت متأكد من رغبتك في حذف "{washDeletePumpModal.name}"؟ (سيتم الاحتفاظ بسجل الأحداث السابق لتوثيق القراءات)</p>
+            <div className="flex justify-end gap-2">
+              <button onClick={() => setWashDeletePumpModal(null)} className="bg-slate-100 hover:bg-slate-200 text-slate-700 px-3.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer">إلغاء</button>
+              <button onClick={confirmDeleteWashPump} className="bg-red-600 hover:bg-red-700 text-white px-3.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer">تأكيد الحذف</button>
             </div>
           </div>
         </div>
@@ -1264,13 +1352,13 @@ export function WashPumpsTab({ operator, stationName, setErrorMessage, selectedS
 
       {/* Wash Delete Event Confirm Modal */}
       {washDeleteEventModal && (
-        <div className="fixed inset-0 bg-black/75 flex items-center justify-center z-50 p-4" dir="rtl">
-          <div className="bg-panel border border-border-custom rounded-xl p-6 w-full max-w-sm shadow-2xl animate-in fade-in zoom-in duration-200">
-            <h3 className="text-base font-extrabold text-text-main mb-2">حذف حدث من السجل</h3>
-            <p className="text-text-dim text-xs mb-4">هل تريد حذف هذا الحدث من السجل نهائياً؟ لا يمكن التراجع عن هذا الإجراء.</p>
-            <div className="flex justify-end gap-2.5">
-              <button onClick={() => setWashDeleteEventModal(null)} className="btn bg-panel-alt border border-border-custom text-text-main px-4 py-2 rounded-md text-xs font-bold cursor-pointer hover:bg-panel-alt/80">إلغاء</button>
-              <button onClick={confirmDeleteWashEvent} className="btn bg-brand-red text-white px-4 py-2 rounded-md text-xs font-bold cursor-pointer hover:brightness-110">تأكيد الحذف</button>
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-[1px] flex items-center justify-center z-50 p-4" dir="rtl">
+          <div className="bg-white border border-slate-200 rounded-xl p-5 w-full max-w-sm shadow-xl text-slate-900">
+            <h3 className="text-sm font-extrabold text-slate-900 mb-1.5">حذف حدث من السجل</h3>
+            <p className="text-slate-600 text-xs mb-4">هل تريد حذف هذا الحدث من السجل نهائياً؟ لا يمكن التراجع عن هذا الإجراء.</p>
+            <div className="flex justify-end gap-2">
+              <button onClick={() => setWashDeleteEventModal(null)} className="bg-slate-100 hover:bg-slate-200 text-slate-700 px-3.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer">إلغاء</button>
+              <button onClick={confirmDeleteWashEvent} className="bg-red-600 hover:bg-red-700 text-white px-3.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer">تأكيد الحذف</button>
             </div>
           </div>
         </div>
@@ -1278,65 +1366,67 @@ export function WashPumpsTab({ operator, stationName, setErrorMessage, selectedS
 
       {/* Add Wash Pump/Blower Modal */}
       {showAddWashPumpModal && (
-        <div className="fixed inset-0 bg-black/75 flex items-center justify-center z-50 p-4" dir="rtl">
-          <div className="bg-panel border border-border-custom rounded-xl p-6 w-full max-w-sm shadow-2xl animate-in fade-in zoom-in duration-200">
-            <h3 className="text-base font-extrabold text-text-main mb-2">إضافة معدة جديدة (طلمبة غسيل / بلاور)</h3>
-            <p className="text-text-dim text-xs mb-4">أدخل تفاصيل المعدة الجديدة لحفظها وتتبع قراءاتها.</p>
-            <div className="space-y-4 mb-5">
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-[1px] flex items-center justify-center z-50 p-4" dir="rtl">
+          <div className="bg-white border border-slate-200 rounded-xl p-5 w-full max-w-sm shadow-xl text-slate-900">
+            <h3 className="text-sm font-extrabold text-slate-900 mb-1">إضافة معدة جديدة (طلمبة غسيل / بلاور)</h3>
+            <p className="text-slate-500 text-xs mb-3.5">أدخل تفاصيل المعدة الجديدة لحفظها وتتبع قراءاتها.</p>
+            <div className="space-y-3 mb-4">
               <div>
-                <label className="block text-xs font-bold text-text-dim mb-1.5">اسم المعدة:</label>
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">اسم المعدة:</label>
                 <input
                   type="text"
                   placeholder="مثال: طلمبة غسيل 3 أو بلاور 3"
                   value={newWashPumpName}
                   onChange={(e) => setNewWashPumpName(e.target.value)}
-                  className="w-full bg-panel-alt border border-border-custom text-text-main px-3 py-2 rounded-md text-sm outline-none focus:ring-1 focus:ring-brand-blue"
+                  className="w-full bg-slate-50 border border-slate-300 text-slate-900 px-3 py-1.5 rounded-lg text-xs outline-none focus:border-sky-600"
                 />
               </div>
-              <div>
-                <label className="block text-xs font-bold text-text-dim mb-1.5">تصرف/سعة المعدة (لتر/ثانية):</label>
-                <input
-                  type="number"
-                  step="any"
-                  placeholder="مثال: ١٥"
-                  value={newWashPumpDischarge}
-                  onChange={(e) => setNewWashPumpDischarge(e.target.value)}
-                  className="w-full bg-panel-alt border border-border-custom text-text-main px-3 py-2 rounded-md text-sm outline-none focus:ring-1 focus:ring-brand-blue text-left font-sans font-bold"
-                  dir="ltr"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-bold text-text-dim mb-1.5">ضغط المعدة (بار):</label>
-                <input
-                  type="number"
-                  step="any"
-                  placeholder="مثال: ٣"
-                  value={newWashPumpPressure}
-                  onChange={(e) => setNewWashPumpPressure(e.target.value)}
-                  className="w-full bg-panel-alt border border-border-custom text-text-main px-3 py-2 rounded-md text-sm outline-none focus:ring-1 focus:ring-brand-blue text-left font-sans font-bold"
-                  dir="ltr"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-bold text-text-dim mb-1.5">أمبير المعدة (أمبير):</label>
-                <input
-                  type="number"
-                  step="any"
-                  placeholder="مثال: ٣٠"
-                  value={newWashPumpAmperage}
-                  onChange={(e) => setNewWashPumpAmperage(e.target.value)}
-                  className="w-full bg-panel-alt border border-border-custom text-text-main px-3 py-2 rounded-md text-sm outline-none focus:ring-1 focus:ring-brand-blue text-left font-sans font-bold"
-                  dir="ltr"
-                />
+              <div className="grid grid-cols-3 gap-2">
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-700 mb-1">التصرف (ل/ث):</label>
+                  <input
+                    type="number"
+                    step="any"
+                    placeholder="15"
+                    value={newWashPumpDischarge}
+                    onChange={(e) => setNewWashPumpDischarge(e.target.value)}
+                    className="w-full bg-slate-50 border border-slate-300 text-slate-900 px-2 py-1.5 rounded-lg text-xs outline-none focus:border-sky-600 text-left font-bold"
+                    dir="ltr"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-700 mb-1">الضغط (بار):</label>
+                  <input
+                    type="number"
+                    step="any"
+                    placeholder="3"
+                    value={newWashPumpPressure}
+                    onChange={(e) => setNewWashPumpPressure(e.target.value)}
+                    className="w-full bg-slate-50 border border-slate-300 text-slate-900 px-2 py-1.5 rounded-lg text-xs outline-none focus:border-sky-600 text-left font-bold"
+                    dir="ltr"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-700 mb-1">الأمبير (A):</label>
+                  <input
+                    type="number"
+                    step="any"
+                    placeholder="30"
+                    value={newWashPumpAmperage}
+                    onChange={(e) => setNewWashPumpAmperage(e.target.value)}
+                    className="w-full bg-slate-50 border border-slate-300 text-slate-900 px-2 py-1.5 rounded-lg text-xs outline-none focus:border-sky-600 text-left font-bold"
+                    dir="ltr"
+                  />
+                </div>
               </div>
             </div>
-            <div className="flex justify-end gap-2.5">
-              <button onClick={() => setShowAddWashPumpModal(false)} className="btn bg-panel-alt border border-border-custom text-text-main px-4 py-2 rounded-md text-xs font-bold cursor-pointer hover:bg-panel-alt/80">إلغاء</button>
-              <button onClick={confirmAddWashPump} className="btn bg-brand-blue text-[#0a1c3d] px-4 py-2 rounded-md text-xs font-bold cursor-pointer hover:brightness-110">تأكيد الإضافة</button>
+            <div className="flex justify-end gap-2">
+              <button onClick={() => setShowAddWashPumpModal(false)} className="bg-slate-100 hover:bg-slate-200 text-slate-700 px-3.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer">إلغاء</button>
+              <button onClick={confirmAddWashPump} className="bg-sky-700 hover:bg-sky-800 text-white px-3.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer">تأكيد الإضافة</button>
             </div>
           </div>
         </div>
       )}
-    </>
+    </div>
   );
 }

@@ -32,7 +32,7 @@ import {
   limit
 } from 'firebase/firestore';
 import { db } from '../firebase';
-import { Pump, PumpEvent, DailySheet, DailySheetRow } from '../types';
+import { Pump, PumpEvent, DailySheet, DailySheetRow, UserPermissions } from '../types';
 import { EditableCell } from './EditableCell';
 import { AnalyticsDashboard } from './AnalyticsDashboard';
 
@@ -60,6 +60,7 @@ interface FilteredPumpsTabProps {
   selectedStationId: string;
   selectedDate: string;
   setSelectedDate: (date: string) => void;
+  permissions?: UserPermissions;
 }
 
 export function FilteredPumpsTab({
@@ -68,8 +69,16 @@ export function FilteredPumpsTab({
   setErrorMessage,
   selectedStationId,
   selectedDate,
-  setSelectedDate
+  setSelectedDate,
+  permissions
 }: FilteredPumpsTabProps) {
+  const canTogglePumps = permissions?.actions.togglePumps ?? true;
+  const canAddDelete = permissions?.actions.addDeleteEquipment ?? true;
+  const canEditSpecs = permissions?.actions.editEquipmentSpecs ?? true;
+  const canEditSheets = permissions?.actions.editHourlySheets ?? true;
+  const canRotate = permissions?.actions.rotatePumps ?? true;
+  const canExport = permissions?.actions.exportAndPrint ?? true;
+  const canDeleteLogs = permissions?.actions.deleteLogs ?? true;
   const [pumps, setPumps] = useState<Pump[]>([]);
   const [events, setEvents] = useState<PumpEvent[]>([]);
   const [dailySheet, setDailySheet] = useState<DailySheet | null>(null);
@@ -201,6 +210,10 @@ export function FilteredPumpsTab({
   };
 
   const handleTogglePump = async (pumpId: string) => {
+    if (!canTogglePumps) {
+      setErrorMessage('عذراً، غير مصرح لك بتشغيل أو إيقاف الطلمبات.');
+      return;
+    }
     const pump = pumps.find(p => p.id === pumpId);
     if (!pump) return;
 
@@ -266,6 +279,10 @@ export function FilteredPumpsTab({
   };
 
   const handleAddPump = () => {
+    if (!canAddDelete) {
+      setErrorMessage('عذراً، غير مصرح لك بإضافة طلمبات جديدة.');
+      return;
+    }
     setNewPumpName(`طلمبة مرشحة ${pumps.length + 1}`);
     setNewPumpDischarge('');
     setNewPumpPressure('');
@@ -320,6 +337,10 @@ export function FilteredPumpsTab({
   };
 
   const handleDeletePump = (pumpId: string, name: string) => {
+    if (!canAddDelete) {
+      setErrorMessage('عذراً، غير مصرح لك بحذف الطلمبات.');
+      return;
+    }
     setDeletePumpModal({ id: pumpId, name });
   };
 
@@ -336,6 +357,10 @@ export function FilteredPumpsTab({
   };
 
   const handleDeleteEvent = (eventId: string) => {
+    if (!canDeleteLogs) {
+      setErrorMessage('عذراً، غير مصرح لك بحذف سجلات الأحداث.');
+      return;
+    }
     setDeleteEventModal(eventId);
   };
 
@@ -745,19 +770,19 @@ export function FilteredPumpsTab({
     const hours = seconds / 3600;
     const [intPart, decPart] = hours.toFixed(1).split('.');
     return (
-      <div className={`flex items-center gap-[1.5px] bg-[#0c0f12] border border-[#040608] rounded-lg shadow-inner w-fit font-mono ${compact ? 'p-1 text-xs' : 'p-1.5 text-base'}`} style={{ direction: 'ltr' }}>
+      <div className={`flex items-center gap-[1.5px] bg-slate-900 border border-slate-700 rounded-md shadow-inner w-fit font-mono tabular-nums ${compact ? 'px-1.5 py-0.5 text-[11px]' : 'p-1 text-sm'}`} style={{ direction: 'ltr' }}>
         {intPart.padStart(5, '0').split('').map((char, idx) => (
-          <span key={idx} className={`bg-[#181c20] text-[#d7f5e2] text-center font-extrabold rounded-sm border-r border-black/30 ${compact ? 'w-[13px] text-[11px]' : 'w-[16px] text-[14px]'}`}>{char}</span>
+          <span key={idx} className={`bg-slate-800 text-emerald-300 text-center font-bold rounded-[2px] border-r border-slate-950/60 ${compact ? 'w-[12px] text-[10px]' : 'w-[15px] text-[13px]'}`}>{char}</span>
         ))}
-        <span className="text-gray-500 font-bold self-end pb-0.5 px-0.5">.</span>
-        <span className={`bg-[#181c20] text-brand-red text-center font-extrabold rounded-sm ${compact ? 'w-[13px] text-[11px]' : 'w-[16px] text-[14px]'}`}>{decPart}</span>
-        <span className={`text-text-dim font-sans self-center pl-1.5 pr-0.5 select-none ${compact ? 'text-[9px]' : 'text-[11px]'}`}>ساعة</span>
+        <span className="text-slate-400 font-bold self-end pb-0.5 px-0.5">.</span>
+        <span className={`bg-slate-800 text-rose-400 text-center font-bold rounded-[2px] ${compact ? 'w-[12px] text-[10px]' : 'w-[15px] text-[13px]'}`}>{decPart}</span>
+        <span className={`text-slate-300 font-sans self-center pl-1 pr-0.5 select-none ${compact ? 'text-[9px]' : 'text-[10px]'}`}>س</span>
       </div>
     );
   };
 
   return (
-    <>
+    <div className="space-y-3" dir="rtl">
       {/* 24-Hour Filtered Pump Rotation Banner */}
       {!isExcludedFromPumpRotation(stationName) && (() => {
         const activeFilteredPump = pumps.find(p => p.status === 'running');
@@ -767,285 +792,339 @@ export function FilteredPumpsTab({
           : validFilteredPumps[0];
 
         return (
-          <div className="bg-panel-alt border border-brand-green/40 rounded-xl p-3.5 mb-5 flex flex-wrap items-center justify-between gap-3 shadow-md no-print" dir="rtl">
-            <div className="flex items-center gap-3">
-              <div className="bg-brand-green/20 text-brand-green p-2.5 rounded-xl border border-brand-green/30">
-                <RefreshCw className="w-5 h-5" />
+          <div className="bg-gradient-to-l from-emerald-50 via-white to-white border border-emerald-200 border-t-[3px] border-t-emerald-600 rounded-xl px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2.5 shadow-2xs no-print">
+            <div className="flex items-center gap-2.5">
+              <div className="bg-emerald-600 text-white p-2 rounded-lg shadow-2xs shrink-0">
+                <RefreshCw className="w-4 h-4" />
               </div>
               <div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-xs font-black text-white">🔄 نظام التناوب اليومي للطلمبات المرشحة (24 ساعة)</span>
-                  <span className="text-[10px] font-bold bg-brand-green/15 text-brand-green px-2 py-0.5 rounded border border-brand-green/30">
-                    تبديل آلي يومياً الساعة 08:00 صباحاً 🕒
+                  <span className="text-xs font-extrabold text-emerald-950">نظام التناوب اليومي للطلمبات المرشحة (٢٤ ساعة)</span>
+                  <span className="text-[10px] font-bold bg-emerald-100/80 text-emerald-800 px-2 py-0.5 rounded border border-emerald-200">
+                    تبديل آلي يومياً الساعة ٠٨:٠٠ ص
                   </span>
                 </div>
-                <p className="text-xs text-text-dim mt-1">
-                  الطلمبة المرشحة العاملة حالياً: <strong className="text-brand-green">{activeFilteredPump ? activeFilteredPump.name : 'لا توجد طلمبة تعمل'}</strong>
+                <p className="text-[11px] text-slate-700 mt-0.5">
+                  العاملة حالياً: <strong className="text-emerald-700">{activeFilteredPump ? activeFilteredPump.name : 'لا توجد طلمبة تعمل'}</strong>
                   {validFilteredPumps.length > 1 && nextFilteredPump && (
-                    <span className="mr-3">| الطلمبة التالية في التناوب: <strong className="text-brand-green underline">{nextFilteredPump.name}</strong></span>
+                    <span className="mr-2.5 text-slate-600">· التالية في التناوب: <strong className="text-sky-700 underline">{nextFilteredPump.name}</strong></span>
                   )}
                 </p>
               </div>
             </div>
 
-            <button
-              onClick={async () => {
-                const res = await rotatePumpsForType(selectedStationId, 'filtered');
-                if (res.success) {
-                  (window as any).logUserActivity?.('update', 'تشغيل الطلمبات المرشحة', `تبديل يدوياً بالتناوب إلى: ${res.nextPumpName}`);
-                } else {
-                  alert(res.message);
-                }
-              }}
-              className="btn bg-brand-green/20 hover:bg-brand-green/30 text-brand-green border border-brand-green/40 flex items-center gap-2 text-xs font-bold px-3.5 py-2 rounded-lg cursor-pointer transition-all"
-            >
-              <RefreshCw className="w-3.5 h-3.5" />
-              تبديل الطلمبة المرشحة الآن بالتناوب
-            </button>
+            {canRotate && (
+              <button
+                onClick={async () => {
+                  const res = await rotatePumpsForType(selectedStationId, 'filtered');
+                  if (res.success) {
+                    (window as any).logUserActivity?.('update', 'تشغيل الطلمبات المرشحة', `تبديل يدوياً بالتناوب إلى: ${res.nextPumpName}`);
+                  } else {
+                    setErrorMessage(res.message || 'تعذر تبديل الطلمبة');
+                  }
+                }}
+                className="btn bg-emerald-600 hover:bg-emerald-700 text-white flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-lg cursor-pointer transition-colors whitespace-nowrap shadow-2xs"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                تبديل الطلمبة بالتناوب
+              </button>
+            )}
           </div>
         );
       })()}
 
-      <div className="flex flex-wrap gap-3 mb-6 no-print" dir="rtl">
-        <button onClick={handleAddPump} className="btn bg-brand-cyan text-[#0d2530] flex items-center gap-2 text-sm font-bold px-4 py-2 rounded-md cursor-pointer"><Plus className="w-4 h-4" /> إضافة طلمبة مرشحة جديدة</button>
-        <button onClick={handleExportDailySheetCsv} className="btn bg-brand-green text-[#072412] flex items-center gap-2 text-sm font-bold px-4 py-2 rounded-md cursor-pointer"><Download className="w-4 h-4" /> تصدير مخطط التشغيل اليومي (CSV)</button>
-        <button onClick={handleExportCsv} className="btn bg-panel-alt border border-border-custom text-text-main flex items-center gap-2 text-sm font-bold px-4 py-2 rounded-md cursor-pointer"><Download className="w-4 h-4 text-brand-amber" /> تصدير سجل أحداث التشغيل (CSV)</button>
-      </div>
-
-      <main className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4 mb-10 no-print" dir="rtl">
-        {pumps.map((pump) => {
-          const isRunning = pump.status === 'running';
-          const lastEvent = events.filter(e => e.pumpId === pump.id)[0];
-          return (
-            <div key={pump.id} id={`filtered-pump-card-${pump.id}`} className="card bg-gradient-to-b from-panel to-panel-alt border border-border-custom rounded-xl p-3.5 relative shadow-lg overflow-hidden flex flex-col justify-between">
-              <div>
-                <div className="flex items-center justify-between mb-3">
-                  <div className="flex items-center gap-2">
-                    <span className={`w-2.5 h-2.5 rounded-full ${isRunning ? 'bg-brand-green shadow-[0_0_8px_1px_rgba(82,193,122,0.6)]' : 'bg-gray-500'}`}></span>
-                    <input type="text" value={pump.name} onChange={(e) => handleRenamePump(pump.id, e.target.value)} className="pump-name bg-transparent font-black text-text-main text-sm outline-none w-24" />
-                  </div>
-                  <span className={`text-[9px] font-black px-1.5 py-0.5 rounded ${isRunning ? 'bg-brand-green/10 text-brand-green' : 'bg-text-dim/10 text-text-dim'}`}>
-                    {isRunning ? 'تعمل' : 'متوقفة'}
-                  </span>
-                </div>
-
-                <div className="mb-3 bg-panel-alt/50 p-2 rounded-lg border border-border-custom/30">
-                  <div className="text-[9px] text-text-dim font-bold tracking-wider mb-1">عداد التشغيل:</div>
-                  {renderOdometer(getPumpLiveSeconds(pump), true)}
-                </div>
-
-                <div className="grid grid-cols-3 gap-1 text-[11px] text-center mb-1">
-                  <div className="p-1 bg-panel/30 border border-border-custom/20 rounded-lg flex flex-col justify-between">
-                    <span className="text-[8px] text-text-dim block">التصرف</span>
-                    <div className="flex items-center justify-center gap-0.5 mt-0.5">
-                      <input
-                        type="number"
-                        step="any"
-                        value={pump.discharge ?? ''}
-                        placeholder="-"
-                        title="انقر لتعديل التصرف"
-                        onChange={async (e) => {
-                          const val = e.target.value === '' ? null : parseFloat(e.target.value);
-                          await updateDoc(doc(db, 'stations', selectedStationId, 'filteredPumps', pump.id), { discharge: val });
-                          (window as any).logUserActivity?.('edit', 'تغيير مواصفات طلمبة مرشحة', `تعديل تصرف طلمبة مرشحة (${pump.name}) إلى: ${val !== null ? `${val} ل/ث` : 'فارغ'}`);
-                        }}
-                        className="w-10 bg-transparent text-text-main text-center text-[11px] font-black outline-none border-b border-border-custom/30 focus:border-brand-blue"
-                      />
-                      <span className="text-text-dim text-[8px] block">ل/ث</span>
-                    </div>
-                  </div>
-
-                  <div className="p-1 bg-panel/30 border border-border-custom/20 rounded-lg flex flex-col justify-between">
-                    <span className="text-[8px] text-text-dim block">الضغط</span>
-                    <div className="flex items-center justify-center gap-0.5 mt-0.5">
-                      <input
-                        type="number"
-                        step="any"
-                        value={pump.pressure ?? ''}
-                        placeholder="-"
-                        title="انقر لتعديل الضغط"
-                        onChange={async (e) => {
-                          const val = e.target.value === '' ? null : parseFloat(e.target.value);
-                          await updateDoc(doc(db, 'stations', selectedStationId, 'filteredPumps', pump.id), { pressure: val });
-                          (window as any).logUserActivity?.('edit', 'تغيير مواصفات طلمبة مرشحة', `تعديل ضغط طلمبة مرشحة (${pump.name}) إلى: ${val !== null ? `${val} بار` : 'فارغ'}`);
-                        }}
-                        className="w-10 bg-transparent text-text-main text-center text-[11px] font-black outline-none border-b border-border-custom/30 focus:border-brand-blue"
-                      />
-                      <span className="text-text-dim text-[8px] block">بار</span>
-                    </div>
-                  </div>
-
-                  <div className="p-1 bg-panel/30 border border-border-custom/20 rounded-lg flex flex-col justify-between">
-                    <span className="text-[8px] text-text-dim block">الأمبير</span>
-                    <div className="flex items-center justify-center gap-0.5 mt-0.5">
-                      <input
-                        type="number"
-                        step="any"
-                        value={pump.amperage ?? ''}
-                        placeholder="-"
-                        title="انقر لتعديل الأمبير"
-                        onChange={async (e) => {
-                          const val = e.target.value === '' ? null : parseFloat(e.target.value);
-                          await updateDoc(doc(db, 'stations', selectedStationId, 'filteredPumps', pump.id), { amperage: val });
-                          (window as any).logUserActivity?.('edit', 'تغيير مواصفات طلمبة مرشحة', `تعديل أمبير طلمبة مرشحة (${pump.name}) إلى: ${val !== null ? `${val} أمبير` : 'فارغ'}`);
-                        }}
-                        className="w-10 bg-transparent text-text-main text-center text-[11px] font-black outline-none border-b border-border-custom/30 focus:border-brand-blue"
-                      />
-                      <span className="text-text-dim text-[8px] block">أمبير</span>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              <div className="flex justify-between items-center gap-2 mt-3 border-t border-border-custom/20 pt-2.5">
-                <div className="text-[9px] text-text-dim max-w-[100px] truncate leading-tight">
-                  {lastEvent ? `${lastEvent.type === 'start' ? 'بدأ: ' : 'إيقاف: '} ${formatDateTime(lastEvent.timestamp)}` : 'لا أحداث'}
-                </div>
-                <div className="flex gap-1 shrink-0">
-                  <button onClick={() => handleTogglePump(pump.id)} className={`btn px-2.5 py-1 text-[10px] font-black rounded-md flex items-center gap-1 cursor-pointer ${isRunning ? 'bg-brand-red text-[#380a0a]' : 'bg-brand-green text-[#08301a]'}`}>{isRunning ? 'إيقاف' : 'تشغيل'}</button>
-                  <button onClick={() => handleDeletePump(pump.id, pump.name)} className="p-1 text-text-dim hover:text-brand-red cursor-pointer"><Trash2 className="w-3.5 h-3.5" /></button>
-                </div>
-              </div>
+      {/* Filtered Pumps Grid Section */}
+      <section className="bg-gradient-to-b from-sky-50/40 via-white to-white border border-sky-200/80 rounded-xl p-3.5 shadow-2xs no-print">
+        <div className="flex flex-wrap items-center justify-between gap-2.5 mb-3 pb-2.5 border-b border-sky-100">
+          <div className="flex items-center gap-2">
+            <div className="p-2 bg-sky-700 text-white rounded-lg shadow-2xs">
+              <Filter className="w-4 h-4" />
             </div>
-          );
-        })}
-      </main>
-
-      <div dir="rtl">
-        <AnalyticsDashboard pumps={pumps} events={events} dailySheet={dailySheet} selectedDate={selectedDate} getPumpActiveMinutesInInterval={getPumpActiveMinutesInInterval} getPumpDisplayValues={getPumpDisplayValues} getRowTotalFlow={getRowTotalFlow} getRowTotalAmps={getRowTotalAmps} />
-      </div>
-
-      {/* 24-Hour Table Grid */}
-      <section className="bg-panel/40 border border-border-custom rounded-xl p-5 mb-8" id="filteredHourlySection" dir="rtl">
-        <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-4 border-b border-border-custom/50 pb-4 mb-5 no-print">
-          <div>
-            <h2 className="text-base font-extrabold text-text-main flex items-center gap-2">
-              <Calendar className="w-5 h-5 text-brand-cyan" />
-              مخطط وبيان التشغيل اليومي للطلمبات المرشحة (٢٤ ساعة)
-            </h2>
-            <p className="text-text-dim text-xs mt-0.5">جدول التشغيل التفصيلي لتسجيل الأحمال والتدفقات والملاحظات ساعة بساعة</p>
+            <div>
+              <div className="flex items-center gap-2">
+                <h2 className="text-sm font-extrabold text-slate-900">قسم الطلمبات المرشحة</h2>
+                <span className="text-[10px] bg-sky-100 text-sky-800 border border-sky-200 px-1.5 py-0.5 rounded font-bold tabular-nums">{pumps.length} طلمبة</span>
+              </div>
+              <p className="text-[11px] text-slate-500">متابعة وتشغيل طلمبات دفع المياه المرشحة للشبكة</p>
+            </div>
           </div>
-          <div className="flex items-center gap-3">
-            <button onClick={handleAutoFillFromEvents} className="btn bg-brand-cyan/15 border border-brand-cyan/30 text-brand-cyan text-xs font-bold px-3 py-1.5 rounded-md">تعبئة الساعات المتوقفة</button>
-            <button onClick={handleExportPDF} className="btn bg-brand-green/15 border border-brand-green/30 text-brand-green text-xs font-bold px-3 py-1.5 rounded-md">تصدير PDF</button>
-            <input type="date" value={selectedDate} onChange={(e) => setSelectedDate(e.target.value || getTodayStr())} className="bg-panel-alt border border-border-custom text-text-main px-3 py-1.5 rounded-md text-xs outline-none focus:ring-1 focus:ring-brand-blue" />
+
+          <div className="flex flex-wrap items-center gap-2">
+            {canAddDelete && (
+              <button onClick={handleAddPump} className="btn bg-sky-700 hover:bg-sky-800 text-white flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-lg cursor-pointer transition-colors">
+                <Plus className="w-3.5 h-3.5" /> إضافة طلمبة مرشحة
+              </button>
+            )}
+            {canExport && (
+              <>
+                <button onClick={handleExportDailySheetCsv} className="btn bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-300 flex items-center gap-1.5 text-xs font-bold px-2.5 py-1.5 rounded-lg cursor-pointer">
+                  <Download className="w-3.5 h-3.5" /> مخطط اليوم (CSV)
+                </button>
+                <button onClick={handleExportCsv} className="btn bg-slate-50 hover:bg-slate-100 border border-slate-300 text-slate-700 flex items-center gap-1.5 text-xs font-bold px-2.5 py-1.5 rounded-lg cursor-pointer">
+                  <Download className="w-3.5 h-3.5 text-amber-600" /> الأحداث (CSV)
+                </button>
+              </>
+            )}
           </div>
         </div>
 
-        <div className="overflow-x-auto rounded-lg border border-border-custom" dir="rtl">
-          <table className="w-full text-xs text-center border-collapse">
-            <thead className="bg-[#dbe8fb] text-[#0a1c3d] border-b-2 border-black font-sans select-none">
-              <tr className="border-b border-black">
-                <th rowSpan={3} className="p-2 border-l border-black text-center align-middle font-black text-xs min-w-[80px] sticky right-0 bg-[#dbe8fb] z-20">
+        <main className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-2.5">
+          {pumps.map((pump) => {
+            const isRunning = pump.status === 'running';
+            const lastEvent = events.filter(e => e.pumpId === pump.id)[0];
+            return (
+              <div
+                key={pump.id}
+                id={`filtered-pump-card-${pump.id}`}
+                className={`border rounded-xl p-3 flex flex-col justify-between transition-all ${
+                  isRunning
+                    ? 'bg-gradient-to-b from-emerald-50/90 via-white to-white border-emerald-300 border-t-[3px] border-t-emerald-600 shadow-xs'
+                    : 'bg-gradient-to-b from-slate-100/75 via-white to-white border-slate-200 border-t-[3px] border-t-slate-400 hover:border-slate-300 shadow-2xs'
+                }`}
+              >
+                <div>
+                  <div className="flex items-center justify-between mb-2">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span className={`w-2 h-2 rounded-full shrink-0 ${isRunning ? 'bg-emerald-600' : 'bg-slate-400'}`}></span>
+                      <input type="text" readOnly={!canEditSpecs} value={pump.name} onChange={(e) => handleRenamePump(pump.id, e.target.value)} className="pump-name bg-transparent font-extrabold text-slate-900 text-xs outline-none w-28 truncate focus:border-b focus:border-sky-600" />
+                    </div>
+                    <span className={`text-[10px] font-bold px-2 py-0.5 rounded border ${
+                      isRunning
+                        ? 'bg-emerald-600 text-white border-emerald-700'
+                        : 'bg-slate-200/80 text-slate-700 border-slate-300/70'
+                    }`}>
+                      {isRunning ? 'تعمل' : 'متوقفة'}
+                    </span>
+                  </div>
+
+                  <div className={`mb-2 p-1.5 rounded-lg border flex items-center justify-between gap-2 ${
+                    isRunning ? 'bg-white border-emerald-200/80' : 'bg-white border-slate-200'
+                  }`}>
+                    <span className="text-[10px] text-slate-600 font-bold">التشغيل:</span>
+                    {renderOdometer(getPumpLiveSeconds(pump), true)}
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-1 text-[11px] text-center mb-1">
+                    <div className={`p-1 bg-white border rounded flex flex-col justify-between ${isRunning ? 'border-emerald-200/80' : 'border-slate-200'}`}>
+                      <span className="text-[9px] text-slate-500 font-semibold block">التصرف</span>
+                      <div className="flex items-center justify-center gap-0.5">
+                        <input
+                          type="number"
+                          step="any"
+                          readOnly={!canEditSpecs}
+                          value={pump.discharge ?? ''}
+                          placeholder="-"
+                          title={canEditSpecs ? "انقر لتعديل التصرف" : "عرض فقط"}
+                          onChange={async (e) => {
+                            if (!canEditSpecs) return;
+                            const val = e.target.value === '' ? null : parseFloat(e.target.value);
+                            await updateDoc(doc(db, 'stations', selectedStationId, 'filteredPumps', pump.id), { discharge: val });
+                            (window as any).logUserActivity?.('edit', 'تغيير مواصفات طلمبة مرشحة', `تعديل تصرف طلمبة مرشحة (${pump.name}) إلى: ${val !== null ? `${val} ل/ث` : 'فارغ'}`);
+                          }}
+                          className="w-9 bg-transparent text-slate-900 text-center text-[11px] font-bold tabular-nums outline-none border-b border-slate-300 focus:border-sky-600"
+                        />
+                        <span className="text-slate-500 text-[9px]">ل/ث</span>
+                      </div>
+                    </div>
+
+                    <div className={`p-1 bg-white border rounded flex flex-col justify-between ${isRunning ? 'border-emerald-200/80' : 'border-slate-200'}`}>
+                      <span className="text-[9px] text-slate-500 font-semibold block">الضغط</span>
+                      <div className="flex items-center justify-center gap-0.5">
+                        <input
+                          type="number"
+                          step="any"
+                          readOnly={!canEditSpecs}
+                          value={pump.pressure ?? ''}
+                          placeholder="-"
+                          title={canEditSpecs ? "انقر لتعديل الضغط" : "عرض فقط"}
+                          onChange={async (e) => {
+                            if (!canEditSpecs) return;
+                            const val = e.target.value === '' ? null : parseFloat(e.target.value);
+                            await updateDoc(doc(db, 'stations', selectedStationId, 'filteredPumps', pump.id), { pressure: val });
+                            (window as any).logUserActivity?.('edit', 'تغيير مواصفات طلمبة مرشحة', `تعديل ضغط طلمبة مرشحة (${pump.name}) إلى: ${val !== null ? `${val} بار` : 'فارغ'}`);
+                          }}
+                          className="w-9 bg-transparent text-slate-900 text-center text-[11px] font-bold tabular-nums outline-none border-b border-slate-300 focus:border-sky-600"
+                        />
+                        <span className="text-slate-500 text-[9px]">بار</span>
+                      </div>
+                    </div>
+
+                    <div className={`p-1 bg-white border rounded flex flex-col justify-between ${isRunning ? 'border-emerald-200/80' : 'border-slate-200'}`}>
+                      <span className="text-[9px] text-slate-500 font-semibold block">الأمبير</span>
+                      <div className="flex items-center justify-center gap-0.5">
+                        <input
+                          type="number"
+                          step="any"
+                          readOnly={!canEditSpecs}
+                          value={pump.amperage ?? ''}
+                          placeholder="-"
+                          title={canEditSpecs ? "انقر لتعديل الأمبير" : "عرض فقط"}
+                          onChange={async (e) => {
+                            if (!canEditSpecs) return;
+                            const val = e.target.value === '' ? null : parseFloat(e.target.value);
+                            await updateDoc(doc(db, 'stations', selectedStationId, 'filteredPumps', pump.id), { amperage: val });
+                            (window as any).logUserActivity?.('edit', 'تغيير مواصفات طلمبة مرشحة', `تعديل أمبير طلمبة مرشحة (${pump.name}) إلى: ${val !== null ? `${val} أمبير` : 'فارغ'}`);
+                          }}
+                          className="w-9 bg-transparent text-slate-900 text-center text-[11px] font-bold tabular-nums outline-none border-b border-slate-300 focus:border-sky-600"
+                        />
+                        <span className="text-slate-500 text-[9px]">أ</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <div className={`flex justify-between items-center gap-1.5 mt-2 border-t pt-2 ${isRunning ? 'border-emerald-200/60' : 'border-slate-200/70'}`}>
+                  <div className="text-[9px] text-slate-500 max-w-[115px] truncate">
+                    {lastEvent ? `${lastEvent.type === 'start' ? 'بدأ: ' : 'إيقاف: '} ${formatDateTime(lastEvent.timestamp)}` : 'لا أحداث'}
+                  </div>
+                  <div className="flex gap-1 shrink-0">
+                    {canTogglePumps && (
+                      <button onClick={() => handleTogglePump(pump.id)} className={`px-2.5 py-1 text-[10px] font-bold rounded flex items-center gap-1 cursor-pointer transition-colors ${isRunning ? 'bg-red-600 hover:bg-red-700 text-white' : 'bg-emerald-600 hover:bg-emerald-700 text-white'}`}>
+                        {isRunning ? 'إيقاف' : 'تشغيل'}
+                      </button>
+                    )}
+                    {canAddDelete && (
+                      <button onClick={() => handleDeletePump(pump.id, pump.name)} className="p-1 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded cursor-pointer transition-colors"><Trash2 className="w-3.5 h-3.5" /></button>
+                    )}
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </main>
+      </section>
+
+      <AnalyticsDashboard pumps={pumps} events={events} dailySheet={dailySheet} selectedDate={selectedDate} getPumpActiveMinutesInInterval={getPumpActiveMinutesInInterval} getPumpDisplayValues={getPumpDisplayValues} getRowTotalFlow={getRowTotalFlow} getRowTotalAmps={getRowTotalAmps} />
+
+      {/* 24-Hour Table Grid */}
+      <section className="bg-white border border-slate-200 rounded-xl p-3.5 shadow-2xs" id="filteredHourlySection">
+        <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-2 border-b border-slate-100 pb-2.5 mb-3 no-print">
+          <div>
+            <h2 className="text-sm font-extrabold text-slate-900 flex items-center gap-1.5">
+              <Calendar className="w-4 h-4 text-sky-700" />
+              مخطط التشغيل اليومي للطلمبات المرشحة (٢٤ ساعة)
+            </h2>
+            <p className="text-slate-500 text-[11px]">جدول التشغيل التفصيلي لتسجيل الأحمال والتدفقات والملاحظات ساعة بساعة</p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {canEditSheets && (
+              <button onClick={handleAutoFillFromEvents} className="btn bg-sky-50 hover:bg-sky-100 border border-sky-200 text-sky-800 text-[11px] font-bold px-2.5 py-1 rounded-md cursor-pointer">تعبئة الساعات المتوقفة</button>
+            )}
+            {canExport && (
+              <button onClick={handleExportPDF} className="btn bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 text-[11px] font-bold px-2.5 py-1 rounded-md cursor-pointer">تصدير PDF</button>
+            )}
+            <input type="date" value={selectedDate} onChange={(e) => setSelectedDate(e.target.value || getTodayStr())} className="bg-slate-50 border border-slate-300 text-slate-900 px-2.5 py-1 rounded-md text-[11px] font-bold outline-none focus:border-sky-600" />
+          </div>
+        </div>
+
+        <div className="overflow-x-auto rounded-lg border border-slate-300" dir="rtl">
+          <table className="w-full text-[11px] text-center border-collapse tabular-nums">
+            <thead className="bg-sky-50 text-slate-900 border-b border-slate-300 font-sans select-none">
+              <tr className="border-b border-slate-300">
+                <th rowSpan={3} className="p-1.5 border-l border-slate-300 text-center align-middle font-extrabold text-[11px] min-w-[72px] sticky right-0 bg-sky-50 z-20">
                   الساعة
                 </th>
-                <th rowSpan={3} className="p-2 border-l border-black text-center align-middle font-black text-xs min-w-[120px]">
+                <th rowSpan={3} className="p-1.5 border-l border-slate-300 text-center align-middle font-extrabold text-[11px] min-w-[100px]">
                   التصرف الكلي (ل/ث)
                 </th>
-                <th colSpan={4} className="p-2 border-l border-black text-center align-middle font-black text-xs">
+                <th colSpan={4} className="p-1.5 border-l border-slate-300 text-center align-middle font-extrabold text-[11px]">
                   اللوحة الكهربية
                 </th>
                 {pumps.map((pump) => (
-                  <th key={pump.id} colSpan={2} className="p-2 border-l border-black text-center align-middle font-black text-xs min-w-[150px]">
-                    <div className="flex items-center gap-1 font-black justify-center">
-                      <span>{pump.name}</span>
-                    </div>
-                    <div className="flex flex-wrap justify-center items-center gap-x-1.5 text-[9.5px] text-[#233a5e] font-extrabold mt-0.5">
-                      {pump.discharge !== undefined && pump.discharge !== null && <span>({pump.discharge} لتر/ث)</span>}
+                  <th key={pump.id} colSpan={2} className="p-1.5 border-l border-slate-300 text-center align-middle font-extrabold text-[11px] min-w-[130px]">
+                    <div className="font-extrabold">{pump.name}</div>
+                    <div className="flex flex-wrap justify-center items-center gap-x-1.5 text-[9.5px] text-sky-800 font-bold mt-0.5">
+                      {pump.discharge !== undefined && pump.discharge !== null && <span>({pump.discharge} ل/ث)</span>}
                       {pump.pressure !== undefined && pump.pressure !== null && <span>({pump.pressure} بار)</span>}
                       {pump.amperage !== undefined && pump.amperage !== null && <span>({pump.amperage} أ)</span>}
                     </div>
                   </th>
                 ))}
                 {pumps.length === 0 && (
-                  <th colSpan={2} className="p-2 border-l border-black text-center align-middle font-black text-xs min-w-[150px] italic text-[#7f1d1d]">
-                    لا توجد طلمبات مرشحة مضافة بعد
+                  <th colSpan={2} className="p-1.5 border-l border-slate-300 text-center align-middle font-bold text-[11px] min-w-[130px] text-red-700">
+                    لا توجد طلمبات مرشحة مضافة
                   </th>
                 )}
-                <th rowSpan={3} className="p-2 text-center align-middle font-black text-xs min-w-[220px]">
+                <th rowSpan={3} className="p-1.5 text-center align-middle font-extrabold text-[11px] min-w-[180px]">
                   ملاحظات التشغيل
                 </th>
               </tr>
-              <tr className="border-b border-black">
-                <th rowSpan={2} className="p-1 border-l border-black text-center align-middle font-black text-[10px] min-w-[70px]">فولت (V)</th>
-                <th colSpan={3} className="p-1 border-l border-black text-center align-middle font-black text-[10px]">الامبيـــــر</th>
+              <tr className="border-b border-slate-300">
+                <th rowSpan={2} className="p-1 border-l border-slate-300 text-center align-middle font-bold text-[10px] min-w-[60px]">فولت (V)</th>
+                <th colSpan={3} className="p-1 border-l border-slate-300 text-center align-middle font-bold text-[10px]">الأمبير</th>
                 {pumps.map((pump) => (
                   <Fragment key={pump.id}>
-                    <th rowSpan={2} className="p-1 border-l border-black text-center align-middle font-black text-[10px] min-w-[75px]">تصرف (ل/ث)</th>
-                    <th rowSpan={2} className="p-1 border-l border-black text-center align-middle font-black text-[10px] min-w-[75px]">أمبير (A)</th>
+                    <th rowSpan={2} className="p-1 border-l border-slate-300 text-center align-middle font-bold text-[10px] min-w-[65px]">تصرف (ل/ث)</th>
+                    <th rowSpan={2} className="p-1 border-l border-slate-300 text-center align-middle font-bold text-[10px] min-w-[65px]">أمبير (A)</th>
                   </Fragment>
                 ))}
                 {pumps.length === 0 && (
                   <>
-                    <th rowSpan={2} className="p-1 border-l border-black text-center align-middle font-black text-[10px] min-w-[75px] opacity-50">-</th>
-                    <th rowSpan={2} className="p-1 border-l border-black text-center align-middle font-black text-[10px] min-w-[75px] opacity-50">-</th>
+                    <th rowSpan={2} className="p-1 border-l border-slate-300 text-center align-middle font-bold text-[10px] min-w-[65px] opacity-50">-</th>
+                    <th rowSpan={2} className="p-1 border-l border-slate-300 text-center align-middle font-bold text-[10px] min-w-[65px] opacity-50">-</th>
                   </>
                 )}
               </tr>
-              <tr className="border-b border-black">
-                <th className="p-1 border-l border-black text-center align-middle font-black text-[9px] min-w-[50px]">وجه (1)</th>
-                <th className="p-1 border-l border-black text-center align-middle font-black text-[9px] min-w-[50px]">وجه (2)</th>
-                <th className="p-1 border-l border-black text-center align-middle font-black text-[9px] min-w-[50px]">وجه (3)</th>
+              <tr className="border-b border-slate-300">
+                <th className="p-1 border-l border-slate-300 text-center align-middle font-bold text-[9px] min-w-[44px]">وجه ١</th>
+                <th className="p-1 border-l border-slate-300 text-center align-middle font-bold text-[9px] min-w-[44px]">وجه ٢</th>
+                <th className="p-1 border-l border-slate-300 text-center align-middle font-bold text-[9px] min-w-[44px]">وجه ٣</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-border-custom/50">
-              {dailySheet?.rows.map((row, rowIndex) => {
-                return (
-                  <tr key={rowIndex} className="hover:bg-white/[0.02] transition-colors h-9">
-                    <td className="p-1.5 border-l border-border-custom text-center font-bold text-brand-blue bg-panel-alt/90 text-[11px] select-none sticky right-0 z-10">
-                      {row.hourLabel}
-                    </td>
-                    <td className="p-0 border-l border-border-custom h-9 text-center bg-panel-alt/25 text-brand-blue font-black text-xs">
-                      <div className="w-full h-full flex items-center justify-center">
-                        {getRowTotalFlow(row)}
-                      </div>
-                    </td>
-                    <td className="p-0 border-l border-border-custom h-9">
-                      <EditableCell value={row.voltage} onChange={(val) => handleCellChange(rowIndex, 'voltage', val)} placeholder="-" />
-                    </td>
-                    <td className="p-0 border-l border-border-custom h-9 text-center bg-panel-alt/10 text-brand-amber font-black text-xs">
-                      <div className="w-full h-full flex items-center justify-center">{getRowTotalAmps(row)}</div>
-                    </td>
-                    <td className="p-0 border-l border-border-custom h-9 text-center bg-panel-alt/10 text-brand-amber font-black text-xs">
-                      <div className="w-full h-full flex items-center justify-center">{getRowTotalAmps(row)}</div>
-                    </td>
-                    <td className="p-0 border-l border-border-custom h-9 text-center bg-panel-alt/10 text-brand-amber font-black text-xs">
-                      <div className="w-full h-full flex items-center justify-center">{getRowTotalAmps(row)}</div>
-                    </td>
-                    {pumps.map((pump) => {
-                      const { flow, amps, activeMins, wasRunning } = getPumpDisplayValues(row, pump);
-                      const cellBg = wasRunning ? 'bg-[#5b8def]/[0.08] border-b-2 border-b-brand-blue/30' : '';
-                      const cellTitle = wasRunning
-                        ? `⏱️ الطلمبة مسجل تشغيلها لمدة ${activeMins} دقيقة خلال هذه الساعة`
-                        : `⏱️ الطلمبة كانت متوقفة خلال هذه الساعة`;
-                      return (
-                        <Fragment key={pump.id}>
-                          <td className={`p-0 border-l border-border-custom h-9 relative transition-all duration-300 ${cellBg}`} title={cellTitle}>
-                            <EditableCell value={flow} onChange={(val) => handlePumpCellChange(rowIndex, pump.id, 'flow', val)} placeholder="-" />
-                            {wasRunning && <span className="absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-brand-blue animate-pulse" title={`تشغيل: ${activeMins} دقيقة`} />}
-                          </td>
-                          <td className={`p-0 border-l border-border-custom h-9 relative transition-all duration-300 ${cellBg}`} title={cellTitle}>
-                            <EditableCell value={amps} onChange={(val) => handlePumpCellChange(rowIndex, pump.id, 'amps', val)} placeholder="-" />
-                            {wasRunning && <span className="absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-brand-blue animate-pulse" title={`تشغيل: ${activeMins} دقيقة`} />}
-                          </td>
-                        </Fragment>
-                      );
-                    })}
-                    {pumps.length === 0 && (
-                      <>
-                        <td className="p-0 border-l border-border-custom h-9 bg-panel/20 text-text-dim text-center">-</td>
-                        <td className="p-0 border-l border-border-custom h-9 bg-panel/20 text-text-dim text-center">-</td>
-                      </>
-                    )}
-                    <td className="p-0 h-9">
-                      <EditableCell value={row.notes} onChange={(val) => handleCellChange(rowIndex, 'notes', val)} placeholder="أضف ملاحظات..." className="text-right px-2" />
-                    </td>
-                  </tr>
-                );
-              })}
+            <tbody className="divide-y divide-slate-200 bg-white">
+              {dailySheet?.rows.map((row, rowIndex) => (
+                <tr key={rowIndex} className="hover:bg-slate-50 transition-colors h-8">
+                  <td className="px-1.5 py-1 border-l border-slate-200 text-center font-bold text-sky-800 bg-slate-50 text-[11px] select-none sticky right-0 z-10">
+                    {row.hourLabel}
+                  </td>
+                  <td className="p-0 border-l border-slate-200 h-8 text-center bg-sky-50/40 text-sky-800 font-extrabold text-[11px]">
+                    <div className="w-full h-full flex items-center justify-center">{getRowTotalFlow(row)}</div>
+                  </td>
+                  <td className="p-0 border-l border-slate-200 h-8">
+                    <EditableCell readOnly={!canEditSheets} value={row.voltage} onChange={(val) => handleCellChange(rowIndex, 'voltage', val)} placeholder="-" />
+                  </td>
+                  <td className="p-0 border-l border-slate-200 h-8 text-center bg-amber-50/30 text-amber-800 font-bold text-[11px]">
+                    <div className="w-full h-full flex items-center justify-center">{getRowTotalAmps(row)}</div>
+                  </td>
+                  <td className="p-0 border-l border-slate-200 h-8 text-center bg-amber-50/30 text-amber-800 font-bold text-[11px]">
+                    <div className="w-full h-full flex items-center justify-center">{getRowTotalAmps(row)}</div>
+                  </td>
+                  <td className="p-0 border-l border-slate-200 h-8 text-center bg-amber-50/30 text-amber-800 font-bold text-[11px]">
+                    <div className="w-full h-full flex items-center justify-center">{getRowTotalAmps(row)}</div>
+                  </td>
+                  {pumps.map((pump) => {
+                    const { flow, amps, activeMins, wasRunning } = getPumpDisplayValues(row, pump);
+                    const cellBg = wasRunning ? 'bg-sky-50/70 border-b-2 border-b-sky-300' : '';
+                    const cellTitle = wasRunning
+                      ? `الطلمبة مسجل تشغيلها لمدة ${activeMins} دقيقة خلال هذه الساعة`
+                      : `الطلمبة كانت متوقفة خلال هذه الساعة`;
+                    return (
+                      <Fragment key={pump.id}>
+                        <td className={`p-0 border-l border-slate-200 h-8 relative ${cellBg}`} title={cellTitle}>
+                          <EditableCell readOnly={!canEditSheets} value={flow} onChange={(val) => handlePumpCellChange(rowIndex, pump.id, 'flow', val)} placeholder="-" />
+                          {wasRunning && <span className="absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-sky-600" title={`تشغيل: ${activeMins} دقيقة`} />}
+                        </td>
+                        <td className={`p-0 border-l border-slate-200 h-8 relative ${cellBg}`} title={cellTitle}>
+                          <EditableCell readOnly={!canEditSheets} value={amps} onChange={(val) => handlePumpCellChange(rowIndex, pump.id, 'amps', val)} placeholder="-" />
+                          {wasRunning && <span className="absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-sky-600" title={`تشغيل: ${activeMins} دقيقة`} />}
+                        </td>
+                      </Fragment>
+                    );
+                  })}
+                  {pumps.length === 0 && (
+                    <>
+                      <td className="p-0 border-l border-slate-200 h-8 bg-slate-50 text-slate-400 text-center">-</td>
+                      <td className="p-0 border-l border-slate-200 h-8 bg-slate-50 text-slate-400 text-center">-</td>
+                    </>
+                  )}
+                  <td className="p-0 h-8">
+                    <EditableCell readOnly={!canEditSheets} value={row.notes} onChange={(val) => handleCellChange(rowIndex, 'notes', val)} placeholder="أضف ملاحظات..." className="text-right px-2" />
+                  </td>
+                </tr>
+              ))}
               {(!dailySheet || dailySheet.rows.length === 0) && (
                 <tr>
-                  <td colSpan={7 + (pumps.length > 0 ? pumps.length * 2 : 2)} className="py-8 text-center text-text-dim text-xs">جاري تحميل مخطط التشغيل اليومي...</td>
+                  <td colSpan={7 + (pumps.length > 0 ? pumps.length * 2 : 2)} className="py-6 text-center text-slate-500 text-xs">جاري تحميل مخطط التشغيل اليومي...</td>
                 </tr>
               )}
             </tbody>
@@ -1054,47 +1133,65 @@ export function FilteredPumpsTab({
       </section>
 
       {/* Events Log List */}
-      <section className="bg-panel/40 border border-border-custom rounded-xl p-5 no-print" id="filteredEventsSection" dir="rtl">
-        <div className="border-b border-border-custom/50 pb-4 mb-5">
-          <h2 className="text-base font-extrabold text-text-main flex items-center gap-2"><Activity className="w-5 h-5 text-brand-cyan" /> سجل أحداث وعمليات الطلمبات المرشحة</h2>
+      <section className="bg-white border border-slate-200 rounded-xl p-3.5 shadow-2xs no-print" id="filteredEventsSection">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2.5 mb-3">
+          <h2 className="text-sm font-extrabold text-slate-900 flex items-center gap-1.5">
+            <Activity className="w-4 h-4 text-sky-700" />
+            سجل أحداث وعمليات الطلمبات المرشحة
+          </h2>
+          <div className="flex flex-wrap items-center gap-2">
+            <select value={filterPumpId} onChange={(e) => setFilterPumpId(e.target.value)} className="bg-slate-50 border border-slate-300 text-slate-900 px-2.5 py-1 rounded-md text-xs font-bold outline-none focus:border-sky-600">
+              <option value="all">كل الطلمبات المرشحة</option>
+              {pumps.map(p => (<option key={p.id} value={p.id}>{p.name}</option>))}
+            </select>
+            <input type="text" placeholder="البحث في الملاحظات أو المديرين..." value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} className="bg-slate-50 border border-slate-300 text-slate-900 px-2.5 py-1 rounded-md text-xs outline-none w-52 focus:border-sky-600" />
+          </div>
         </div>
-        <div className="flex flex-wrap gap-4 items-center mb-4">
-          <select value={filterPumpId} onChange={(e) => setFilterPumpId(e.target.value)} className="bg-panel border border-border-custom text-text-main p-1.5 rounded-md text-xs font-bold outline-none"><option value="all">كل الطلمبات المرشحة</option>{pumps.map(p => (<option key={p.id} value={p.id}>{p.name}</option>))}</select>
-          <input type="text" placeholder="البحث في الملاحظات أو المديرين..." value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} className="bg-panel border border-border-custom text-text-main px-3 py-1.5 rounded-md text-xs outline-none flex-1" />
-        </div>
-        <div className="overflow-x-auto rounded-lg border border-border-custom/80 bg-panel">
-          <table className="w-full text-xs text-right border-collapse">
+
+        <div className="overflow-x-auto rounded-lg border border-slate-200">
+          <table className="w-full text-[11px] text-right border-collapse">
             <thead>
-              <tr className="bg-panel-alt"><th className="py-3 px-4 font-bold text-text-dim">الطلمبة المرشحة</th><th className="py-3 px-4 font-bold text-text-dim text-center">الحدث</th><th className="py-3 px-4 font-bold text-text-dim">ساعة التشغيل</th><th className="py-3 px-4 font-bold text-text-dim">ساعة التوقف</th><th className="py-3 px-4 font-bold text-text-dim">اجمالي ساعات التشغيل</th><th className="py-3 px-4 font-bold text-text-dim">مشغل الوردية</th><th className="py-3 px-4 font-bold text-text-dim">ملاحظات فنية</th><th className="py-3 px-4 border-b border-border-custom w-12"></th></tr>
+              <tr className="bg-slate-50 border-b border-slate-200 text-slate-600">
+                <th className="py-2 px-3 font-bold">الطلمبة المرشحة</th>
+                <th className="py-2 px-3 font-bold text-center">الحدث</th>
+                <th className="py-2 px-3 font-bold">ساعة التشغيل</th>
+                <th className="py-2 px-3 font-bold">ساعة التوقف</th>
+                <th className="py-2 px-3 font-bold">إجمالي ساعات التشغيل</th>
+                <th className="py-2 px-3 font-bold">مشغل الوردية</th>
+                <th className="py-2 px-3 font-bold">ملاحظات فنية</th>
+                <th className="py-2 px-3 w-10"></th>
+              </tr>
             </thead>
-            <tbody>
+            <tbody className="divide-y divide-slate-100 bg-white">
               {filteredEvents.map((e) => {
                 const details = getEventDetails(e);
                 return (
-                  <tr key={e.id} className="border-b border-border-custom/40 last:border-none">
-                    <td className="py-3 px-4 font-bold text-text-main">{e.pumpName}</td>
-                    <td className="py-3 px-4 text-center">
-                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-black ${
-                        e.type === 'start' ? 'bg-brand-green/20 text-brand-green' : 
-                        e.type === 'stop' ? 'bg-brand-red/20 text-brand-red' : 
-                        e.type === 'add' ? 'bg-brand-cyan/20 text-brand-cyan' : 'bg-gray-700/20 text-gray-400'
+                  <tr key={e.id} className="hover:bg-slate-50 transition-colors">
+                    <td className="py-2 px-3 font-bold text-slate-900">{e.pumpName}</td>
+                    <td className="py-2 px-3 text-center">
+                      <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                        e.type === 'start' ? 'bg-emerald-100 text-emerald-800' :
+                        e.type === 'stop' ? 'bg-red-100 text-red-800' :
+                        e.type === 'add' ? 'bg-sky-100 text-sky-800' : 'bg-slate-100 text-slate-600'
                       }`}>
                         {e.type === 'start' ? 'تشغيل' : e.type === 'stop' ? 'إيقاف' : e.type === 'add' ? 'إضافة' : 'إزالة'}
                       </span>
                     </td>
-                    <td className="py-3 px-4 text-text-dim">{details.startTime}</td>
-                    <td className="py-3 px-4 text-text-dim">{details.stopTime}</td>
-                    <td className="py-3 px-4 text-text-main font-mono">{details.duration}</td>
-                    <td className="py-3 px-4 text-text-dim">{e.operator || '—'}</td>
-                    <td className="py-3 px-4 text-text-main max-w-[200px] truncate" title={e.note}>{e.note || '—'}</td>
-                    <td className="py-3 px-4 text-center">
-                      <button onClick={() => handleDeleteEvent(e.id)} className="text-text-dim hover:text-brand-red transition-colors"><Trash2 className="w-3.5 h-3.5" /></button>
+                    <td className="py-2 px-3 text-slate-700 tabular-nums">{details.startTime}</td>
+                    <td className="py-2 px-3 text-slate-700 tabular-nums">{details.stopTime}</td>
+                    <td className="py-2 px-3 text-slate-900 font-mono tabular-nums">{details.duration}</td>
+                    <td className="py-2 px-3 text-slate-600">{e.operator || '—'}</td>
+                    <td className="py-2 px-3 text-slate-700 max-w-[200px] truncate" title={e.note}>{e.note || '—'}</td>
+                    <td className="py-2 px-3 text-center">
+                      {canDeleteLogs && (
+                        <button onClick={() => handleDeleteEvent(e.id)} className="text-slate-400 hover:text-red-600 transition-colors cursor-pointer"><Trash2 className="w-3.5 h-3.5" /></button>
+                      )}
                     </td>
                   </tr>
                 );
               })}
               {filteredEvents.length === 0 && (
-                <tr><td colSpan={8} className="py-6 text-center text-text-dim italic">لا توجد أحداث مسجلة مطابقة للبحث أو الفلترة.</td></tr>
+                <tr><td colSpan={8} className="py-5 text-center text-slate-500 text-xs">لا توجد أحداث مسجلة مطابقة للبحث أو الفلترة.</td></tr>
               )}
             </tbody>
           </table>
@@ -1103,78 +1200,78 @@ export function FilteredPumpsTab({
 
       {/* Modals */}
       {stopPumpModal && (
-        <div className="fixed inset-0 bg-black/75 flex items-center justify-center z-50 p-4" dir="rtl" id="filteredStopPumpModal">
-          <div className="bg-panel border border-border-custom rounded-xl p-6 w-full max-w-sm shadow-2xl">
-            <h3 className="text-base font-extrabold text-text-main mb-2">إيقاف تشغيل "{stopPumpModal.name}"</h3>
-            <textarea placeholder="ملاحظات فنية (اختياري)..." value={stopNote} onChange={(e) => setStopNote(e.target.value)} className="w-full bg-panel-alt border border-border-custom text-text-main px-3 py-2 rounded-md text-sm outline-none min-h-[80px]" />
-            <div className="flex justify-end gap-2.5 mt-4">
-              <button onClick={() => setStopPumpModal(null)} className="btn bg-panel-alt border border-border-custom text-text-main px-4 py-2 rounded-md text-xs font-bold cursor-pointer">إلغاء</button>
-              <button onClick={confirmStopPump} className="btn bg-brand-red text-[#380a0a] px-4 py-2 rounded-md text-xs font-bold cursor-pointer">تأكيد الإيقاف</button>
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-[1px] flex items-center justify-center z-50 p-4" dir="rtl" id="filteredStopPumpModal">
+          <div className="bg-white border border-slate-200 rounded-xl p-5 w-full max-w-sm shadow-xl text-slate-900">
+            <h3 className="text-sm font-extrabold text-slate-900 mb-2">إيقاف تشغيل "{stopPumpModal.name}"</h3>
+            <textarea placeholder="ملاحظات فنية (اختياري)..." value={stopNote} onChange={(e) => setStopNote(e.target.value)} className="w-full bg-slate-50 border border-slate-300 text-slate-900 px-3 py-2 rounded-lg text-xs outline-none min-h-[76px] focus:border-red-500" />
+            <div className="flex justify-end gap-2 mt-4">
+              <button onClick={() => setStopPumpModal(null)} className="bg-slate-100 hover:bg-slate-200 text-slate-700 px-3.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer">إلغاء</button>
+              <button onClick={confirmStopPump} className="bg-red-600 hover:bg-red-700 text-white px-3.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer">تأكيد الإيقاف</button>
             </div>
           </div>
         </div>
       )}
 
       {deletePumpModal && (
-        <div className="fixed inset-0 bg-black/75 flex items-center justify-center z-50 p-4" dir="rtl">
-          <div className="bg-panel border border-border-custom rounded-xl p-6 w-full max-w-sm shadow-2xl">
-            <h3 className="text-base font-extrabold text-text-main mb-2">حذف طلمبة مرشحة</h3>
-            <p className="text-text-dim text-xs mb-4">هل أنت متأكد من رغبتك في حذف "{deletePumpModal.name}"؟</p>
-            <div className="flex justify-end gap-2.5">
-              <button onClick={() => setDeletePumpModal(null)} className="btn bg-panel-alt border border-border-custom text-text-main px-4 py-2 rounded-md text-xs font-bold cursor-pointer">إلغاء</button>
-              <button onClick={confirmDeletePump} className="btn bg-brand-red text-white px-4 py-2 rounded-md text-xs font-bold cursor-pointer">تأكيد الحذف</button>
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-[1px] flex items-center justify-center z-50 p-4" dir="rtl">
+          <div className="bg-white border border-slate-200 rounded-xl p-5 w-full max-w-sm shadow-xl text-slate-900">
+            <h3 className="text-sm font-extrabold text-slate-900 mb-1.5">حذف طلمبة مرشحة</h3>
+            <p className="text-slate-600 text-xs mb-4">هل أنت متأكد من رغبتك في حذف "{deletePumpModal.name}"؟</p>
+            <div className="flex justify-end gap-2">
+              <button onClick={() => setDeletePumpModal(null)} className="bg-slate-100 hover:bg-slate-200 text-slate-700 px-3.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer">إلغاء</button>
+              <button onClick={confirmDeletePump} className="bg-red-600 hover:bg-red-700 text-white px-3.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer">تأكيد الحذف</button>
             </div>
           </div>
         </div>
       )}
 
       {deleteEventModal && (
-        <div className="fixed inset-0 bg-black/75 flex items-center justify-center z-50 p-4" dir="rtl">
-          <div className="bg-panel border border-border-custom rounded-xl p-6 w-full max-w-sm shadow-2xl">
-            <h3 className="text-base font-extrabold text-text-main mb-2">حذف الحدث من السجل</h3>
-            <p className="text-text-dim text-xs mb-4">هل أنت متأكد من رغبتك في حذف هذا الحدث نهائياً من سجل العمليات؟</p>
-            <div className="flex justify-end gap-2.5">
-              <button onClick={() => setDeleteEventModal(null)} className="btn bg-panel-alt border border-border-custom text-text-main px-4 py-2 rounded-md text-xs font-bold cursor-pointer">إلغاء</button>
-              <button onClick={confirmDeleteEvent} className="btn bg-brand-red text-white px-4 py-2 rounded-md text-xs font-bold cursor-pointer">تأكيد الحذف</button>
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-[1px] flex items-center justify-center z-50 p-4" dir="rtl">
+          <div className="bg-white border border-slate-200 rounded-xl p-5 w-full max-w-sm shadow-xl text-slate-900">
+            <h3 className="text-sm font-extrabold text-slate-900 mb-1.5">حذف الحدث من السجل</h3>
+            <p className="text-slate-600 text-xs mb-4">هل أنت متأكد من رغبتك في حذف هذا الحدث نهائياً من سجل العمليات؟</p>
+            <div className="flex justify-end gap-2">
+              <button onClick={() => setDeleteEventModal(null)} className="bg-slate-100 hover:bg-slate-200 text-slate-700 px-3.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer">إلغاء</button>
+              <button onClick={confirmDeleteEvent} className="bg-red-600 hover:bg-red-700 text-white px-3.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer">تأكيد الحذف</button>
             </div>
           </div>
         </div>
       )}
 
       {showAddPumpModal && (
-        <div className="fixed inset-0 bg-black/75 flex items-center justify-center z-50 p-4" dir="rtl">
-          <div className="bg-panel border border-border-custom rounded-xl p-6 w-full max-w-md shadow-2xl">
-            <div className="flex items-center justify-between border-b border-border-custom/50 pb-3 mb-4">
-              <h3 className="text-base font-extrabold text-text-main flex items-center gap-2"><PlusCircle className="w-5 h-5 text-brand-cyan" /> إضافة طلمبة مرشحة جديدة</h3>
-              <button onClick={() => setShowAddPumpModal(false)} className="text-text-dim hover:text-text-main font-bold">✕</button>
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-[1px] flex items-center justify-center z-50 p-4" dir="rtl">
+          <div className="bg-white border border-slate-200 rounded-xl p-5 w-full max-w-md shadow-xl text-slate-900">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-2.5 mb-3.5">
+              <h3 className="text-sm font-extrabold text-slate-900 flex items-center gap-2"><PlusCircle className="w-4 h-4 text-sky-700" /> إضافة طلمبة مرشحة جديدة</h3>
+              <button onClick={() => setShowAddPumpModal(false)} className="text-slate-400 hover:text-slate-700 font-bold cursor-pointer">✕</button>
             </div>
-            <div className="space-y-4">
+            <div className="space-y-3">
               <div>
-                <label className="block text-xs font-bold text-text-dim mb-1.5">اسم الطلمبة المرشحة:</label>
-                <input type="text" placeholder="مثال: طلمبة مرشحة 3" value={newPumpName} onChange={(e) => setNewPumpName(e.target.value)} className="w-full bg-panel-alt border border-border-custom text-text-main px-3 py-2 rounded-md text-sm outline-none focus:border-brand-cyan/60" />
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">اسم الطلمبة المرشحة:</label>
+                <input type="text" placeholder="مثال: طلمبة مرشحة 3" value={newPumpName} onChange={(e) => setNewPumpName(e.target.value)} className="w-full bg-slate-50 border border-slate-300 text-slate-900 px-3 py-1.5 rounded-lg text-xs outline-none focus:border-sky-600" />
               </div>
-              <div className="grid grid-cols-3 gap-3">
+              <div className="grid grid-cols-3 gap-2.5">
                 <div>
-                  <label className="block text-xs font-bold text-text-dim mb-1.5">التصرف المقنن (ل/ث):</label>
-                  <input type="text" placeholder="مثال: 50" value={newPumpDischarge} onChange={(e) => setNewPumpDischarge(e.target.value)} className="w-full bg-panel-alt border border-border-custom text-text-main px-3 py-2 rounded-md text-sm outline-none focus:border-brand-cyan/60" />
+                  <label className="block text-[11px] font-bold text-slate-700 mb-1">التصرف (ل/ث):</label>
+                  <input type="text" placeholder="50" value={newPumpDischarge} onChange={(e) => setNewPumpDischarge(e.target.value)} className="w-full bg-slate-50 border border-slate-300 text-slate-900 px-2.5 py-1.5 rounded-lg text-xs outline-none focus:border-sky-600" />
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-text-dim mb-1.5">الضغط المقنن (بار):</label>
-                  <input type="text" placeholder="مثال: 6" value={newPumpPressure} onChange={(e) => setNewPumpPressure(e.target.value)} className="w-full bg-panel-alt border border-border-custom text-text-main px-3 py-2 rounded-md text-sm outline-none focus:border-brand-cyan/60" />
+                  <label className="block text-[11px] font-bold text-slate-700 mb-1">الضغط (بار):</label>
+                  <input type="text" placeholder="6" value={newPumpPressure} onChange={(e) => setNewPumpPressure(e.target.value)} className="w-full bg-slate-50 border border-slate-300 text-slate-900 px-2.5 py-1.5 rounded-lg text-xs outline-none focus:border-sky-600" />
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-text-dim mb-1.5">الأمبير المقنن (أمبير):</label>
-                  <input type="text" placeholder="مثال: 90" value={newPumpAmperage} onChange={(e) => setNewPumpAmperage(e.target.value)} className="w-full bg-panel-alt border border-border-custom text-text-main px-3 py-2 rounded-md text-sm outline-none focus:border-brand-cyan/60" />
+                  <label className="block text-[11px] font-bold text-slate-700 mb-1">الأمبير (A):</label>
+                  <input type="text" placeholder="90" value={newPumpAmperage} onChange={(e) => setNewPumpAmperage(e.target.value)} className="w-full bg-slate-50 border border-slate-300 text-slate-900 px-2.5 py-1.5 rounded-lg text-xs outline-none focus:border-sky-600" />
                 </div>
               </div>
             </div>
-            <div className="flex justify-end gap-2.5 mt-6 border-t border-border-custom/50 pt-4">
-              <button onClick={() => setShowAddPumpModal(false)} className="btn bg-panel-alt border border-border-custom text-text-main px-4 py-2 rounded-md text-xs font-bold cursor-pointer">إلغاء</button>
-              <button onClick={confirmAddPump} className="btn bg-brand-cyan text-[#0d2530] px-4 py-2 rounded-md text-xs font-bold cursor-pointer">إضافة الطلمبة</button>
+            <div className="flex justify-end gap-2 mt-4 border-t border-slate-100 pt-3">
+              <button onClick={() => setShowAddPumpModal(false)} className="bg-slate-100 hover:bg-slate-200 text-slate-700 px-3.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer">إلغاء</button>
+              <button onClick={confirmAddPump} className="bg-sky-700 hover:bg-sky-800 text-white px-4 py-1.5 rounded-lg text-xs font-bold cursor-pointer">إضافة الطلمبة</button>
             </div>
           </div>
         </div>
       )}
-    </>
+    </div>
   );
 }

@@ -10,6 +10,40 @@ export interface Station {
   createdAt: number;
 }
 
+export type TabPermissionKey =
+  | 'report'
+  | 'admin_report'
+  | 'shifts'
+  | 'control'
+  | 'filtered'
+  | 'wash'
+  | 'booster'
+  | 'alum'
+  | 'treatment'
+  | 'users'
+  | 'permissions'
+  | 'logs'
+  | 'backup';
+
+export type ActionPermissionKey =
+  | 'togglePumps'
+  | 'addDeleteEquipment'
+  | 'editEquipmentSpecs'
+  | 'editHourlySheets'
+  | 'rotatePumps'
+  | 'manageShifts'
+  | 'manageTreatmentUnits'
+  | 'exportAndPrint'
+  | 'emergencyShutdown'
+  | 'switchStations'
+  | 'editStationInfo'
+  | 'deleteLogs';
+
+export interface UserPermissions {
+  tabs: Record<TabPermissionKey, boolean>;
+  actions: Record<ActionPermissionKey, boolean>;
+}
+
 export interface AppUser {
   id: string;
   username: string;
@@ -20,6 +54,10 @@ export interface AppUser {
   stationId?: string;
   stationName?: string;
   path?: string;
+  permissions?: {
+    tabs?: Partial<Record<TabPermissionKey, boolean>>;
+    actions?: Partial<Record<ActionPermissionKey, boolean>>;
+  };
 }
 
 export interface Pump {

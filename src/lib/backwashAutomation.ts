@@ -77,7 +77,10 @@ export async function processBackwashAutomationForStation(selectedStationId: str
       // Ensure all wash pumps / blowers are stopped if no filter is currently backwashing
       for (const equip of allEquip) {
         if (equip.status === 'running') {
-          const runSec = equip.currentStart ? (nowMs - equip.currentStart) / 1000 : 0;
+          const isBlower = equip.name.includes('بلاور') || equip.name.toLowerCase().includes('blower');
+          const maxSec = isBlower ? 600 : 840;
+          const rawRunSec = equip.currentStart ? (nowMs - equip.currentStart) / 1000 : maxSec;
+          const runSec = Math.min(rawRunSec, maxSec);
           await updateDoc(doc(db, 'stations', selectedStationId, 'washPumps', equip.id), {
             status: 'stopped',
             totalSeconds: (equip.totalSeconds || 0) + runSec,
@@ -319,7 +322,7 @@ export async function processBackwashAutomationForStation(selectedStationId: str
       // Phase 3: t = 10 to 20 min -> Blower OFF (stopped at t=10 min), Wash Pump ON (continues till t=20 min)
       else if (elapsedMin >= 10 && elapsedMin < 20) {
         if (assignedBlower && assignedBlower.status === 'running') {
-          const runSec = assignedBlower.currentStart ? (nowMs - assignedBlower.currentStart) / 1000 : 0;
+          const runSec = assignedBlower.currentStart ? Math.min((nowMs - assignedBlower.currentStart) / 1000, 600) : 600;
           await updateDoc(doc(db, 'stations', selectedStationId, 'washPumps', assignedBlower.id), {
             status: 'stopped',
             totalSeconds: (assignedBlower.totalSeconds || 0) + runSec,
@@ -348,7 +351,7 @@ export async function processBackwashAutomationForStation(selectedStationId: str
       // Phase 4: t >= 20 min -> Wash Pump OFF (completed 14 min run), Filter -> Active (Loss of head resets to 0.3 m)
       else if (elapsedMin >= 20) {
         if (assignedBlower && assignedBlower.status === 'running') {
-          const runSec = assignedBlower.currentStart ? (nowMs - assignedBlower.currentStart) / 1000 : 0;
+          const runSec = assignedBlower.currentStart ? Math.min((nowMs - assignedBlower.currentStart) / 1000, 600) : 600;
           await updateDoc(doc(db, 'stations', selectedStationId, 'washPumps', assignedBlower.id), {
             status: 'stopped',
             totalSeconds: (assignedBlower.totalSeconds || 0) + runSec,
@@ -367,7 +370,7 @@ export async function processBackwashAutomationForStation(selectedStationId: str
           });
         }
         if (assignedWashPump && assignedWashPump.status === 'running') {
-          const runSec = assignedWashPump.currentStart ? (nowMs - assignedWashPump.currentStart) / 1000 : 0;
+          const runSec = assignedWashPump.currentStart ? Math.min((nowMs - assignedWashPump.currentStart) / 1000, 840) : 840;
           await updateDoc(doc(db, 'stations', selectedStationId, 'washPumps', assignedWashPump.id), {
             status: 'stopped',
             totalSeconds: (assignedWashPump.totalSeconds || 0) + runSec,
@@ -391,7 +394,10 @@ export async function processBackwashAutomationForStation(selectedStationId: str
         if (otherBackwashingUnits.length === 0) {
           for (const equip of allEquip) {
             if (equip.status === 'running' && equip.id !== assignedBlower?.id && equip.id !== assignedWashPump?.id) {
-              const runSec = equip.currentStart ? (nowMs - equip.currentStart) / 1000 : 0;
+              const isBlower = equip.name.includes('بلاور') || equip.name.toLowerCase().includes('blower');
+              const maxSec = isBlower ? 600 : 840;
+              const rawRunSec = equip.currentStart ? (nowMs - equip.currentStart) / 1000 : maxSec;
+              const runSec = Math.min(rawRunSec, maxSec);
               await updateDoc(doc(db, 'stations', selectedStationId, 'washPumps', equip.id), {
                 status: 'stopped',
                 totalSeconds: (equip.totalSeconds || 0) + runSec,

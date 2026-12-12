@@ -14,7 +14,8 @@ import {
   Beaker,
   Compass,
   GripVertical,
-  Waves
+  Waves,
+  Wind
 } from 'lucide-react';
 import { 
   collection, 
@@ -28,13 +29,14 @@ import {
   orderBy
 } from 'firebase/firestore';
 import { db } from '../firebase';
-import { TreatmentUnit, Pump } from '../types';
+import { TreatmentUnit, Pump, UserPermissions } from '../types';
 import { processBackwashAutomationForStation, formatLastBackwashDateTime, isSpecialBackwashStation } from '../lib/backwashAutomation';
 
 interface TreatmentUnitsTabProps {
   stationName: string;
   setErrorMessage: (msg: string) => void;
   selectedStationId: string;
+  permissions?: UserPermissions;
 }
 
 function uid(): string {
@@ -277,7 +279,10 @@ function calculatePurgeInfo(unit: TreatmentUnit, startStr?: string | null, endSt
   };
 }
 
-export function TreatmentUnitsTab({ stationName, setErrorMessage, selectedStationId }: TreatmentUnitsTabProps) {
+export function TreatmentUnitsTab({ stationName, setErrorMessage, selectedStationId, permissions }: TreatmentUnitsTabProps) {
+  const canManageUnits = permissions?.actions.manageTreatmentUnits ?? true;
+  const canAddDelete = permissions?.actions.addDeleteEquipment ?? true;
+  const canEditSpecs = permissions?.actions.editEquipmentSpecs ?? true;
   const [units, setUnits] = useState<TreatmentUnit[]>([]);
   const [showAddModal, setShowAddModal] = useState(false);
   const [newUnitType, setNewUnitType] = useState<'sand_filter' | 'gravel_filter' | 'clarifier' | 'clarifier_rect'>('sand_filter');
@@ -466,6 +471,10 @@ export function TreatmentUnitsTab({ stationName, setErrorMessage, selectedStatio
 
   const handleAddUnit = async (e: FormEvent) => {
     e.preventDefault();
+    if (!canAddDelete) {
+      setErrorMessage('ليس لديك صلاحية لإضافة أو حذف وحدات المعالجة');
+      return;
+    }
     if (!newUnitName.trim()) {
       setErrorMessage('يرجى إدخال اسم الوحدة');
       return;
@@ -511,11 +520,15 @@ export function TreatmentUnitsTab({ stationName, setErrorMessage, selectedStatio
   };
 
   const handleDeleteUnit = (id: string, name: string) => {
+    if (!canAddDelete) {
+      setErrorMessage('ليس لديك صلاحية لإضافة أو حذف وحدات المعالجة');
+      return;
+    }
     setDeleteConfirmUnit({ id, name });
   };
 
   const confirmDeleteUnit = async () => {
-    if (!deleteConfirmUnit) return;
+    if (!canAddDelete || !deleteConfirmUnit) return;
     try {
       await deleteDoc(doc(db, 'stations', selectedStationId, 'treatmentUnits', deleteConfirmUnit.id));
       (window as any).logUserActivity?.('delete', 'وحدات المعالجة', `حذف وحدة معالجة باسم: ${deleteConfirmUnit.name}`);
@@ -527,6 +540,10 @@ export function TreatmentUnitsTab({ stationName, setErrorMessage, selectedStatio
   };
 
   const handleUpdateStatus = async (id: string, status: TreatmentUnit['status']) => {
+    if (!canManageUnits) {
+      setErrorMessage('ليس لديك صلاحية للتحكم في حالة وحدات المعالجة أو الغسيل العكسي');
+      return;
+    }
     try {
       const unit = units.find(u => u.id === id);
       const updateData: any = { status };
@@ -626,6 +643,7 @@ export function TreatmentUnitsTab({ stationName, setErrorMessage, selectedStatio
   };
 
   const handleRenameUnit = async (id: string, name: string) => {
+    if (!canEditSpecs) return;
     try {
       await updateDoc(doc(db, 'stations', selectedStationId, 'treatmentUnits', id), { name });
       const unit = units.find(u => u.id === id);
@@ -639,6 +657,10 @@ export function TreatmentUnitsTab({ stationName, setErrorMessage, selectedStatio
   };
 
   const handleUpdateField = async (id: string, field: keyof TreatmentUnit, value: any) => {
+    if (!canManageUnits) {
+      setErrorMessage('ليس لديك صلاحية لتعديل قياسات وعمليات وحدات المعالجة');
+      return;
+    }
     try {
       const unit = units.find(u => u.id === id);
       const unitName = unit ? unit.name : id;
@@ -731,28 +753,28 @@ export function TreatmentUnitsTab({ stationName, setErrorMessage, selectedStatio
     switch (status) {
       case 'active':
         return (
-          <span className="flex items-center gap-1 text-[10px] font-black px-2 py-0.5 rounded-full bg-brand-green/10 text-brand-green border border-brand-green/20 shadow-[0_0_8px_rgba(82,193,122,0.1)]">
+          <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200">
             <CheckCircle2 className="w-3 h-3" />
             نشط / يعمل
           </span>
         );
       case 'backwashing':
         return (
-          <span className="flex items-center gap-1 text-[10px] font-black px-2 py-0.5 rounded-full bg-brand-cyan/10 text-brand-cyan border border-brand-cyan/20 shadow-[0_0_8px_rgba(38,198,218,0.1)] animate-pulse">
+          <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-md bg-sky-50 text-sky-800 border border-sky-200">
             <Droplet className="w-3 h-3" />
             غسيل عكسي
           </span>
         );
       case 'maintenance':
         return (
-          <span className="flex items-center gap-1 text-[10px] font-black px-2 py-0.5 rounded-full bg-brand-amber/10 text-brand-amber border border-brand-amber/20">
+          <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-md bg-amber-50 text-amber-800 border border-amber-200">
             <Hammer className="w-3 h-3" />
             صيانة
           </span>
         );
       case 'out_of_service':
         return (
-          <span className="flex items-center gap-1 text-[10px] font-black px-2 py-0.5 rounded-full bg-brand-red/10 text-brand-red border border-brand-red/20">
+          <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-md bg-red-50 text-red-700 border border-red-200">
             <AlertCircle className="w-3 h-3" />
             خارج الخدمة
           </span>
@@ -771,118 +793,120 @@ export function TreatmentUnitsTab({ stationName, setErrorMessage, selectedStatio
   const stoppedUnits = stoppedUnitsList.length;
 
   return (
-    <div className="space-y-6" dir="rtl">
+    <div className="space-y-3" dir="rtl">
       {/* Header and Add unit trigger */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 border-b border-border-custom/30 pb-4">
+      <div className="bg-white border border-slate-200 rounded-xl p-3 shadow-2xs flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
         <div>
-          <h2 className="text-xl font-black text-text-main flex items-center gap-2">
-            <Compass className="w-6 h-6 text-brand-cyan" />
+          <h2 className="text-base font-extrabold text-slate-900 flex items-center gap-2">
+            <Compass className="w-4 h-4 text-sky-700" />
             إدارة وحدات محطة المياه ({stationName || 'المحطة'})
           </h2>
-          <p className="text-xs text-text-dim mt-1 font-medium">متابعة كفاءة المرشحات الرملية والزلطية وأحواض الترسيب (المروبات)</p>
+          <p className="text-[11px] text-slate-500 mt-0.5 font-medium">متابعة كفاءة المرشحات الرملية والزلطية وأحواض الترسيب (المروبات)</p>
         </div>
-        <button 
-          onClick={() => setShowAddModal(true)}
-          className="btn bg-brand-cyan text-[#0d2530] hover:brightness-105 active:scale-95 transition-all flex items-center gap-2 text-sm font-black px-4 py-2.5 rounded-xl shadow-lg shadow-brand-cyan/10 cursor-pointer"
-        >
-          <Plus className="w-5 h-5" />
-          إضافة وحدة معالجة جديدة
-        </button>
+        {canAddDelete && (
+          <button 
+            onClick={() => setShowAddModal(true)}
+            className="bg-sky-700 hover:bg-sky-800 text-white active:scale-[0.99] transition-colors flex items-center gap-1.5 text-xs font-bold px-3.5 py-2 rounded-lg shadow-2xs cursor-pointer whitespace-nowrap shrink-0"
+          >
+            <Plus className="w-4 h-4" />
+            إضافة وحدة معالجة جديدة
+          </button>
+        )}
       </div>
 
       {/* KPI Stats Panel */}
-      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3.5">
+      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-2.5">
         {/* KPI: Sand Filters */}
-        <div className="bg-gradient-to-br from-panel-alt/60 to-[#0e2d3b]/20 border border-brand-cyan/20 rounded-2xl p-3.5 flex items-center gap-3 shadow-lg shadow-brand-cyan/5 hover:border-brand-cyan/40 transition-all duration-300">
-          <div className="bg-brand-cyan/15 text-brand-cyan p-2 rounded-xl shrink-0">
-            <Sparkles className="w-5 h-5" />
+        <div className="bg-gradient-to-b from-sky-50/85 via-white to-white border border-sky-200 border-t-2 border-t-sky-600 rounded-xl p-3 flex items-center gap-2.5 shadow-2xs transition-colors">
+          <div className="bg-sky-600 text-white p-2 rounded-lg shrink-0 shadow-2xs">
+            <Sparkles className="w-4 h-4" />
           </div>
           <div>
-            <span className="text-text-dim text-[10px] font-black tracking-wide block mb-1">المرشحات الرملية</span>
-            <strong className="text-xl font-[900] text-brand-cyan block font-sans leading-none tracking-tight">
-              {totalSand} <span className="text-[10px] font-bold text-text-dim">وحدات</span>
+            <span className="text-slate-600 text-[10px] font-bold block mb-0.5">المرشحات الرملية</span>
+            <strong className="text-lg font-extrabold text-sky-900 block leading-none tabular-nums">
+              {totalSand} <span className="text-[10px] font-semibold text-slate-500">وحدات</span>
             </strong>
           </div>
         </div>
 
         {/* KPI: Gravel Filters */}
-        <div className="bg-gradient-to-br from-panel-alt/60 to-[#36210f]/20 border border-brand-amber/20 rounded-2xl p-3.5 flex items-center gap-3 shadow-lg shadow-brand-amber/5 hover:border-brand-amber/40 transition-all duration-300">
-          <div className="bg-brand-amber/15 text-brand-amber p-2 rounded-xl shrink-0">
-            <Layers className="w-5 h-5" />
+        <div className="bg-gradient-to-b from-amber-50/85 via-white to-white border border-amber-200 border-t-2 border-t-amber-500 rounded-xl p-3 flex items-center gap-2.5 shadow-2xs transition-colors">
+          <div className="bg-amber-500 text-white p-2 rounded-lg shrink-0 shadow-2xs">
+            <Layers className="w-4 h-4" />
           </div>
           <div>
-            <span className="text-text-dim text-[10px] font-black tracking-wide block mb-1">المرشحات الزلطية</span>
-            <strong className="text-xl font-[900] text-brand-amber block font-sans leading-none tracking-tight">
-              {totalGravel} <span className="text-[10px] font-bold text-text-dim">وحدات</span>
+            <span className="text-slate-600 text-[10px] font-bold block mb-0.5">المرشحات الزلطية</span>
+            <strong className="text-lg font-extrabold text-amber-900 block leading-none tabular-nums">
+              {totalGravel} <span className="text-[10px] font-semibold text-slate-500">وحدات</span>
             </strong>
           </div>
         </div>
 
         {/* KPI: Clarifiers */}
-        <div className="bg-gradient-to-br from-panel-alt/60 to-[#3a151b]/20 border border-brand-red/20 rounded-2xl p-3.5 flex items-center gap-3 shadow-lg shadow-brand-red/5 hover:border-brand-red/40 transition-all duration-300">
-          <div className="bg-brand-red/15 text-brand-red p-2 rounded-xl shrink-0">
-            <Beaker className="w-5 h-5" />
+        <div className="bg-gradient-to-b from-rose-50/85 via-white to-white border border-rose-200 border-t-2 border-t-rose-600 rounded-xl p-3 flex items-center gap-2.5 shadow-2xs transition-colors">
+          <div className="bg-rose-600 text-white p-2 rounded-lg shrink-0 shadow-2xs">
+            <Beaker className="w-4 h-4" />
           </div>
           <div>
-            <span className="text-text-dim text-[10px] font-black tracking-wide block mb-1">المروبات (المروقات)</span>
-            <strong className="text-xl font-[900] text-brand-red block font-sans leading-none tracking-tight">
-              {totalClarifiers} <span className="text-[10px] font-bold text-text-dim">وحدات</span>
+            <span className="text-slate-600 text-[10px] font-bold block mb-0.5">المروبات (المروقات)</span>
+            <strong className="text-lg font-extrabold text-rose-900 block leading-none tabular-nums">
+              {totalClarifiers} <span className="text-[10px] font-semibold text-slate-500">وحدات</span>
             </strong>
           </div>
         </div>
 
         {/* KPI: Active count */}
-        <div className="bg-gradient-to-br from-panel-alt/60 to-[#0e3b26]/20 border border-brand-green/20 rounded-2xl p-3.5 flex items-center gap-3 shadow-lg shadow-brand-green/5 hover:border-brand-green/40 transition-all duration-300">
-          <div className="bg-brand-green/15 text-brand-green p-2 rounded-xl shrink-0">
-            <Activity className="w-5 h-5" />
+        <div className="bg-gradient-to-b from-emerald-50/85 via-white to-white border border-emerald-200 border-t-2 border-t-emerald-600 rounded-xl p-3 flex items-center gap-2.5 shadow-2xs transition-colors">
+          <div className="bg-emerald-600 text-white p-2 rounded-lg shrink-0 shadow-2xs">
+            <Activity className="w-4 h-4" />
           </div>
           <div>
-            <span className="text-text-dim text-[10px] font-black tracking-wide block mb-1">وحدات نشطة (تشغيل)</span>
-            <strong className="text-xl font-[900] text-brand-green block font-sans leading-none tracking-tight">
-              {activeUnits} <span className="text-[10px] font-bold text-text-dim">وحدات</span>
+            <span className="text-slate-600 text-[10px] font-bold block mb-0.5">وحدات نشطة (تشغيل)</span>
+            <strong className="text-lg font-extrabold text-emerald-800 block leading-none tabular-nums">
+              {activeUnits} <span className="text-[10px] font-semibold text-slate-500">وحدات</span>
             </strong>
           </div>
         </div>
 
         {/* KPI: Backwash count */}
-        <div className="bg-gradient-to-br from-panel-alt/60 to-[#083b40]/20 border border-brand-cyan/25 rounded-2xl p-3.5 flex items-center gap-3 shadow-lg shadow-brand-cyan/5 hover:border-brand-cyan/40 transition-all duration-300">
-          <div className="bg-brand-cyan/15 text-brand-cyan p-2 rounded-xl shrink-0 animate-pulse">
-            <Droplet className="w-5 h-5" />
+        <div className={`border border-t-2 rounded-xl p-3 flex items-center gap-2.5 shadow-2xs transition-colors ${backwashingUnits > 0 ? 'bg-gradient-to-b from-sky-100/80 via-white to-white border-sky-300 border-t-sky-700' : 'bg-gradient-to-b from-sky-50/60 via-white to-white border-sky-200 border-t-sky-500'}`}>
+          <div className="bg-sky-700 text-white p-2 rounded-lg shrink-0 shadow-2xs">
+            <Droplet className="w-4 h-4" />
           </div>
           <div className="min-w-0 flex-1">
-            <span className="text-text-dim text-[10px] font-black tracking-wide block mb-1">وحدات (قيد الغسيل)</span>
-            <strong className="text-xl font-[900] text-brand-cyan block font-sans leading-none tracking-tight">
-              {backwashingUnits} <span className="text-[10px] font-bold text-text-dim">وحدات</span>
+            <span className="text-slate-600 text-[10px] font-bold block mb-0.5">وحدات (قيد الغسيل)</span>
+            <strong className="text-lg font-extrabold text-sky-800 block leading-none tabular-nums">
+              {backwashingUnits} <span className="text-[10px] font-semibold text-slate-500">وحدات</span>
             </strong>
             {backwashingUnitsList.length > 0 ? (
-              <span className="text-[11px] font-black text-brand-amber block mt-1 truncate" title={backwashingUnitsList.map(u => u.name).join('، ')}>
-                🌊 المرشح: <strong className="text-white underline">{backwashingUnitsList.map(u => u.name).join('، ')}</strong>
+              <span className="text-[10px] font-bold text-sky-800 block mt-1 truncate" title={backwashingUnitsList.map(u => u.name).join('، ')}>
+                المرشح: <strong className="text-slate-900 underline">{backwashingUnitsList.map(u => u.name).join('، ')}</strong>
               </span>
             ) : (
-              <span className="text-[10px] text-text-dim/60 block mt-1">
-                لا يوجد مرشح قيد الغسيل حالياً
+              <span className="text-[10px] text-slate-400 block mt-0.5">
+                لا يوجد غسيل حالياً
               </span>
             )}
           </div>
         </div>
 
         {/* KPI: Stopped / Maintenance count */}
-        <div className="bg-gradient-to-br from-panel-alt/60 to-[#3b1a20]/20 border border-brand-red/25 rounded-2xl p-3.5 flex items-center gap-3 shadow-lg shadow-brand-red/5 hover:border-brand-red/40 transition-all duration-300">
-          <div className="bg-brand-red/15 text-brand-red p-2 rounded-xl shrink-0">
-            <AlertCircle className="w-5 h-5 text-brand-red" />
+        <div className={`border border-t-2 rounded-xl p-3 flex items-center gap-2.5 shadow-2xs transition-colors ${stoppedUnits > 0 ? 'bg-gradient-to-b from-rose-100/80 via-white to-white border-rose-300 border-t-red-600' : 'bg-gradient-to-b from-slate-100/70 via-white to-white border-slate-200 border-t-slate-400'}`}>
+          <div className={`p-2 rounded-lg shrink-0 shadow-2xs ${stoppedUnits > 0 ? 'bg-red-600 text-white' : 'bg-slate-500 text-white'}`}>
+            <AlertCircle className="w-4 h-4" />
           </div>
           <div className="min-w-0 flex-1">
-            <span className="text-text-dim text-[10px] font-black tracking-wide block mb-1">وحدات (توقف / صيانة)</span>
-            <strong className="text-xl font-[900] text-brand-red block font-sans leading-none tracking-tight">
-              {stoppedUnits} <span className="text-[10px] font-bold text-text-dim">وحدات</span>
+            <span className="text-slate-600 text-[10px] font-bold block mb-0.5">وحدات (توقف / صيانة)</span>
+            <strong className={`text-lg font-extrabold block leading-none tabular-nums ${stoppedUnits > 0 ? 'text-red-700' : 'text-slate-800'}`}>
+              {stoppedUnits} <span className="text-[10px] font-semibold text-slate-500">وحدات</span>
             </strong>
             {stoppedUnitsList.length > 0 ? (
-              <span className="text-[11px] font-black text-brand-red block mt-1 truncate" title={stoppedUnitsList.map(u => u.name).join('، ')}>
-                🛠️ الوحدات: <strong className="text-white underline">{stoppedUnitsList.map(u => u.name).join('، ')}</strong>
+              <span className="text-[10px] font-bold text-red-700 block mt-1 truncate" title={stoppedUnitsList.map(u => u.name).join('، ')}>
+                الوحدات: <strong className="text-slate-900 underline">{stoppedUnitsList.map(u => u.name).join('، ')}</strong>
               </span>
             ) : (
-              <span className="text-[10px] text-text-dim/60 block mt-1">
-                جميع الوحدات في الخدمة/الانتظار
+              <span className="text-[10px] text-slate-400 block mt-0.5">
+                جميع الوحدات في الخدمة
               </span>
             )}
           </div>
@@ -891,7 +915,7 @@ export function TreatmentUnitsTab({ stationName, setErrorMessage, selectedStatio
 
       {/* Active Backwash Highlight Banner & Equipment Timers */}
       {backwashingUnitsList.length > 0 && (
-        <div className="space-y-4">
+        <div className="space-y-3">
           {backwashingUnitsList.map(u => {
             const startTimestamp = u.backwashStartTimestamp || nowTick;
             const elapsedSec = Math.max(0, (nowTick - startTimestamp) / 1000);
@@ -936,71 +960,65 @@ export function TreatmentUnitsTab({ stationName, setErrorMessage, selectedStatio
             // Phase Identification
             let currentPhaseNumber = 1;
             let currentPhaseText = '';
-            let currentPhaseBadge = '';
             if (elapsedMin < 6) {
               currentPhaseNumber = 1;
-              currentPhaseText = 'مرحلة 1: تشغيل البلاور فقط (تنظيف بالهواء) 💨';
-              currentPhaseBadge = 'هواء فقط (0 - 6 دقيقة)';
+              currentPhaseText = 'مرحلة 1: تشغيل البلاور فقط (تنظيف بالهواء)';
             } else if (elapsedMin < 10) {
               currentPhaseNumber = 2;
-              currentPhaseText = 'مرحلة 2: تشغيل البلاور + طلمبة الغسيل معاً 💨🌊';
-              currentPhaseBadge = 'هواء + ماء (6 - 10 دقيقة)';
+              currentPhaseText = 'مرحلة 2: تشغيل البلاور + طلمبة الغسيل معاً';
             } else if (elapsedMin < 20) {
               currentPhaseNumber = 3;
-              currentPhaseText = 'مرحلة 3: إيقاف البلاور واستمرار طلمبة الغسيل 🌊';
-              currentPhaseBadge = 'ماء فقط (10 - 20 دقيقة)';
+              currentPhaseText = 'مرحلة 3: إيقاف البلاور واستمرار طلمبة الغسيل';
             } else {
               currentPhaseNumber = 4;
-              currentPhaseText = 'مرحلة 4: اكتمال الغسيل العكسي وإعادة المرشح إلى وضع الخدمة 🟢';
-              currentPhaseBadge = 'مكتمل (20 دقيقة)';
+              currentPhaseText = 'مرحلة 4: اكتمال الغسيل العكسي وإعادة المرشح للخدمة';
             }
 
             return (
               <div 
                 key={u.id}
-                className="bg-gradient-to-br from-[#0c242f] via-panel-alt to-[#081b24] border-2 border-brand-cyan/60 rounded-2xl p-4 sm:p-5 shadow-2xl shadow-brand-cyan/15 space-y-4 relative overflow-hidden"
+                className="bg-gradient-to-b from-sky-100/70 via-sky-50/40 to-white border border-sky-300 border-t-[3px] border-t-sky-600 rounded-xl p-3.5 shadow-xs space-y-3"
               >
-                {/* Top Glowing Header */}
-                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-brand-cyan/30 pb-3">
-                  <div className="flex items-center gap-3">
-                    <span className="relative flex h-4 w-4 shrink-0">
-                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-brand-cyan opacity-75"></span>
-                      <span className="relative inline-flex rounded-full h-4 w-4 bg-brand-cyan"></span>
-                    </span>
+                {/* Top Header */}
+                <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-sky-200 pb-2.5">
+                  <div className="flex items-center gap-2.5">
+                    <div className="bg-sky-700 text-white p-2 rounded-lg shrink-0">
+                      <Droplet className="w-4 h-4" />
+                    </div>
                     <div>
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-[10px] uppercase tracking-wider font-extrabold text-brand-cyan/80 bg-brand-cyan/15 px-2 py-0.5 rounded border border-brand-cyan/30">
-                          غسيل عكسي نشط الآن 🌊
+                        <span className="text-[10px] font-bold text-sky-800 bg-white px-2 py-0.5 rounded border border-sky-200">
+                          غسيل عكسي نشط الآن
                         </span>
                         {isSpecialBackwashStation(stationName) && (
-                          <span className="text-[10px] font-black text-brand-amber bg-brand-amber/15 border border-brand-amber/30 px-2 py-0.5 rounded animate-pulse">
-                            ⚡ خاص بمحطة ({stationName}): تم إيقاف طلمبتي العكرة والمرشحة تلقائياً أثناء الغسيل
+                          <span className="text-[10px] font-bold text-amber-800 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded">
+                            خاص بمحطة ({stationName}): تم إيقاف طلمبتي العكرة والمرشحة تلقائياً أثناء الغسيل
                           </span>
                         )}
-                        <span className="text-xs font-mono font-bold text-text-dim">
-                          بدء: <strong className="text-white">{u.backwashStartTime || '—'}</strong>
+                        <span className="text-[11px] font-mono font-semibold text-slate-600 tabular-nums">
+                          بدء: <strong className="text-slate-900">{u.backwashStartTime || '—'}</strong>
                         </span>
                         {u.backwashEndTime && (
-                          <span className="text-xs font-mono font-bold text-text-dim">
-                            | متوقع: <strong className="text-brand-cyan">{u.backwashEndTime}</strong>
+                          <span className="text-[11px] font-mono font-semibold text-slate-600 tabular-nums">
+                            · متوقع: <strong className="text-sky-800">{u.backwashEndTime}</strong>
                           </span>
                         )}
                       </div>
-                      <h3 className="text-lg font-[900] text-white tracking-wide mt-0.5">
-                        المرشح الواقع عليه الغسيل: <span className="text-brand-cyan underline">{u.name}</span>
+                      <h3 className="text-sm font-extrabold text-slate-900 mt-1">
+                        المرشح الواقع عليه الغسيل: <span className="text-sky-800 underline">{u.name}</span>
                       </h3>
                     </div>
                   </div>
 
                   {/* Main Countdown Digital Timer */}
-                  <div className="flex items-center gap-3 bg-black/60 px-4 py-2 rounded-xl border border-brand-cyan/40 shadow-inner">
+                  <div className="flex items-center gap-3 bg-slate-900 px-3.5 py-2 rounded-lg border border-slate-700 shadow-inner">
                     <div className="text-right">
-                      <span className="text-[9px] text-text-dim font-bold block">الوقت المتبقي للغسيل</span>
-                      <span className="text-[10px] text-brand-green font-bold block">إجمالي 20 دقيقة</span>
+                      <span className="text-[9px] text-slate-400 font-bold block">الوقت المتبقي للغسيل</span>
+                      <span className="text-[10px] text-emerald-400 font-bold block">إجمالي 20 دقيقة</span>
                     </div>
-                    <div className="font-mono text-2xl font-[900] text-brand-cyan flex items-center gap-0.5 tracking-wider">
+                    <div className="font-mono text-xl font-extrabold text-sky-300 flex items-center gap-0.5 tracking-wider tabular-nums">
                       <span>{remMins < 10 ? `0${remMins}` : remMins}</span>
-                      <span className="animate-pulse text-white">:</span>
+                      <span className="text-slate-400">:</span>
                       <span>{remSecs < 10 ? `0${remSecs}` : remSecs}</span>
                     </div>
                   </div>
@@ -1008,18 +1026,18 @@ export function TreatmentUnitsTab({ stationName, setErrorMessage, selectedStatio
 
                 {/* Overall Backwash Progress Bar */}
                 <div className="space-y-1">
-                  <div className="flex justify-between items-center text-xs font-bold">
-                    <span className="text-brand-cyan flex items-center gap-1.5">
-                      <Clock className="w-3.5 h-3.5 animate-spin text-brand-cyan" />
-                      المرحلة الحالية: <strong className="text-white">{currentPhaseText}</strong>
+                  <div className="flex justify-between items-center text-[11px] font-bold">
+                    <span className="text-sky-800 flex items-center gap-1.5">
+                      <Clock className="w-3.5 h-3.5 text-sky-700" />
+                      المرحلة الحالية: <strong className="text-slate-900">{currentPhaseText}</strong>
                     </span>
-                    <span className="text-brand-cyan/90 font-mono font-black">
+                    <span className="text-sky-800 font-mono font-extrabold tabular-nums">
                       {overallProgress.toFixed(0)}% مكتمل
                     </span>
                   </div>
-                  <div className="w-full bg-black/50 h-2.5 rounded-full overflow-hidden border border-brand-cyan/30 p-0.5">
+                  <div className="w-full bg-white h-2 rounded-full overflow-hidden border border-sky-200">
                     <div 
-                      className="bg-gradient-to-r from-brand-blue via-brand-cyan to-brand-green h-full rounded-full transition-all duration-500 shadow-sm shadow-brand-cyan"
+                      className="bg-sky-600 h-full rounded-full transition-all duration-500"
                       style={{ width: `${overallProgress}%` }}
                     />
                   </div>
@@ -1027,89 +1045,91 @@ export function TreatmentUnitsTab({ stationName, setErrorMessage, selectedStatio
 
                 {/* Phase Sequence Stepper Cards */}
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
-                  <div className={`p-2.5 rounded-xl border transition-all ${
+                  <div className={`p-2 rounded-lg border transition-colors ${
                     currentPhaseNumber === 1 
-                      ? 'bg-brand-cyan/20 border-brand-cyan text-white shadow-md shadow-brand-cyan/10 ring-1 ring-brand-cyan/50' 
+                      ? 'bg-white border-sky-500 text-slate-900 ring-1 ring-sky-200' 
                       : currentPhaseNumber > 1
-                      ? 'bg-panel/40 border-brand-green/40 text-brand-green/80'
-                      : 'bg-panel/20 border-border-custom/20 text-text-dim opacity-60'
+                      ? 'bg-emerald-50/70 border-emerald-200 text-emerald-800'
+                      : 'bg-white/60 border-slate-200 text-slate-400'
                   }`}>
-                    <div className="flex justify-between items-center font-black mb-1">
-                      <span>💨 مرحلة 1: بلاور فقط</span>
-                      {currentPhaseNumber > 1 && <span className="text-[10px] bg-brand-green/20 text-brand-green px-1.5 py-0.2 rounded">تمت</span>}
-                      {currentPhaseNumber === 1 && <span className="text-[10px] bg-brand-cyan/30 text-brand-cyan px-1.5 py-0.2 rounded animate-pulse">جاري</span>}
+                    <div className="flex justify-between items-center font-bold mb-0.5">
+                      <span>مرحلة 1: بلاور فقط</span>
+                      {currentPhaseNumber > 1 && <span className="text-[10px] bg-emerald-100 text-emerald-800 px-1.5 py-0.5 rounded">تمت</span>}
+                      {currentPhaseNumber === 1 && <span className="text-[10px] bg-sky-100 text-sky-800 px-1.5 py-0.5 rounded">جاري</span>}
                     </div>
-                    <div className="text-[10px] font-mono text-text-dim">00:00 - 06:00 (6 دقائق)</div>
+                    <div className="text-[10px] font-mono text-slate-500 tabular-nums">00:00 - 06:00 (6 دقائق)</div>
                   </div>
 
-                  <div className={`p-2.5 rounded-xl border transition-all ${
+                  <div className={`p-2 rounded-lg border transition-colors ${
                     currentPhaseNumber === 2 
-                      ? 'bg-brand-cyan/20 border-brand-cyan text-white shadow-md shadow-brand-cyan/10 ring-1 ring-brand-cyan/50' 
+                      ? 'bg-white border-sky-500 text-slate-900 ring-1 ring-sky-200' 
                       : currentPhaseNumber > 2
-                      ? 'bg-panel/40 border-brand-green/40 text-brand-green/80'
-                      : 'bg-panel/20 border-border-custom/20 text-text-dim opacity-60'
+                      ? 'bg-emerald-50/70 border-emerald-200 text-emerald-800'
+                      : 'bg-white/60 border-slate-200 text-slate-400'
                   }`}>
-                    <div className="flex justify-between items-center font-black mb-1">
-                      <span>💨🌊 مرحلة 2: بلاور + طلمبة</span>
-                      {currentPhaseNumber > 2 && <span className="text-[10px] bg-brand-green/20 text-brand-green px-1.5 py-0.2 rounded">تمت</span>}
-                      {currentPhaseNumber === 2 && <span className="text-[10px] bg-brand-cyan/30 text-brand-cyan px-1.5 py-0.2 rounded animate-pulse">جاري</span>}
+                    <div className="flex justify-between items-center font-bold mb-0.5">
+                      <span>مرحلة 2: بلاور + طلمبة</span>
+                      {currentPhaseNumber > 2 && <span className="text-[10px] bg-emerald-100 text-emerald-800 px-1.5 py-0.5 rounded">تمت</span>}
+                      {currentPhaseNumber === 2 && <span className="text-[10px] bg-sky-100 text-sky-800 px-1.5 py-0.5 rounded">جاري</span>}
                     </div>
-                    <div className="text-[10px] font-mono text-text-dim">06:00 - 10:00 (4 دقائق)</div>
+                    <div className="text-[10px] font-mono text-slate-500 tabular-nums">06:00 - 10:00 (4 دقائق)</div>
                   </div>
 
-                  <div className={`p-2.5 rounded-xl border transition-all ${
+                  <div className={`p-2 rounded-lg border transition-colors ${
                     currentPhaseNumber === 3 
-                      ? 'bg-brand-cyan/20 border-brand-cyan text-white shadow-md shadow-brand-cyan/10 ring-1 ring-brand-cyan/50' 
+                      ? 'bg-white border-sky-500 text-slate-900 ring-1 ring-sky-200' 
                       : currentPhaseNumber > 3
-                      ? 'bg-panel/40 border-brand-green/40 text-brand-green/80'
-                      : 'bg-panel/20 border-border-custom/20 text-text-dim opacity-60'
+                      ? 'bg-emerald-50/70 border-emerald-200 text-emerald-800'
+                      : 'bg-white/60 border-slate-200 text-slate-400'
                   }`}>
-                    <div className="flex justify-between items-center font-black mb-1">
-                      <span>🌊 مرحلة 3: طلمبة غسيل فقط</span>
-                      {currentPhaseNumber > 3 && <span className="text-[10px] bg-brand-green/20 text-brand-green px-1.5 py-0.2 rounded">تمت</span>}
-                      {currentPhaseNumber === 3 && <span className="text-[10px] bg-brand-cyan/30 text-brand-cyan px-1.5 py-0.2 rounded animate-pulse">جاري</span>}
+                    <div className="flex justify-between items-center font-bold mb-0.5">
+                      <span>مرحلة 3: طلمبة غسيل فقط</span>
+                      {currentPhaseNumber > 3 && <span className="text-[10px] bg-emerald-100 text-emerald-800 px-1.5 py-0.5 rounded">تمت</span>}
+                      {currentPhaseNumber === 3 && <span className="text-[10px] bg-sky-100 text-sky-800 px-1.5 py-0.5 rounded">جاري</span>}
                     </div>
-                    <div className="text-[10px] font-mono text-text-dim">10:00 - 20:00 (10 دقائق)</div>
+                    <div className="text-[10px] font-mono text-slate-500 tabular-nums">10:00 - 20:00 (10 دقائق)</div>
                   </div>
                 </div>
 
                 {/* Equipment Specific Operating Times & Status (أزمنة تشغيل البلاور وطلمبة الغسيل) */}
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 pt-1">
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-2.5">
                   {/* BLOWER TIMER BOX */}
-                  <div className="bg-panel/90 border border-brand-amber/40 rounded-xl p-3 shadow-md space-y-2">
-                    <div className="flex items-center justify-between border-b border-brand-amber/20 pb-2">
+                  <div className="bg-white border border-amber-200 border-t-2 border-t-amber-500 rounded-lg p-2.5 space-y-2 shadow-2xs">
+                    <div className="flex items-center justify-between border-b border-slate-100 pb-1.5">
                       <div className="flex items-center gap-2">
-                        <span className="text-base p-1 bg-brand-amber/15 rounded-lg text-brand-amber">💨</span>
+                        <div className="p-1.5 bg-amber-50 border border-amber-200 rounded-md text-amber-700">
+                          <Wind className="w-3.5 h-3.5" />
+                        </div>
                         <div>
-                          <span className="text-[10px] text-text-dim font-bold block">معدات الهواء (البلاور):</span>
-                          <strong className="text-xs font-black text-brand-amber">
+                          <span className="text-[10px] text-slate-500 font-bold block">معدات الهواء (البلاور):</span>
+                          <strong className="text-xs font-extrabold text-amber-800">
                             {u.backwashBlowerName || 'بلاور رقم 1 / 2'}
                           </strong>
                         </div>
                       </div>
-                      <span className={`text-[10px] font-black px-2 py-0.5 rounded-full border ${
+                      <span className={`text-[10px] font-bold px-2 py-0.5 rounded border ${
                         isBlowerActive 
-                          ? 'bg-brand-amber/20 text-brand-amber border-brand-amber/40 animate-pulse' 
-                          : 'bg-panel-alt text-text-dim border-border-custom/40'
+                          ? 'bg-amber-50 text-amber-800 border-amber-300' 
+                          : 'bg-slate-100 text-slate-500 border-slate-200'
                       }`}>
-                        {isBlowerActive ? 'نشط (يعمل الآن 💨)' : 'متوقف (انتهت فترة عمله ⏹️)'}
+                        {isBlowerActive ? 'نشط (يعمل الآن)' : 'متوقف (انتهت فترة عمله)'}
                       </span>
                     </div>
 
-                    <div className="grid grid-cols-3 gap-2 text-center text-xs font-mono">
-                      <div className="bg-black/40 p-1.5 rounded-lg border border-border-custom/20">
-                        <span className="text-[9px] text-text-dim font-sans block">المدة المطلوبة</span>
-                        <strong className="text-white font-bold">10:00 د</strong>
+                    <div className="grid grid-cols-3 gap-1.5 text-center text-xs font-mono tabular-nums">
+                      <div className="bg-slate-50 p-1.5 rounded-md border border-slate-200">
+                        <span className="text-[9px] text-slate-500 font-sans block">المدة المطلوبة</span>
+                        <strong className="text-slate-900 font-bold">10:00 د</strong>
                       </div>
-                      <div className="bg-black/40 p-1.5 rounded-lg border border-border-custom/20">
-                        <span className="text-[9px] text-text-dim font-sans block">المنقضي</span>
-                        <strong className="text-brand-amber font-bold">
+                      <div className="bg-slate-50 p-1.5 rounded-md border border-slate-200">
+                        <span className="text-[9px] text-slate-500 font-sans block">المنقضي</span>
+                        <strong className="text-amber-700 font-bold">
                           {blowerElMin}:{blowerElSec < 10 ? `0${blowerElSec}` : blowerElSec}
                         </strong>
                       </div>
-                      <div className="bg-black/40 p-1.5 rounded-lg border border-border-custom/20">
-                        <span className="text-[9px] text-text-dim font-sans block">المتبقي</span>
-                        <strong className="text-white font-bold">
+                      <div className="bg-slate-50 p-1.5 rounded-md border border-slate-200">
+                        <span className="text-[9px] text-slate-500 font-sans block">المتبقي</span>
+                        <strong className="text-slate-900 font-bold">
                           {blowerRemMin}:{blowerRemSec < 10 ? `0${blowerRemSec}` : blowerRemSec}
                         </strong>
                       </div>
@@ -1117,13 +1137,13 @@ export function TreatmentUnitsTab({ stationName, setErrorMessage, selectedStatio
 
                     {/* Blower Progress Bar */}
                     <div className="space-y-0.5">
-                      <div className="flex justify-between text-[9px] font-mono text-text-dim">
+                      <div className="flex justify-between text-[9px] font-mono text-slate-500 tabular-nums">
                         <span>جدول البلاور: من دقيقة 0:00 إلى 10:00</span>
                         <span>{blowerProgress.toFixed(0)}%</span>
                       </div>
-                      <div className="w-full bg-black/40 h-1.5 rounded-full overflow-hidden border border-brand-amber/20">
+                      <div className="w-full bg-slate-100 h-1.5 rounded-full overflow-hidden border border-slate-200">
                         <div 
-                          className="bg-brand-amber h-full rounded-full transition-all duration-300"
+                          className="bg-amber-500 h-full rounded-full transition-all duration-300"
                           style={{ width: `${blowerProgress}%` }}
                         />
                       </div>
@@ -1131,46 +1151,48 @@ export function TreatmentUnitsTab({ stationName, setErrorMessage, selectedStatio
                   </div>
 
                   {/* WASH PUMP TIMER BOX */}
-                  <div className="bg-panel/90 border border-brand-blue/40 rounded-xl p-3 shadow-md space-y-2">
-                    <div className="flex items-center justify-between border-b border-brand-blue/20 pb-2">
+                  <div className="bg-white border border-sky-200 border-t-2 border-t-sky-600 rounded-lg p-2.5 space-y-2 shadow-2xs">
+                    <div className="flex items-center justify-between border-b border-slate-100 pb-1.5">
                       <div className="flex items-center gap-2">
-                        <span className="text-base p-1 bg-brand-blue/15 rounded-lg text-brand-blue">🌊</span>
+                        <div className="p-1.5 bg-sky-50 border border-sky-200 rounded-md text-sky-700">
+                          <Waves className="w-3.5 h-3.5" />
+                        </div>
                         <div>
-                          <span className="text-[10px] text-text-dim font-bold block">معدات المياه (طلمبة الغسيل):</span>
-                          <strong className="text-xs font-black text-brand-blue">
+                          <span className="text-[10px] text-slate-500 font-bold block">معدات المياه (طلمبة الغسيل):</span>
+                          <strong className="text-xs font-extrabold text-sky-800">
                             {u.backwashWashPumpName || 'طلمبة غسيل رقم 1 / 2'}
                           </strong>
                         </div>
                       </div>
-                      <span className={`text-[10px] font-black px-2 py-0.5 rounded-full border ${
+                      <span className={`text-[10px] font-bold px-2 py-0.5 rounded border ${
                         isPumpWaiting
-                          ? 'bg-brand-amber/15 text-brand-amber border-brand-amber/30'
+                          ? 'bg-amber-50 text-amber-800 border-amber-200'
                           : isPumpActive 
-                          ? 'bg-brand-blue/20 text-brand-blue border-brand-blue/40 animate-pulse' 
-                          : 'bg-panel-alt text-text-dim border-border-custom/40'
+                          ? 'bg-sky-50 text-sky-800 border-sky-300' 
+                          : 'bg-slate-100 text-slate-500 border-slate-200'
                       }`}>
                         {isPumpWaiting 
-                          ? 'في الانتظار ⏳ (تبدأ د6)' 
+                          ? 'في الانتظار (تبدأ د6)' 
                           : isPumpActive 
-                          ? 'نشطة (تعمل الآن 🌊)' 
-                          : 'متوقفة (انتهى الغسيل ⏹️)'}
+                          ? 'نشطة (تعمل الآن)' 
+                          : 'متوقفة (انتهى الغسيل)'}
                       </span>
                     </div>
 
-                    <div className="grid grid-cols-3 gap-2 text-center text-xs font-mono">
-                      <div className="bg-black/40 p-1.5 rounded-lg border border-border-custom/20">
-                        <span className="text-[9px] text-text-dim font-sans block">المدة المطلوبة</span>
-                        <strong className="text-white font-bold">14:00 د</strong>
+                    <div className="grid grid-cols-3 gap-1.5 text-center text-xs font-mono tabular-nums">
+                      <div className="bg-slate-50 p-1.5 rounded-md border border-slate-200">
+                        <span className="text-[9px] text-slate-500 font-sans block">المدة المطلوبة</span>
+                        <strong className="text-slate-900 font-bold">14:00 د</strong>
                       </div>
-                      <div className="bg-black/40 p-1.5 rounded-lg border border-border-custom/20">
-                        <span className="text-[9px] text-text-dim font-sans block">المنقضي</span>
-                        <strong className="text-brand-blue font-bold">
+                      <div className="bg-slate-50 p-1.5 rounded-md border border-slate-200">
+                        <span className="text-[9px] text-slate-500 font-sans block">المنقضي</span>
+                        <strong className="text-sky-700 font-bold">
                           {pumpElMin}:{pumpElSec < 10 ? `0${pumpElSec}` : pumpElSec}
                         </strong>
                       </div>
-                      <div className="bg-black/40 p-1.5 rounded-lg border border-border-custom/20">
-                        <span className="text-[9px] text-text-dim font-sans block">المتبقي</span>
-                        <strong className="text-white font-bold">
+                      <div className="bg-slate-50 p-1.5 rounded-md border border-slate-200">
+                        <span className="text-[9px] text-slate-500 font-sans block">المتبقي</span>
+                        <strong className="text-slate-900 font-bold">
                           {pumpRemMin}:{pumpRemSec < 10 ? `0${pumpRemSec}` : pumpRemSec}
                         </strong>
                       </div>
@@ -1178,13 +1200,13 @@ export function TreatmentUnitsTab({ stationName, setErrorMessage, selectedStatio
 
                     {/* Wash Pump Progress Bar */}
                     <div className="space-y-0.5">
-                      <div className="flex justify-between text-[9px] font-mono text-text-dim">
+                      <div className="flex justify-between text-[9px] font-mono text-slate-500 tabular-nums">
                         <span>جدول الطلمبة: من دقيقة 06:00 إلى 20:00</span>
                         <span>{washPumpProgress.toFixed(0)}%</span>
                       </div>
-                      <div className="w-full bg-black/40 h-1.5 rounded-full overflow-hidden border border-brand-blue/20">
+                      <div className="w-full bg-slate-100 h-1.5 rounded-full overflow-hidden border border-slate-200">
                         <div 
-                          className="bg-brand-blue h-full rounded-full transition-all duration-300"
+                          className="bg-sky-600 h-full rounded-full transition-all duration-300"
                           style={{ width: `${washPumpProgress}%` }}
                         />
                       </div>
@@ -1198,7 +1220,7 @@ export function TreatmentUnitsTab({ stationName, setErrorMessage, selectedStatio
       )}
 
       {/* Main Grid for Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
         {units.map((unit, index) => {
           const isFilter = unit.type === 'sand_filter' || unit.type === 'gravel_filter';
           const isBeingDragged = draggedIndex === index;
@@ -1206,50 +1228,48 @@ export function TreatmentUnitsTab({ stationName, setErrorMessage, selectedStatio
           return (
             <div 
               key={unit.id}
-              draggable
-              onDragStart={(e) => handleDragStart(e, index)}
-              onDragOver={(e) => handleDragOver(e, index)}
-              onDragEnd={handleDragEnd}
-              className={`card bg-gradient-to-b from-panel to-panel-alt border rounded-2xl p-4 shadow-xl transition-all duration-300 flex flex-col justify-between group overflow-hidden relative cursor-grab active:cursor-grabbing select-none ${
-                isBeingDragged ? 'opacity-40 scale-[0.97] border-dashed border-brand-cyan/60' : ''
+              draggable={canEditSpecs}
+              onDragStart={(e) => canEditSpecs && handleDragStart(e, index)}
+              onDragOver={(e) => canEditSpecs && handleDragOver(e, index)}
+              onDragEnd={() => canEditSpecs && handleDragEnd()}
+              className={`border border-t-[3px] rounded-xl p-3 transition-all flex flex-col justify-between group relative ${canEditSpecs ? 'cursor-grab active:cursor-grabbing' : ''} select-none ${
+                isBeingDragged ? 'opacity-40 border-dashed border-sky-500' : ''
               } ${
-                unit.type === 'sand_filter' ? 'border-brand-cyan/20 shadow-brand-cyan/5 hover:border-brand-cyan/40' : 
-                unit.type === 'gravel_filter' ? 'border-brand-amber/20 shadow-brand-amber/5 hover:border-brand-amber/40' : 
-                'border-brand-red/20 shadow-brand-red/5 hover:border-brand-red/40'
+                unit.status === 'backwashing' ? 'bg-gradient-to-b from-sky-50/95 via-white to-white border-sky-300 border-t-sky-600 shadow-xs' :
+                unit.status === 'maintenance' ? 'bg-gradient-to-b from-amber-50/90 via-white to-white border-amber-300 border-t-amber-500 shadow-xs' :
+                unit.status === 'out_of_service' ? 'bg-gradient-to-b from-rose-50/90 via-white to-white border-rose-300 border-t-rose-600 shadow-xs' :
+                'bg-gradient-to-b from-emerald-50/80 via-white to-white border-emerald-300/90 border-t-emerald-600 shadow-2xs'
               }`}
             >
-              {/* Background ambient badge */}
-              <div className="absolute -top-12 -left-12 opacity-[0.03] transition-transform duration-700 group-hover:scale-125 pointer-events-none">
-                {unit.type === 'sand_filter' && <Sparkles className="w-40 h-40 text-brand-cyan" />}
-                {unit.type === 'gravel_filter' && <Layers className="w-40 h-40 text-brand-amber" />}
-                {(unit.type === 'clarifier' || unit.type === 'clarifier_rect') && <Beaker className="w-40 h-40 text-brand-red" />}
-              </div>
-
               <div>
                 {/* Header of the Card */}
-                <div className="flex justify-between items-start gap-2 mb-3.5 relative z-10">
-                  <div className="flex items-center gap-1.5">
+                <div className="flex justify-between items-start gap-2 mb-2.5">
+                  <div className="flex items-center gap-1.5 min-w-0">
                     {/* Drag Handle Icon */}
-                    <div className="text-text-dim/30 group-hover:text-brand-cyan/75 transition-colors cursor-grab p-0.5" title="اسحب لإعادة الترتيب">
-                      <GripVertical className="w-4 h-4" />
-                    </div>
-                    <div className={`p-1.5 rounded-lg shrink-0 ${
-                      unit.type === 'sand_filter' ? 'bg-brand-cyan/10 text-brand-cyan' : 
-                      unit.type === 'gravel_filter' ? 'bg-brand-amber/10 text-brand-amber' : 
-                      'bg-brand-red/10 text-brand-red'
+                    {canEditSpecs && (
+                      <div className="text-slate-400 group-hover:text-sky-600 transition-colors cursor-grab p-0.5 shrink-0" title="اسحب لإعادة الترتيب">
+                        <GripVertical className="w-4 h-4" />
+                      </div>
+                    )}
+                    <div className={`p-1.5 rounded-lg shrink-0 shadow-2xs ${
+                      unit.type === 'sand_filter' ? 'bg-sky-600 text-white' : 
+                      unit.type === 'gravel_filter' ? 'bg-amber-500 text-white' : 
+                      'bg-rose-600 text-white'
                     }`}>
-                      {unit.type === 'sand_filter' && <Sparkles className="w-4.5 h-4.5" />}
-                      {unit.type === 'gravel_filter' && <Layers className="w-4.5 h-4.5" />}
-                      {(unit.type === 'clarifier' || unit.type === 'clarifier_rect') && <Beaker className="w-4.5 h-4.5" />}
+                      {unit.type === 'sand_filter' && <Sparkles className="w-4 h-4" />}
+                      {unit.type === 'gravel_filter' && <Layers className="w-4 h-4" />}
+                      {(unit.type === 'clarifier' || unit.type === 'clarifier_rect') && <Beaker className="w-4 h-4" />}
                     </div>
-                    <div className="flex flex-col">
+                    <div className="flex flex-col min-w-0">
                       <input 
                         type="text" 
+                        readOnly={!canEditSpecs}
                         value={unit.name} 
+                        title={canEditSpecs ? "انقر لتعديل الاسم" : "عرض فقط"}
                         onChange={(e) => handleRenameUnit(unit.id, e.target.value)}
-                        className="bg-transparent border-none font-black text-text-main text-sm outline-none focus:ring-1 focus:ring-brand-blue/30 focus:bg-panel px-1 py-0.5 rounded-md w-32"
+                        className="bg-transparent border-none font-extrabold text-slate-900 text-xs outline-none focus:ring-1 focus:ring-sky-500 focus:bg-sky-50 px-1 py-0.5 rounded w-36"
                       />
-                      <span className="text-[9px] font-bold text-text-dim mr-1">
+                      <span className="text-[10px] font-semibold text-slate-500 mr-1">
                         {unit.type === 'sand_filter' && 'مرشح رملي'}
                         {unit.type === 'gravel_filter' && 'مرشح زلطي'}
                         {(unit.type === 'clarifier' || unit.type === 'clarifier_rect') && 'مروب مستطيل'}
@@ -1257,55 +1277,61 @@ export function TreatmentUnitsTab({ stationName, setErrorMessage, selectedStatio
                     </div>
                   </div>
 
-                  <button 
-                    onClick={() => handleDeleteUnit(unit.id, unit.name)}
-                    className="p-1.5 text-text-dim hover:text-brand-red hover:bg-brand-red/10 rounded-lg transition-colors cursor-pointer"
-                    title="حذف الوحدة"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
+                  {canAddDelete && (
+                    <button 
+                      onClick={() => handleDeleteUnit(unit.id, unit.name)}
+                      className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-md transition-colors cursor-pointer shrink-0"
+                      title="حذف الوحدة"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  )}
                 </div>
 
                 {/* Status Picker Button Group */}
-                <div className="mb-4 bg-panel-alt/55 border border-border-custom/30 rounded-xl p-1 flex gap-1 justify-between items-center text-[10px] font-black">
+                <div className="mb-2.5 bg-slate-100 border border-slate-200 rounded-lg p-0.5 flex gap-0.5 justify-between items-center text-[10px] font-bold">
                   <button 
+                    disabled={!canManageUnits}
                     onClick={() => handleUpdateStatus(unit.id, 'active')}
-                    className={`flex-1 py-1 px-1.5 rounded-lg transition-all cursor-pointer ${
+                    className={`flex-1 py-1 px-1.5 rounded-md transition-colors ${canManageUnits ? 'cursor-pointer' : 'cursor-not-allowed opacity-80'} ${
                       unit.status === 'active' 
-                        ? 'bg-brand-green/10 text-brand-green border border-brand-green/20' 
-                        : 'text-text-dim hover:text-text-main hover:bg-panel/40'
+                        ? 'bg-emerald-600 text-white shadow-2xs' 
+                        : 'text-slate-600 hover:text-slate-900 hover:bg-white/70'
                     }`}
                   >
                     نشط
                   </button>
                   {isFilter && (
                     <button 
+                      disabled={!canManageUnits}
                       onClick={() => handleUpdateStatus(unit.id, 'backwashing')}
-                      className={`flex-1 py-1 px-1.5 rounded-lg transition-all cursor-pointer ${
+                      className={`flex-1 py-1 px-1.5 rounded-md transition-colors ${canManageUnits ? 'cursor-pointer' : 'cursor-not-allowed opacity-80'} ${
                         unit.status === 'backwashing' 
-                          ? 'bg-brand-cyan/10 text-brand-cyan border border-brand-cyan/20 animate-pulse' 
-                          : 'text-text-dim hover:text-text-main hover:bg-panel/40'
+                          ? 'bg-sky-700 text-white shadow-2xs' 
+                          : 'text-slate-600 hover:text-slate-900 hover:bg-white/70'
                       }`}
                     >
                       غسيل
                     </button>
                   )}
                   <button 
+                    disabled={!canManageUnits}
                     onClick={() => handleUpdateStatus(unit.id, 'maintenance')}
-                    className={`flex-1 py-1 px-1.5 rounded-lg transition-all cursor-pointer ${
+                    className={`flex-1 py-1 px-1.5 rounded-md transition-colors ${canManageUnits ? 'cursor-pointer' : 'cursor-not-allowed opacity-80'} ${
                       unit.status === 'maintenance' 
-                        ? 'bg-brand-amber/10 text-brand-amber border border-brand-amber/20' 
-                        : 'text-text-dim hover:text-text-main hover:bg-panel/40'
+                        ? 'bg-amber-600 text-white shadow-2xs' 
+                        : 'text-slate-600 hover:text-slate-900 hover:bg-white/70'
                     }`}
                   >
                     صيانة
                   </button>
                   <button 
+                    disabled={!canManageUnits}
                     onClick={() => handleUpdateStatus(unit.id, 'out_of_service')}
-                    className={`flex-1 py-1 px-1.5 rounded-lg transition-all cursor-pointer ${
+                    className={`flex-1 py-1 px-1.5 rounded-md transition-colors ${canManageUnits ? 'cursor-pointer' : 'cursor-not-allowed opacity-80'} ${
                       unit.status === 'out_of_service' 
-                        ? 'bg-brand-red/10 text-brand-red border border-brand-red/20' 
-                        : 'text-text-dim hover:text-text-main hover:bg-panel/40'
+                        ? 'bg-red-600 text-white shadow-2xs' 
+                        : 'text-slate-600 hover:text-slate-900 hover:bg-white/70'
                     }`}
                   >
                     توقف
@@ -1314,35 +1340,35 @@ export function TreatmentUnitsTab({ stationName, setErrorMessage, selectedStatio
 
                 {/* Live Loss of Head Progress Bar for Active Filters */}
                 {isFilter && unit.status === 'active' && (
-                  <div className="bg-panel-alt/50 border border-brand-amber/30 rounded-xl p-3 mb-3 space-y-1.5 shadow-md">
-                    <div className="flex justify-between items-center text-xs font-black">
-                      <span className="text-text-dim flex items-center gap-1.5">
-                        <Waves className="w-3.5 h-3.5 text-brand-cyan" />
+                  <div className="bg-white border border-emerald-200/80 rounded-lg p-2.5 mb-2.5 space-y-1.5">
+                    <div className="flex justify-between items-center text-[11px] font-bold">
+                      <span className="text-slate-600 flex items-center gap-1.5">
+                        <Waves className="w-3.5 h-3.5 text-sky-700" />
                         تطور فقد الضغط التلقائي:
                       </span>
-                      <span className={`font-mono font-black text-sm ${
-                        getDynamicLossOfHead(unit, nowTick) >= 1.48 ? 'text-brand-red animate-pulse' :
-                        getDynamicLossOfHead(unit, nowTick) >= 1.0 ? 'text-brand-amber' : 'text-brand-green'
+                      <span className={`font-mono font-extrabold text-xs tabular-nums ${
+                        getDynamicLossOfHead(unit, nowTick) >= 1.48 ? 'text-red-700' :
+                        getDynamicLossOfHead(unit, nowTick) >= 1.0 ? 'text-amber-700' : 'text-emerald-700'
                       }`}>
                         {getDynamicLossOfHead(unit, nowTick)} / 1.50 م
                       </span>
                     </div>
-                    <div className="w-full bg-panel rounded-full h-2 overflow-hidden border border-border-custom/40">
+                    <div className="w-full bg-slate-200 rounded-full h-1.5 overflow-hidden">
                       <div 
                         className={`h-full transition-all duration-500 rounded-full ${
-                          getDynamicLossOfHead(unit, nowTick) >= 1.48 ? 'bg-brand-red animate-pulse' :
-                          getDynamicLossOfHead(unit, nowTick) >= 1.0 ? 'bg-brand-amber' : 'bg-brand-green'
+                          getDynamicLossOfHead(unit, nowTick) >= 1.48 ? 'bg-red-600' :
+                          getDynamicLossOfHead(unit, nowTick) >= 1.0 ? 'bg-amber-500' : 'bg-emerald-600'
                         }`}
                         style={{ width: `${Math.min(100, Math.max(0, (getDynamicLossOfHead(unit, nowTick) / 1.5) * 100))}%` }}
                       />
                     </div>
-                    <div className="flex justify-between items-center text-[10px] text-text-dim font-bold pt-0.5">
+                    <div className="flex justify-between items-center text-[10px] text-slate-500 font-semibold">
                       <span>بدء: 0.3 متر (نشط)</span>
                       <span>حد الغسيل: 1.5 متر (24س)</span>
                     </div>
                     {getDynamicLossOfHead(unit, nowTick) >= 1.5 && (
-                      <div className="text-[10px] text-brand-amber font-black flex items-center gap-1 bg-brand-amber/10 p-1.5 rounded-lg border border-brand-amber/20 mt-1">
-                        <Clock className="w-3.5 h-3.5 animate-spin text-brand-amber shrink-0" />
+                      <div className="text-[10px] text-amber-800 font-bold flex items-center gap-1 bg-amber-50 p-1.5 rounded-md border border-amber-200 mt-1">
+                        <Clock className="w-3.5 h-3.5 text-amber-700 shrink-0" />
                         وصل فقد الضغط لـ 1.5 م (في انتظار دور الغسيل العكسي بالتناوب)
                       </div>
                     )}
@@ -1351,21 +1377,21 @@ export function TreatmentUnitsTab({ stationName, setErrorMessage, selectedStatio
 
                 {/* Backwash Stats Box for Filters (توقيت آخر غسلة وعدد مرات الغسيل) */}
                 {isFilter && (
-                  <div className="grid grid-cols-2 gap-2 bg-brand-cyan/5 border border-brand-cyan/20 rounded-xl p-2.5 mb-3 text-xs shadow-sm">
-                    <div className="flex items-center gap-2">
-                      <Clock className="w-4 h-4 text-brand-cyan shrink-0" />
-                      <div className="flex flex-col">
-                        <span className="text-[10px] text-text-dim font-bold">توقيت آخر غسلة:</span>
-                        <span className="font-mono font-black text-brand-cyan text-[11px]">
+                  <div className="grid grid-cols-2 gap-2 bg-sky-50/50 border border-sky-200 rounded-lg p-2 mb-2.5 text-xs">
+                    <div className="flex items-center gap-1.5">
+                      <Clock className="w-3.5 h-3.5 text-sky-700 shrink-0" />
+                      <div className="flex flex-col min-w-0">
+                        <span className="text-[9px] text-slate-500 font-bold">توقيت آخر غسلة:</span>
+                        <span className="font-mono font-bold text-sky-900 text-[10px] tabular-nums truncate">
                           {formatLastBackwashDateTime(unit.lastBackwashTime, unit.lastMaintenance, unit.backwashEndTime)}
                         </span>
                       </div>
                     </div>
-                    <div className="flex items-center gap-2 border-r border-border-custom/20 pr-2">
-                      <Droplet className="w-4 h-4 text-brand-blue shrink-0" />
+                    <div className="flex items-center gap-1.5 border-r border-sky-200 pr-2">
+                      <Droplet className="w-3.5 h-3.5 text-blue-700 shrink-0" />
                       <div className="flex flex-col">
-                        <span className="text-[10px] text-text-dim font-bold">عدد مرات الغسيل:</span>
-                        <span className="font-mono font-black text-brand-blue text-[11px]">
+                        <span className="text-[9px] text-slate-500 font-bold">عدد مرات الغسيل:</span>
+                        <span className="font-mono font-bold text-blue-900 text-[10px] tabular-nums">
                           {unit.backwashCount || 0} مرات
                         </span>
                       </div>
@@ -1382,13 +1408,13 @@ export function TreatmentUnitsTab({ stationName, setErrorMessage, selectedStatio
                   const defaultAlum = dynamic.alumDose;
 
                   return (
-                    <div className="space-y-2 bg-panel-alt/30 border border-border-custom/20 rounded-xl p-3 mb-4">
+                    <div className="space-y-2 bg-white border border-slate-200/90 rounded-lg p-2.5 mb-2.5">
                       {/* Turbidity In */}
-                      <div className="flex justify-between items-center text-xs">
+                      <div className="flex justify-between items-center text-[11px]">
                         <div className="flex items-center gap-1.5 shrink-0">
-                          <span className="text-text-dim font-bold">عكارة الدخول:</span>
+                          <span className="text-slate-600 font-bold">عكارة الدخول:</span>
                           {(unit.turbidityIn === undefined || unit.turbidityIn === null) && (
-                            <span className="text-[9px] text-brand-cyan font-bold bg-brand-cyan/10 px-1.5 py-0.2 rounded border border-brand-cyan/20">
+                            <span className="text-[9px] text-sky-800 font-semibold bg-sky-50 px-1.5 py-0.5 rounded border border-sky-200 tabular-nums">
                               تلقائي 24س ({defaultTurbIn})
                             </span>
                           )}
@@ -1399,22 +1425,23 @@ export function TreatmentUnitsTab({ stationName, setErrorMessage, selectedStatio
                             step="any"
                             placeholder={`${defaultTurbIn}`}
                             value={unit.turbidityIn ?? ''}
+                            readOnly={!canManageUnits}
                             onChange={(e) => handleUpdateField(unit.id, 'turbidityIn', e.target.value === '' ? null : parseFloat(e.target.value))}
-                            className="w-16 bg-panel-alt border border-border-custom text-text-main font-black text-center rounded px-1.5 py-0.5 text-xs outline-none focus:ring-1 focus:ring-brand-blue"
+                            className={`w-16 bg-white border border-slate-300 text-slate-900 font-bold text-center rounded px-1.5 py-0.5 text-xs outline-none focus:border-sky-600 tabular-nums ${!canManageUnits ? 'bg-slate-50 text-slate-500 cursor-not-allowed' : ''}`}
                           />
-                          <span className="text-text-dim text-[9px] font-black">NTU</span>
+                          <span className="text-slate-500 text-[9px] font-bold">NTU</span>
                         </div>
                       </div>
 
                       {/* Turbidity Out */}
-                      <div className="flex justify-between items-center text-xs">
+                      <div className="flex justify-between items-center text-[11px]">
                         <div className="flex items-center gap-1.5 shrink-0">
-                          <span className="text-text-dim font-bold">عكارة الخروج:</span>
+                          <span className="text-slate-600 font-bold">عكارة الخروج:</span>
                           {(unit.turbidityOut === undefined || unit.turbidityOut === null) && (
-                            <span className={`text-[9px] font-bold px-1.5 py-0.2 rounded border ${
+                            <span className={`text-[9px] font-semibold px-1.5 py-0.5 rounded border tabular-nums ${
                               isClarifier 
-                                ? 'text-brand-amber bg-brand-amber/10 border-brand-amber/20' 
-                                : 'text-brand-cyan bg-brand-cyan/10 border-brand-cyan/20'
+                                ? 'text-amber-800 bg-amber-50 border-amber-200' 
+                                : 'text-sky-800 bg-sky-50 border-sky-200'
                             }`}>
                               {isClarifier ? `= دخول المرشح (${defaultTurbOut})` : `تلقائي 24س (${defaultTurbOut})`}
                             </span>
@@ -1426,22 +1453,23 @@ export function TreatmentUnitsTab({ stationName, setErrorMessage, selectedStatio
                             step="any"
                             placeholder={`${defaultTurbOut}`}
                             value={unit.turbidityOut ?? ''}
+                            readOnly={!canManageUnits}
                             onChange={(e) => handleUpdateField(unit.id, 'turbidityOut', e.target.value === '' ? null : parseFloat(e.target.value))}
-                            className="w-16 bg-panel-alt border border-border-custom text-text-main font-black text-center rounded px-1.5 py-0.5 text-xs outline-none focus:ring-1 focus:ring-brand-blue"
+                            className={`w-16 bg-white border border-slate-300 text-slate-900 font-bold text-center rounded px-1.5 py-0.5 text-xs outline-none focus:border-sky-600 tabular-nums ${!canManageUnits ? 'bg-slate-50 text-slate-500 cursor-not-allowed' : ''}`}
                           />
-                          <span className="text-text-dim text-[9px] font-black">NTU</span>
+                          <span className="text-slate-500 text-[9px] font-bold">NTU</span>
                         </div>
                       </div>
 
                       {/* Filter specific fields: lossOfHead & filtrationRate */}
                       {isFilter && (
                         <>
-                          <div className="flex justify-between items-center text-xs">
+                          <div className="flex justify-between items-center text-[11px]">
                             <div className="flex items-center gap-1.5 shrink-0">
-                              <span className="text-text-dim font-bold">فقد الضغط:</span>
+                              <span className="text-slate-600 font-bold">فقد الضغط:</span>
                               {(unit.lossOfHead === undefined || unit.lossOfHead === null) && (
-                                <span className="text-[9px] text-brand-amber font-bold bg-brand-amber/10 px-1.5 py-0.2 rounded border border-brand-amber/20">
-                                  تلقائي 0.3 ⬅️ 1.5م ({getDynamicLossOfHead(unit, nowTick)})
+                                <span className="text-[9px] text-amber-800 font-semibold bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200 tabular-nums">
+                                  تلقائي ({getDynamicLossOfHead(unit, nowTick)})
                                 </span>
                               )}
                             </div>
@@ -1451,32 +1479,34 @@ export function TreatmentUnitsTab({ stationName, setErrorMessage, selectedStatio
                                 step="any"
                                 placeholder={`${getDynamicLossOfHead(unit, nowTick)}`}
                                 value={unit.lossOfHead ?? ''}
+                                readOnly={!canManageUnits}
                                 onChange={(e) => handleUpdateField(unit.id, 'lossOfHead', e.target.value === '' ? null : parseFloat(e.target.value))}
-                                className="w-16 bg-panel-alt border border-border-custom text-text-main font-black text-center rounded px-1.5 py-0.5 text-xs outline-none focus:ring-1 focus:ring-brand-blue"
+                                className={`w-16 bg-white border border-slate-300 text-slate-900 font-bold text-center rounded px-1.5 py-0.5 text-xs outline-none focus:border-sky-600 tabular-nums ${!canManageUnits ? 'bg-slate-50 text-slate-500 cursor-not-allowed' : ''}`}
                               />
-                              <span className="text-text-dim text-[9px] font-black">متر</span>
+                              <span className="text-slate-500 text-[9px] font-bold">متر</span>
                             </div>
                           </div>
 
-                          <div className="flex justify-between items-center text-xs">
-                            <span className="text-text-dim font-bold">معدل الترشيح:</span>
+                          <div className="flex justify-between items-center text-[11px]">
+                            <span className="text-slate-600 font-bold">معدل الترشيح:</span>
                             <div className="flex items-center gap-1">
                               <input 
                                 type="number" 
                                 step="any"
                                 placeholder="-"
                                 value={unit.filtrationRate ?? ''}
+                                readOnly={!canManageUnits}
                                 onChange={(e) => handleUpdateField(unit.id, 'filtrationRate', e.target.value === '' ? null : parseFloat(e.target.value))}
-                                className="w-16 bg-panel-alt border border-border-custom text-text-main font-black text-center rounded px-1.5 py-0.5 text-xs outline-none focus:ring-1 focus:ring-brand-blue"
+                                className={`w-16 bg-white border border-slate-300 text-slate-900 font-bold text-center rounded px-1.5 py-0.5 text-xs outline-none focus:border-sky-600 tabular-nums ${!canManageUnits ? 'bg-slate-50 text-slate-500 cursor-not-allowed' : ''}`}
                               />
-                              <span className="text-text-dim text-[9px] font-black">م/ساعة</span>
+                              <span className="text-slate-500 text-[9px] font-bold">م/ساعة</span>
                             </div>
                           </div>
 
                           {/* Filter Backwash Water Volume & Loss Section */}
-                          <div className="border-t border-border-custom/20 pt-2.5 mt-2 space-y-2 bg-brand-cyan/5 rounded-xl p-2.5 border border-brand-cyan/15 shadow-inner">
+                          <div className="border-t border-slate-200 pt-2 mt-1.5 space-y-2 bg-sky-50/50 rounded-lg p-2 border border-sky-200">
                             <div className="flex items-center justify-between gap-1">
-                              <span className="text-[11px] font-black text-brand-cyan flex items-center gap-1 shrink-0">
+                              <span className="text-[11px] font-bold text-sky-800 flex items-center gap-1 shrink-0">
                                 <Waves className="w-3.5 h-3.5" />
                                 مياه الغسيل وفاقد الغسيل العكسي
                               </span>
@@ -1484,37 +1514,40 @@ export function TreatmentUnitsTab({ stationName, setErrorMessage, selectedStatio
 
                             <div className="grid grid-cols-2 gap-2 text-xs">
                               <div className="flex flex-col gap-0.5">
-                                <span className="text-text-dim text-[9px] font-bold">تصرف الغسيل (م³/س):</span>
+                                <span className="text-slate-500 text-[9px] font-bold">تصرف الغسيل (م³/س):</span>
                                 <input 
                                   type="number"
                                   step="any"
                                   placeholder="150"
                                   value={unit.backwashFlowRate ?? ''}
+                                  readOnly={!canManageUnits}
                                   onChange={(e) => handleUpdateField(unit.id, 'backwashFlowRate', e.target.value === '' ? null : parseFloat(e.target.value))}
-                                  className="w-full bg-panel border border-border-custom text-text-main font-black text-center rounded px-1.5 py-1 text-xs outline-none focus:ring-1 focus:ring-brand-cyan"
+                                  className={`w-full bg-white border border-slate-300 text-slate-900 font-bold text-center rounded px-1.5 py-1 text-xs outline-none focus:border-sky-600 tabular-nums ${!canManageUnits ? 'bg-slate-50 text-slate-500 cursor-not-allowed' : ''}`}
                                 />
                               </div>
                               <div className="flex flex-col gap-0.5">
-                                <span className="text-text-dim text-[9px] font-bold">فاقد الغسيل (م³):</span>
+                                <span className="text-slate-500 text-[9px] font-bold">فاقد الغسيل (م³):</span>
                                 <input 
                                   type="number"
                                   step="any"
                                   placeholder="50"
                                   value={unit.backwashWaterVolume ?? ''}
+                                  readOnly={!canManageUnits}
                                   onChange={(e) => handleUpdateField(unit.id, 'backwashWaterVolume', e.target.value === '' ? null : parseFloat(e.target.value))}
-                                  className="w-full bg-panel border border-border-custom text-brand-green font-black text-center rounded px-1.5 py-1 text-xs outline-none focus:ring-1 focus:ring-brand-cyan"
+                                  className={`w-full bg-white border border-slate-300 text-emerald-700 font-bold text-center rounded px-1.5 py-1 text-xs outline-none focus:border-sky-600 tabular-nums ${!canManageUnits ? 'bg-slate-50 text-slate-500 cursor-not-allowed' : ''}`}
                                 />
                               </div>
                             </div>
 
                             <button
                               type="button"
+                              disabled={!canManageUnits}
                               onClick={() => {
                                 const flow = (unit.backwashFlowRate && unit.backwashFlowRate > 0) ? unit.backwashFlowRate : 150;
                                 const calcVol = parseFloat(((flow * 20) / 60).toFixed(2));
                                 handleUpdateField(unit.id, 'backwashWaterVolume', calcVol);
                               }}
-                              className="w-full py-1 px-2 bg-brand-cyan/15 hover:bg-brand-cyan/25 border border-brand-cyan/30 text-brand-cyan text-[10px] font-black rounded-lg transition-all cursor-pointer text-center flex items-center justify-center gap-1"
+                              className={`w-full py-1 px-2 bg-sky-50 hover:bg-sky-100 border border-sky-200 text-sky-800 text-[10px] font-bold rounded-md transition-colors text-center flex items-center justify-center gap-1 tabular-nums ${!canManageUnits ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'}`}
                             >
                               <Sparkles className="w-3 h-3" />
                               حساب فاقد الغسيل تلقائياً لـ 20 دقيقة ({parseFloat((((unit.backwashFlowRate || 150) * 20) / 60).toFixed(1))} م³)
@@ -1526,11 +1559,11 @@ export function TreatmentUnitsTab({ stationName, setErrorMessage, selectedStatio
                       {/* Clarifier specific fields: alumDose & sludgeBlowdown */}
                       {isClarifier && (
                         <>
-                          <div className="flex justify-between items-center text-xs">
+                          <div className="flex justify-between items-center text-[11px]">
                             <div className="flex items-center gap-1.5 shrink-0">
-                              <span className="text-text-dim font-bold">جرعة الشبة:</span>
+                              <span className="text-slate-600 font-bold">جرعة الشبة:</span>
                               {(unit.alumDose === undefined || unit.alumDose === null) && (
-                                <span className="text-[9px] text-brand-amber font-bold bg-brand-amber/10 px-1.5 py-0.2 rounded border border-brand-amber/20">
+                                <span className="text-[9px] text-amber-800 font-semibold bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200 tabular-nums">
                                   أسبوعي تلقائي ({defaultAlum})
                                 </span>
                               )}
@@ -1541,22 +1574,24 @@ export function TreatmentUnitsTab({ stationName, setErrorMessage, selectedStatio
                                 step="any"
                                 placeholder={`${defaultAlum}`}
                                 value={unit.alumDose ?? ''}
+                                readOnly={!canManageUnits}
                                 onChange={(e) => handleUpdateField(unit.id, 'alumDose', e.target.value === '' ? null : parseFloat(e.target.value))}
-                                className="w-16 bg-panel-alt border border-border-custom text-text-main font-black text-center rounded px-1.5 py-0.5 text-xs outline-none focus:ring-1 focus:ring-brand-blue"
+                                className={`w-16 bg-white border border-slate-300 text-slate-900 font-bold text-center rounded px-1.5 py-0.5 text-xs outline-none focus:border-sky-600 tabular-nums ${!canManageUnits ? 'bg-slate-50 text-slate-500 cursor-not-allowed' : ''}`}
                               />
-                              <span className="text-text-dim text-[9px] font-black">PPM</span>
+                              <span className="text-slate-500 text-[9px] font-bold">PPM</span>
                             </div>
                           </div>
 
-                          <div className="flex justify-between items-center text-xs">
-                            <span className="text-text-dim font-bold">كسح/نزح الرواسب:</span>
+                          <div className="flex justify-between items-center text-[11px]">
+                            <span className="text-slate-600 font-bold">كسح/نزح الرواسب:</span>
                             <button
                               type="button"
+                              disabled={!canManageUnits}
                               onClick={() => handleUpdateField(unit.id, 'sludgeBlowdown', !unit.sludgeBlowdown)}
-                              className={`px-3 py-1 text-[10px] font-extrabold rounded-lg transition-all border cursor-pointer ${
+                              className={`px-2.5 py-0.5 text-[10px] font-bold rounded-md transition-colors border ${!canManageUnits ? 'opacity-65 cursor-not-allowed' : 'cursor-pointer'} ${
                                 unit.sludgeBlowdown 
-                                  ? 'bg-brand-red/10 text-brand-red border-brand-red/30 animate-pulse' 
-                                  : 'bg-panel-alt text-text-dim border-border-custom'
+                                  ? 'bg-red-50 text-red-700 border-red-300' 
+                                  : 'bg-white text-slate-600 border-slate-300 hover:bg-slate-100'
                               }`}
                             >
                               {unit.sludgeBlowdown ? 'جاري الكسح' : 'مغلق'}
@@ -1571,34 +1606,36 @@ export function TreatmentUnitsTab({ stationName, setErrorMessage, selectedStatio
                 {/* Clarifier Shape & Dimensions Section (شكل وأبعاد المروب وحسابه) */}
                 {(unit.type === 'clarifier' || unit.type === 'clarifier_rect') && (
                   <>
-                    <div className="border-t border-border-custom/20 pt-2.5 mt-2 space-y-2 bg-brand-blue/5 rounded-xl p-2.5 border border-brand-blue/15 shadow-inner">
+                    <div className="pt-2 mt-1.5 space-y-2 bg-sky-50/40 rounded-lg p-2.5 border border-sky-200">
                         <div className="flex items-center justify-between gap-1">
-                          <span className="text-[11px] font-black text-brand-blue flex items-center gap-1 shrink-0">
-                            <Compass className="w-3.5 h-3.5" />
+                          <span className="text-[11px] font-bold text-sky-900 flex items-center gap-1 shrink-0">
+                            <Compass className="w-3.5 h-3.5 text-sky-700" />
                             شكل وأبعاد المروب
                           </span>
-                          <div className="flex bg-panel border border-border-custom rounded-lg p-0.5 gap-0.5 text-[10px] font-bold">
+                          <div className="flex bg-white border border-slate-200 rounded-md p-0.5 gap-0.5 text-[10px] font-bold">
                             <button
                               type="button"
+                              disabled={!canManageUnits}
                               onClick={() => handleUpdateField(unit.id, 'clarifierShape', 'rectangular')}
-                              className={`px-2 py-0.5 rounded transition-all cursor-pointer ${
+                              className={`px-2 py-0.5 rounded transition-colors ${!canManageUnits ? 'opacity-65 cursor-not-allowed' : 'cursor-pointer'} ${
                                 (unit.clarifierShape === 'rectangular' || (unit.type === 'clarifier_rect' && !unit.clarifierShape))
-                                  ? 'bg-brand-blue text-white font-black shadow-sm'
-                                  : 'text-text-dim hover:text-text-main'
+                                  ? 'bg-sky-700 text-white'
+                                  : 'text-slate-600 hover:text-slate-900'
                               }`}
                             >
-                              مستطيل ▭
+                              مستطيل
                             </button>
                             <button
                               type="button"
+                              disabled={!canManageUnits}
                               onClick={() => handleUpdateField(unit.id, 'clarifierShape', 'circular')}
-                              className={`px-2 py-0.5 rounded transition-all cursor-pointer ${
+                              className={`px-2 py-0.5 rounded transition-colors ${!canManageUnits ? 'opacity-65 cursor-not-allowed' : 'cursor-pointer'} ${
                                 (unit.clarifierShape === 'circular' || (unit.type === 'clarifier' && unit.clarifierShape !== 'rectangular'))
-                                  ? 'bg-brand-blue text-white font-black shadow-sm'
-                                  : 'text-text-dim hover:text-text-main'
+                                  ? 'bg-sky-700 text-white'
+                                  : 'text-slate-600 hover:text-slate-900'
                               }`}
                             >
-                              دائري ◯
+                              دائري
                             </button>
                           </div>
                         </div>
@@ -1607,61 +1644,66 @@ export function TreatmentUnitsTab({ stationName, setErrorMessage, selectedStatio
                         {(unit.clarifierShape === 'rectangular' || (unit.type === 'clarifier_rect' && !unit.clarifierShape)) ? (
                           <div className="grid grid-cols-3 gap-1.5 text-xs">
                             <div className="flex flex-col gap-0.5">
-                              <span className="text-text-dim text-[9px] font-bold">الطول (متر):</span>
+                              <span className="text-slate-500 text-[9px] font-bold">الطول (متر):</span>
                               <input 
                                 type="number"
                                 step="any"
                                 placeholder="الطول"
                                 value={unit.clarifierLength ?? ''}
+                                readOnly={!canManageUnits}
                                 onChange={(e) => handleUpdateField(unit.id, 'clarifierLength', e.target.value === '' ? null : parseFloat(e.target.value))}
-                                className="w-full bg-panel border border-border-custom text-text-main font-black text-center rounded px-1.5 py-1 text-xs outline-none focus:ring-1 focus:ring-brand-blue"
+                                className={`w-full bg-white border border-slate-300 text-slate-900 font-bold text-center rounded px-1.5 py-1 text-xs outline-none focus:border-sky-600 tabular-nums ${!canManageUnits ? 'bg-slate-50 text-slate-500 cursor-not-allowed' : ''}`}
                               />
                             </div>
                             <div className="flex flex-col gap-0.5">
-                              <span className="text-text-dim text-[9px] font-bold">العرض (متر):</span>
+                              <span className="text-slate-500 text-[9px] font-bold">العرض (متر):</span>
                               <input 
                                 type="number"
                                 step="any"
                                 placeholder="العرض"
                                 value={unit.clarifierWidth ?? ''}
+                                readOnly={!canManageUnits}
                                 onChange={(e) => handleUpdateField(unit.id, 'clarifierWidth', e.target.value === '' ? null : parseFloat(e.target.value))}
-                                className="w-full bg-panel border border-border-custom text-text-main font-black text-center rounded px-1.5 py-1 text-xs outline-none focus:ring-1 focus:ring-brand-blue"
+                                className={`w-full bg-white border border-slate-300 text-slate-900 font-bold text-center rounded px-1.5 py-1 text-xs outline-none focus:border-sky-600 tabular-nums ${!canManageUnits ? 'bg-slate-50 text-slate-500 cursor-not-allowed' : ''}`}
                               />
                             </div>
                             <div className="flex flex-col gap-0.5">
-                              <span className="text-text-dim text-[9px] font-bold">العمق (متر):</span>
+                              <span className="text-slate-500 text-[9px] font-bold">العمق (متر):</span>
                               <input 
                                 type="number"
                                 step="any"
                                 placeholder="العمق"
                                 value={unit.clarifierDepth ?? ''}
+                                readOnly={!canManageUnits}
                                 onChange={(e) => handleUpdateField(unit.id, 'clarifierDepth', e.target.value === '' ? null : parseFloat(e.target.value))}
-                                className="w-full bg-panel border border-border-custom text-text-main font-black text-center rounded px-1.5 py-1 text-xs outline-none focus:ring-1 focus:ring-brand-blue"
+                                className={`w-full bg-white border border-slate-300 text-slate-900 font-bold text-center rounded px-1.5 py-1 text-xs outline-none focus:border-sky-600 tabular-nums ${!canManageUnits ? 'bg-slate-50 text-slate-500 cursor-not-allowed' : ''}`}
                               />
                             </div>
                           </div>
                         ) : (
                           <div className="grid grid-cols-2 gap-2 text-xs">
                             <div className="flex flex-col gap-0.5">
-                              <span className="text-text-dim text-[9px] font-bold">القطر (متر):</span>
+                              <span className="text-slate-500 text-[9px] font-bold">القطر (متر):</span>
                               <input 
                                 type="number"
                                 step="any"
                                 placeholder="القطر"
                                 value={unit.clarifierDiameter ?? ''}
+                                readOnly={!canManageUnits}
                                 onChange={(e) => handleUpdateField(unit.id, 'clarifierDiameter', e.target.value === '' ? null : parseFloat(e.target.value))}
-                                className="w-full bg-panel border border-border-custom text-text-main font-black text-center rounded px-1.5 py-1 text-xs outline-none focus:ring-1 focus:ring-brand-blue"
+                                className={`w-full bg-white border border-slate-300 text-slate-900 font-bold text-center rounded px-1.5 py-1 text-xs outline-none focus:border-sky-600 tabular-nums ${!canManageUnits ? 'bg-slate-50 text-slate-500 cursor-not-allowed' : ''}`}
                               />
                             </div>
                             <div className="flex flex-col gap-0.5">
-                              <span className="text-text-dim text-[9px] font-bold">العمق (متر):</span>
+                              <span className="text-slate-500 text-[9px] font-bold">العمق (متر):</span>
                               <input 
                                 type="number"
                                 step="any"
                                 placeholder="العمق"
                                 value={unit.clarifierDepth ?? ''}
+                                readOnly={!canManageUnits}
                                 onChange={(e) => handleUpdateField(unit.id, 'clarifierDepth', e.target.value === '' ? null : parseFloat(e.target.value))}
-                                className="w-full bg-panel border border-border-custom text-text-main font-black text-center rounded px-1.5 py-1 text-xs outline-none focus:ring-1 focus:ring-brand-blue"
+                                className={`w-full bg-white border border-slate-300 text-slate-900 font-bold text-center rounded px-1.5 py-1 text-xs outline-none focus:border-sky-600 tabular-nums ${!canManageUnits ? 'bg-slate-50 text-slate-500 cursor-not-allowed' : ''}`}
                               />
                             </div>
                           </div>
@@ -1669,9 +1711,9 @@ export function TreatmentUnitsTab({ stationName, setErrorMessage, selectedStatio
 
                         {/* Calculated Geometric Volume */}
                         {unit.clarifierVolume !== undefined && unit.clarifierVolume !== null && unit.clarifierVolume > 0 && (
-                          <div className="flex justify-between items-center text-[10px] font-bold bg-brand-blue/10 border border-brand-blue/20 rounded-lg p-1.5 text-brand-blue">
+                          <div className="flex justify-between items-center text-[10px] font-bold bg-white border border-sky-200 rounded-md p-1.5 text-sky-900">
                             <span>حجم المروب المحسوب من الأبعاد:</span>
-                            <span className="font-mono font-black text-white bg-brand-blue/30 px-2 py-0.5 rounded-md">
+                            <span className="font-mono font-extrabold text-sky-900 bg-sky-50 border border-sky-200 px-2 py-0.5 rounded tabular-nums">
                               {unit.clarifierVolume} م³
                             </span>
                           </div>
@@ -1679,16 +1721,17 @@ export function TreatmentUnitsTab({ stationName, setErrorMessage, selectedStatio
                       </div>
 
                       {/* Purging & Sludge Drainage Section (بند تطهير المروب ونزح الرواسب) */}
-                      <div className="border-t border-border-custom/20 pt-2.5 mt-2 space-y-2 bg-brand-cyan/5 rounded-xl p-2.5 border border-brand-cyan/15 shadow-inner">
+                      <div className="pt-2 mt-1.5 space-y-2 bg-sky-50/40 rounded-lg p-2.5 border border-sky-200">
                         <div className="flex items-center justify-between gap-2">
-                          <span className="text-[11px] font-black text-brand-cyan flex items-center gap-1 shrink-0">
-                            <Droplet className="w-3.5 h-3.5" />
+                          <span className="text-[11px] font-bold text-sky-900 flex items-center gap-1 shrink-0">
+                            <Droplet className="w-3.5 h-3.5 text-sky-700" />
                             بند التطهير ونزح الرواسب
                           </span>
 
                           {/* زر بدء/إيقاف النزح وبدء الحساب */}
                           <button
                             type="button"
+                            disabled={!canManageUnits}
                             onClick={async () => {
                               const isStarting = !unit.sludgeBlowdown;
                               const currentTime = getArabicCurrentTime();
@@ -1709,14 +1752,14 @@ export function TreatmentUnitsTab({ stationName, setErrorMessage, selectedStatio
                                 }
                               }
                             }}
-                            className={`px-2.5 py-1 text-[10px] font-black rounded-lg transition-all border cursor-pointer flex items-center gap-1 shadow-sm ${
+                            className={`px-2.5 py-1 text-[10px] font-bold rounded-md transition-colors border flex items-center gap-1 ${!canManageUnits ? 'opacity-65 cursor-not-allowed' : 'cursor-pointer'} ${
                               unit.sludgeBlowdown 
-                                ? 'bg-brand-red text-white border-brand-red animate-pulse' 
-                                : 'bg-brand-cyan/20 text-brand-cyan border-brand-cyan/40 hover:bg-brand-cyan/30'
+                                ? 'bg-red-600 text-white border-red-700 hover:bg-red-700' 
+                                : 'bg-sky-50 text-sky-800 border-sky-200 hover:bg-sky-100'
                             }`}
                           >
                             <Clock className="w-3 h-3" />
-                            {unit.sludgeBlowdown ? '⏹️ إيقاف النزح (غلق المحابس)' : '▶️ بدء النزح (حساب الوقت)'}
+                            {unit.sludgeBlowdown ? 'إيقاف النزح (غلق المحابس)' : 'بدء النزح (حساب الوقت)'}
                           </button>
                         </div>
 
@@ -1724,14 +1767,15 @@ export function TreatmentUnitsTab({ stationName, setErrorMessage, selectedStatio
                           {/* ساعة بدء النزح */}
                           <div className="flex flex-col gap-1">
                             <div className="flex justify-between items-center">
-                              <span className="text-text-dim text-[10px] font-bold">ساعة بدء النزح:</span>
+                              <span className="text-slate-600 text-[10px] font-bold">ساعة بدء النزح:</span>
                               <button
                                 type="button"
+                                disabled={!canManageUnits}
                                 onClick={() => handleUpdateField(unit.id, 'purgeStartTime', getArabicCurrentTime())}
-                                className="text-[9px] font-bold text-brand-cyan hover:text-white bg-brand-cyan/10 hover:bg-brand-cyan/30 px-1.5 py-0.5 rounded transition-colors flex items-center gap-1 cursor-pointer"
+                                className={`text-[9px] font-bold text-sky-800 hover:bg-sky-100 bg-white border border-sky-200 px-1.5 py-0.5 rounded transition-colors flex items-center gap-1 ${!canManageUnits ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'}`}
                                 title="تعيين الوقت الحالي لبدء النزح"
                               >
-                                <Clock className="w-3 h-3" />
+                                <Clock className="w-2.5 h-2.5" />
                                 <span>الآن</span>
                               </button>
                             </div>
@@ -1739,22 +1783,24 @@ export function TreatmentUnitsTab({ stationName, setErrorMessage, selectedStatio
                               type="text" 
                               placeholder="مثال: 08:00 ص"
                               value={unit.purgeStartTime ?? ''}
+                              readOnly={!canManageUnits}
                               onChange={(e) => handleUpdateField(unit.id, 'purgeStartTime', e.target.value)}
-                              className="w-full bg-panel border border-border-custom text-text-main font-black text-center rounded px-1.5 py-1 text-xs outline-none focus:ring-1 focus:ring-brand-cyan"
+                              className={`w-full bg-white border border-slate-300 text-slate-900 font-bold text-center rounded px-1.5 py-1 text-xs outline-none focus:border-sky-600 tabular-nums ${!canManageUnits ? 'bg-slate-50 text-slate-500 cursor-not-allowed' : ''}`}
                             />
                           </div>
 
                           {/* ساعة التوقف (غلق المحابس) */}
                           <div className="flex flex-col gap-1">
                             <div className="flex justify-between items-center">
-                              <span className="text-text-dim text-[10px] font-bold">ساعة التوقف (غلق):</span>
+                              <span className="text-slate-600 text-[10px] font-bold">ساعة التوقف (غلق):</span>
                               <button
                                 type="button"
+                                disabled={!canManageUnits}
                                 onClick={() => handleUpdateField(unit.id, 'purgeEndTime', getArabicCurrentTime())}
-                                className="text-[9px] font-bold text-brand-amber hover:text-white bg-brand-amber/10 hover:bg-brand-amber/30 px-1.5 py-0.5 rounded transition-colors flex items-center gap-1 cursor-pointer"
+                                className={`text-[9px] font-bold text-amber-800 hover:bg-amber-100 bg-white border border-amber-200 px-1.5 py-0.5 rounded transition-colors flex items-center gap-1 ${!canManageUnits ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'}`}
                                 title="تعيين الوقت الحالي لإيقاف النزح وغلق المحابس"
                               >
-                                <Clock className="w-3 h-3" />
+                                <Clock className="w-2.5 h-2.5" />
                                 <span>الآن</span>
                               </button>
                             </div>
@@ -1762,8 +1808,9 @@ export function TreatmentUnitsTab({ stationName, setErrorMessage, selectedStatio
                               type="text" 
                               placeholder="مثال: 09:30 ص"
                               value={unit.purgeEndTime ?? ''}
+                              readOnly={!canManageUnits}
                               onChange={(e) => handleUpdateField(unit.id, 'purgeEndTime', e.target.value)}
-                              className="w-full bg-panel border border-border-custom text-text-main font-black text-center rounded px-1.5 py-1 text-xs outline-none focus:ring-1 focus:ring-brand-cyan"
+                              className={`w-full bg-white border border-slate-300 text-slate-900 font-bold text-center rounded px-1.5 py-1 text-xs outline-none focus:border-sky-600 tabular-nums ${!canManageUnits ? 'bg-slate-50 text-slate-500 cursor-not-allowed' : ''}`}
                             />
                           </div>
                         </div>
@@ -1773,59 +1820,60 @@ export function TreatmentUnitsTab({ stationName, setErrorMessage, selectedStatio
                           const purgeInfo = calculatePurgeInfo(unit);
                           if (!purgeInfo) return null;
                           return (
-                            <div className="bg-brand-cyan/10 border border-brand-cyan/30 rounded-xl p-2.5 text-xs text-right space-y-1.5 mt-1 shadow-sm">
-                              <div className="flex justify-between items-center text-[11px] font-bold text-brand-cyan">
+                            <div className="bg-white border border-sky-200 rounded-lg p-2.5 text-xs text-right space-y-1.5 mt-1">
+                              <div className="flex justify-between items-center text-[11px] font-bold text-slate-700">
                                 <span className="flex items-center gap-1">
-                                  <Clock className="w-3.5 h-3.5" />
+                                  <Clock className="w-3.5 h-3.5 text-sky-700" />
                                   مدة النزح المحسوبة:
                                 </span>
-                                <span className="font-mono text-white bg-brand-cyan/20 px-2 py-0.5 rounded-md border border-brand-cyan/30 font-black">
+                                <span className="font-mono text-sky-900 bg-sky-50 px-2 py-0.5 rounded border border-sky-200 font-bold tabular-nums">
                                   {purgeInfo.formattedTime} ({purgeInfo.durationHours} ساعة)
                                 </span>
                               </div>
 
                               {purgeInfo.geomVol !== null && purgeInfo.geomVol > 0 && (
-                                <div className="flex justify-between items-center text-[10px] font-bold text-brand-blue">
-                                  <span>📐 حجم المروب التصميمي:</span>
-                                  <span className="font-mono text-white bg-brand-blue/20 px-2 py-0.5 rounded-md border border-brand-blue/30 font-black">
+                                <div className="flex justify-between items-center text-[10px] font-bold text-slate-600">
+                                  <span>حجم المروب التصميمي:</span>
+                                  <span className="font-mono text-blue-900 bg-blue-50 px-2 py-0.5 rounded border border-blue-200 font-bold tabular-nums">
                                     {purgeInfo.geomVol} م³
                                   </span>
                                 </div>
                               )}
 
-                              <div className="flex justify-between items-center text-[10px] font-bold text-text-dim">
-                                <span>🌊 تصرف المروب (Q):</span>
-                                <span className="font-mono text-white bg-panel px-2 py-0.5 rounded-md border border-border-custom font-black">
+                              <div className="flex justify-between items-center text-[10px] font-bold text-slate-600">
+                                <span>تصرف المروب (Q):</span>
+                                <span className="font-mono text-slate-900 bg-slate-50 px-2 py-0.5 rounded border border-slate-200 font-bold tabular-nums">
                                   {purgeInfo.flowRate} م³/ساعة
                                 </span>
                               </div>
 
-                              <div className="flex justify-between items-center text-[11px] font-bold text-brand-amber">
+                              <div className="flex justify-between items-center text-[11px] font-bold text-amber-800">
                                 <span className="flex items-center gap-1">
-                                  <span>⏱️ معدل كمية الروبة:</span>
+                                  <span>معدل كمية الروبة:</span>
                                   {purgeInfo.isManualRate && (
-                                    <span className="text-[9px] bg-brand-amber/30 text-white px-1.5 py-0.2 rounded font-black">
-                                      يدوي ✏️
+                                    <span className="text-[9px] bg-amber-100 text-amber-900 px-1.5 py-0.5 rounded border border-amber-200 font-bold">
+                                      يدوي
                                     </span>
                                   )}
                                 </span>
-                                <span className="font-mono font-black text-white bg-brand-amber/20 px-2 py-0.5 rounded-md border border-brand-amber/30">
+                                <span className="font-mono font-bold text-amber-900 bg-amber-50 px-2 py-0.5 rounded border border-amber-200 tabular-nums">
                                   {purgeInfo.hourlySludgeRate} م³/ساعة
                                 </span>
                               </div>
 
                               {/* Manual Hourly Sludge Rate Input */}
-                              <div className="flex flex-col gap-1 text-xs bg-panel/60 border border-border-custom/30 rounded-lg p-2 my-1">
+                              <div className="flex flex-col gap-1 text-xs bg-slate-50 border border-slate-200 rounded-md p-2 my-1">
                                 <div className="flex justify-between items-center">
-                                  <span className="text-text-dim text-[10px] font-bold">إدخال معدل كمية الروبة يدوي (م³/ساعة):</span>
+                                  <span className="text-slate-600 text-[10px] font-bold">إدخال معدل كمية الروبة يدوي (م³/ساعة):</span>
                                   {unit.manualHourlySludgeRate ? (
                                     <button
                                       type="button"
+                                      disabled={!canManageUnits}
                                       onClick={() => handleUpdateField(unit.id, 'manualHourlySludgeRate', null)}
-                                      className="text-[9px] text-brand-cyan hover:underline font-bold cursor-pointer"
+                                      className={`text-[9px] text-sky-700 hover:underline font-bold ${!canManageUnits ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'}`}
                                       title="إعادة التعيين للمعدل المحسوب"
                                     >
-                                      🔄 إلغاء اليدوي
+                                      إلغاء اليدوي
                                     </button>
                                   ) : null}
                                 </div>
@@ -1834,41 +1882,44 @@ export function TreatmentUnitsTab({ stationName, setErrorMessage, selectedStatio
                                   step="any"
                                   placeholder="أدخل معدل الروبة بالمتر المكعب / ساعة"
                                   value={unit.manualHourlySludgeRate ?? ''}
+                                  readOnly={!canManageUnits}
                                   onChange={(e) => handleUpdateField(unit.id, 'manualHourlySludgeRate', e.target.value === '' ? null : parseFloat(e.target.value))}
-                                  className="w-full bg-panel border border-border-custom text-brand-amber font-black text-center rounded px-2 py-1 text-xs outline-none focus:ring-1 focus:ring-brand-amber"
+                                  className={`w-full bg-white border border-slate-300 text-amber-800 font-bold text-center rounded px-2 py-1 text-xs outline-none focus:border-amber-500 tabular-nums ${!canManageUnits ? 'bg-slate-50 text-slate-500 cursor-not-allowed' : ''}`}
                                 />
                               </div>
 
-                              <div className="flex justify-between items-center text-[11px] font-bold text-brand-green">
-                                <span>💧 إجمالي كمية النزح لـ ({purgeInfo.durationHours} ساعة):</span>
-                                <span className="font-mono font-black text-white bg-brand-green/20 px-2 py-0.5 rounded-md border border-brand-green/30">
+                              <div className="flex justify-between items-center text-[11px] font-bold text-emerald-800">
+                                <span>إجمالي كمية النزح لـ ({purgeInfo.durationHours} ساعة):</span>
+                                <span className="font-mono font-bold text-emerald-900 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200 tabular-nums">
                                   {purgeInfo.calculatedVolume} م³
                                 </span>
                               </div>
 
                               <button
                                 type="button"
+                                disabled={!canManageUnits}
                                 onClick={() => handleUpdateField(unit.id, 'purgeSludgeVolume', purgeInfo.calculatedVolume)}
-                                className="w-full mt-1 py-1.5 px-3 bg-brand-cyan text-slate-900 hover:bg-brand-cyan/90 font-black text-[11px] rounded-lg transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-md"
+                                className={`w-full mt-1 py-1.5 px-3 bg-sky-700 hover:bg-sky-800 text-white font-bold text-[11px] rounded-md transition-colors flex items-center justify-center gap-1.5 tabular-nums ${!canManageUnits ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'}`}
                               >
                                 <Sparkles className="w-3.5 h-3.5" />
-                                اعتماد {purgeInfo.calculatedVolume} م³ كإجمالي كمية النزح (بناءً على حجم المروب)
+                                اعتماد {purgeInfo.calculatedVolume} م³ كإجمالي كمية النزح
                               </button>
                             </div>
                           );
                         })()}
 
-                        <div className="flex flex-col gap-1 text-xs pt-1.5 border-t border-border-custom/10">
+                        <div className="flex flex-col gap-1 text-xs pt-1.5 border-t border-sky-200">
                           <div className="flex justify-between items-center">
-                            <span className="text-text-dim text-[10px] font-bold">كمية نزح الروبة (م³):</span>
+                            <span className="text-slate-600 text-[10px] font-bold">كمية نزح الروبة (م³):</span>
                             {unit.calculatedSludgeWet !== undefined && unit.calculatedSludgeWet !== null && (
                               <button
                                 type="button"
+                                disabled={!canManageUnits}
                                 onClick={() => handleUpdateField(unit.id, 'purgeSludgeVolume', unit.calculatedSludgeWet)}
-                                className="text-[9px] font-bold text-brand-cyan hover:underline flex items-center gap-0.5 cursor-pointer"
+                                className={`text-[9px] font-bold text-sky-700 hover:underline flex items-center gap-0.5 tabular-nums ${!canManageUnits ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'}`}
                                 title="تطبيق النتيجة المحسوبة من حاسبة نزح الرواسب"
                               >
-                                ⚡ تطبيق الحاسبة ({unit.calculatedSludgeWet} م³)
+                                تطبيق الحاسبة ({unit.calculatedSludgeWet} م³)
                               </button>
                             )}
                           </div>
@@ -1878,95 +1929,100 @@ export function TreatmentUnitsTab({ stationName, setErrorMessage, selectedStatio
                               step="any"
                               placeholder={unit.calculatedSludgeWet ? `المحسوبة: ${unit.calculatedSludgeWet}` : "أدخل كمية النزح بالمتر المكعب"}
                               value={unit.purgeSludgeVolume ?? ''}
+                              readOnly={!canManageUnits}
                               onChange={(e) => handleUpdateField(unit.id, 'purgeSludgeVolume', e.target.value === '' ? null : parseFloat(e.target.value))}
-                              className="w-full bg-panel border border-border-custom text-brand-green font-black text-center rounded px-2 py-1 text-xs outline-none focus:ring-1 focus:ring-brand-cyan"
+                              className={`w-full bg-white border border-slate-300 text-emerald-700 font-bold text-center rounded px-2 py-1 text-xs outline-none focus:border-sky-600 tabular-nums ${!canManageUnits ? 'bg-slate-50 text-slate-500 cursor-not-allowed' : ''}`}
                             />
-                            <span className="text-text-dim text-[10px] font-black shrink-0">م³</span>
+                            <span className="text-slate-500 text-[10px] font-bold shrink-0">م³</span>
                           </div>
                         </div>
                       </div>
 
                       {/* Sludge discharge calculator */}
-                      <div className="border-t border-border-custom/10 pt-2 mt-2 space-y-2">
+                      <div className="pt-2 mt-1.5 space-y-2">
                         <button
                           type="button"
                           onClick={() => setOpenSludgeCalcId(openSludgeCalcId === unit.id ? null : unit.id)}
-                          className="w-full flex items-center justify-between text-[11px] font-black text-brand-cyan/90 hover:text-brand-cyan bg-brand-cyan/5 hover:bg-brand-cyan/10 border border-brand-cyan/20 rounded-lg py-1.5 px-2.5 transition-all cursor-pointer"
+                          className="w-full flex items-center justify-between text-[11px] font-bold text-sky-800 bg-sky-50 hover:bg-sky-100 border border-sky-200 rounded-lg py-1.5 px-2.5 transition-colors cursor-pointer"
                         >
-                          <span className="flex items-center gap-1">
-                            <Sparkles className="w-3.5 h-3.5 animate-pulse" />
-                            🧮 حاسبة كمية نزح الرواسب
+                          <span className="flex items-center gap-1.5">
+                            <Sparkles className="w-3.5 h-3.5 text-sky-700" />
+                            حاسبة كمية نزح الرواسب
                           </span>
-                          <span className="text-[10px] font-sans">{openSludgeCalcId === unit.id ? '▲ إخفاء' : '▼ حساب'}</span>
+                          <span className="text-[10px]">{openSludgeCalcId === unit.id ? '▲ إخفاء' : '▼ حساب'}</span>
                         </button>
 
                         {openSludgeCalcId === unit.id && (
-                          <div className="bg-panel-alt/50 border border-border-custom/20 rounded-xl p-2.5 space-y-2.5 text-right transition-all">
+                          <div className="bg-slate-50 border border-slate-200 rounded-lg p-2.5 space-y-2 text-right">
                             <div className="grid grid-cols-2 gap-2 text-xs">
                               <div className="flex flex-col gap-1">
-                                <span className="text-text-dim text-[10px] font-bold">التصرف (م³/ساعة):</span>
+                                <span className="text-slate-600 text-[10px] font-bold">التصرف (م³/ساعة):</span>
                                 <input 
                                   type="number"
                                   placeholder="200"
                                   value={unit.clarifierFlow ?? ''}
+                                  readOnly={!canManageUnits}
                                   onChange={(e) => handleUpdateField(unit.id, 'clarifierFlow', e.target.value === '' ? null : parseFloat(e.target.value))}
-                                  className="w-full bg-panel border border-border-custom text-text-main font-black text-center rounded py-1 text-xs outline-none focus:ring-1 focus:ring-brand-blue"
+                                  className={`w-full bg-white border border-slate-300 text-slate-900 font-bold text-center rounded py-1 text-xs outline-none focus:border-sky-600 tabular-nums ${!canManageUnits ? 'bg-slate-50 text-slate-500 cursor-not-allowed' : ''}`}
                                 />
                               </div>
                               <div className="flex flex-col gap-1">
-                                <span className="text-text-dim text-[10px] font-bold">التشغيل (ساعة/يوم):</span>
+                                <span className="text-slate-600 text-[10px] font-bold">التشغيل (ساعة/يوم):</span>
                                 <input 
                                   type="number"
                                   placeholder="24"
                                   max="24"
                                   value={unit.operatingHours ?? ''}
+                                  readOnly={!canManageUnits}
                                   onChange={(e) => handleUpdateField(unit.id, 'operatingHours', e.target.value === '' ? null : parseFloat(e.target.value))}
-                                  className="w-full bg-panel border border-border-custom text-text-main font-black text-center rounded py-1 text-xs outline-none focus:ring-1 focus:ring-brand-blue"
+                                  className={`w-full bg-white border border-slate-300 text-slate-900 font-bold text-center rounded py-1 text-xs outline-none focus:border-sky-600 tabular-nums ${!canManageUnits ? 'bg-slate-50 text-slate-500 cursor-not-allowed' : ''}`}
                                 />
                               </div>
                             </div>
 
                             <div className="flex justify-between items-center text-xs">
-                              <span className="text-text-dim font-bold text-[10px]">تركيز الروبة (%):</span>
+                              <span className="text-slate-600 font-bold text-[10px]">تركيز الروبة (%):</span>
                               <div className="flex items-center gap-1">
                                 <input 
                                   type="number"
                                   step="0.1"
                                   placeholder="1.0"
                                   value={unit.sludgeSolidsPercent ?? ''}
+                                  readOnly={!canManageUnits}
                                   onChange={(e) => handleUpdateField(unit.id, 'sludgeSolidsPercent', e.target.value === '' ? null : parseFloat(e.target.value))}
-                                  className="w-16 bg-panel border border-border-custom text-text-main font-black text-center rounded py-0.5 text-xs outline-none focus:ring-1 focus:ring-brand-blue"
+                                  className={`w-16 bg-white border border-slate-300 text-slate-900 font-bold text-center rounded py-0.5 text-xs outline-none focus:border-sky-600 tabular-nums ${!canManageUnits ? 'bg-slate-50 text-slate-500 cursor-not-allowed' : ''}`}
                                 />
-                                <span className="text-text-dim text-[9px] font-black">%</span>
+                                <span className="text-slate-500 text-[9px] font-bold">%</span>
                               </div>
                             </div>
 
-                            <div className="border-t border-border-custom/20 pt-2 mt-1 space-y-1 text-[11px] font-sans">
-                              <div className="flex justify-between text-text-dim">
+                            <div className="border-t border-slate-200 pt-2 mt-1 space-y-1 text-[11px]">
+                              <div className="flex justify-between text-slate-600">
                                 <span>تركيز الرواسب (TSS):</span>
-                                <span className="font-mono font-bold text-brand-amber">
+                                <span className="font-mono font-bold text-amber-700 tabular-nums">
                                   {(Math.max(0, ((unit.turbidityIn ?? 0) - (unit.turbidityOut ?? 0)) * 1.5 + 0.26 * (unit.alumDose ?? 0))).toFixed(1)} ملجم/لتر
                                 </span>
                               </div>
-                              <div className="flex justify-between text-text-dim">
+                              <div className="flex justify-between text-slate-600">
                                 <span>المواد الصلبة الجافة:</span>
-                                <span className="font-mono font-bold text-text-main">
+                                <span className="font-mono font-bold text-slate-900 tabular-nums">
                                   {unit.calculatedSludgeDry ?? '0'} كجم/يوم
                                 </span>
                               </div>
-                              <div className="flex justify-between text-text-main font-black bg-brand-cyan/5 rounded p-1 border border-brand-cyan/10 items-center">
-                                <span className="text-brand-cyan">حجم الروبة الرطبة المحسوبة:</span>
-                                <span className="font-mono text-brand-green">
+                              <div className="flex justify-between text-slate-900 font-bold bg-emerald-50 rounded p-1.5 border border-emerald-200 items-center">
+                                <span className="text-emerald-900">حجم الروبة الرطبة المحسوبة:</span>
+                                <span className="font-mono text-emerald-700 tabular-nums">
                                   {unit.calculatedSludgeWet ?? '0'} م³/يوم
                                 </span>
                               </div>
                               {unit.calculatedSludgeWet !== undefined && unit.calculatedSludgeWet !== null && (
                                 <button
                                   type="button"
+                                  disabled={!canManageUnits}
                                   onClick={() => handleUpdateField(unit.id, 'purgeSludgeVolume', unit.calculatedSludgeWet)}
-                                  className="w-full mt-1.5 py-1 px-2 bg-brand-cyan/10 hover:bg-brand-cyan/20 border border-brand-cyan/30 text-brand-cyan text-[10px] font-black rounded transition-all cursor-pointer text-center flex items-center justify-center gap-1"
+                                  className={`w-full mt-1 py-1.5 px-2 bg-sky-50 hover:bg-sky-100 border border-sky-200 text-sky-800 text-[10px] font-bold rounded transition-colors text-center flex items-center justify-center gap-1 tabular-nums ${!canManageUnits ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'}`}
                                 >
-                                  ⚡ اعتماد {unit.calculatedSludgeWet} م³ ككمية نزح الروبة لبند التطهير
+                                  اعتماد {unit.calculatedSludgeWet} م³ ككمية نزح الروبة لبند التطهير
                                 </button>
                               )}
                             </div>
@@ -1978,28 +2034,28 @@ export function TreatmentUnitsTab({ stationName, setErrorMessage, selectedStatio
 
                   {/* State specific inputs for washing times / maintenance / stop notes */}
                   {unit.status === 'backwashing' && (
-                    <div className="border-t border-border-custom/25 pt-2.5 mt-2.5 space-y-2.5 bg-brand-cyan/10 border border-brand-cyan/30 rounded-xl p-3 shadow-lg">
-                      <div className="text-[11px] font-black text-brand-cyan flex items-center justify-between">
+                    <div className="pt-2.5 mt-2 space-y-2.5 bg-sky-50/70 border border-sky-200 rounded-lg p-2.5">
+                      <div className="text-[11px] font-bold text-sky-900 flex items-center justify-between">
                         <span className="flex items-center gap-1">
-                          <Clock className="w-4 h-4 animate-spin text-brand-cyan" />
-                          دورة الغسيل العكسي الآلية والتبادلية:
+                          <Clock className="w-3.5 h-3.5 text-sky-700" />
+                          دورة الغسيل العكسي الآلية:
                         </span>
                         {(unit.backwashBlowerName || unit.backwashWashPumpName) && (
-                          <span className="text-[9px] bg-brand-cyan/20 text-brand-cyan font-bold px-2 py-0.5 rounded border border-brand-cyan/30">
-                            🔄 تشغيل تبادلي
+                          <span className="text-[9px] bg-white text-sky-800 font-bold px-2 py-0.5 rounded border border-sky-200">
+                            تشغيل تبادلي
                           </span>
                         )}
                       </div>
 
                       {/* Equipment Assignment Badges */}
                       <div className="grid grid-cols-2 gap-1.5 text-[10px] font-bold">
-                        <div className="bg-panel/90 border border-border-custom/30 p-1.5 rounded-lg flex items-center justify-between">
-                          <span className="text-text-dim">💨 البلاور:</span>
-                          <span className="text-brand-cyan font-black">{unit.backwashBlowerName || 'بلاور 1 / 2 (آلي)'}</span>
+                        <div className="bg-white border border-slate-200 p-1.5 rounded-md flex items-center justify-between">
+                          <span className="text-slate-500">البلاور:</span>
+                          <span className="text-amber-800 font-bold">{unit.backwashBlowerName || 'بلاور 1 / 2'}</span>
                         </div>
-                        <div className="bg-panel/90 border border-border-custom/30 p-1.5 rounded-lg flex items-center justify-between">
-                          <span className="text-text-dim">🌊 طلمبة الغسيل:</span>
-                          <span className="text-brand-blue font-black">{unit.backwashWashPumpName || 'طلمبة غسيل 1 / 2 (آلي)'}</span>
+                        <div className="bg-white border border-slate-200 p-1.5 rounded-md flex items-center justify-between">
+                          <span className="text-slate-500">طلمبة الغسيل:</span>
+                          <span className="text-sky-800 font-bold">{unit.backwashWashPumpName || 'طلمبة 1 / 2'}</span>
                         </div>
                       </div>
 
@@ -2011,16 +2067,16 @@ export function TreatmentUnitsTab({ stationName, setErrorMessage, selectedStatio
                         let phaseText = '';
                         let phaseStep = 1;
                         if (elapsedMin < 6) {
-                          phaseText = 'مرحلة 1: تشغيل البلاور فقط (تنظيف بالهواء 0-6د) 💨';
+                          phaseText = 'مرحلة 1: تشغيل البلاور فقط (0-6د)';
                           phaseStep = 1;
                         } else if (elapsedMin < 10) {
-                          phaseText = 'مرحلة 2: تشغيل البلاور + طلمبة الغسيل معاً (6-10د) 💨🌊';
+                          phaseText = 'مرحلة 2: البلاور + طلمبة الغسيل (6-10د)';
                           phaseStep = 2;
                         } else if (elapsedMin < 20) {
-                          phaseText = 'مرحلة 3: إيقاف البلاور واستمرار طلمبة الغسيل (10-20د) 🌊';
+                          phaseText = 'مرحلة 3: طلمبة الغسيل فقط (10-20د)';
                           phaseStep = 3;
                         } else {
-                          phaseText = 'مرحلة 4: إيقاف طلمبة الغسيل وإعادة المرشح إلى وضع نشط 🟢';
+                          phaseText = 'مرحلة 4: اكتمال الغسيل والعودة للخدمة';
                           phaseStep = 4;
                         }
 
@@ -2031,136 +2087,135 @@ export function TreatmentUnitsTab({ stationName, setErrorMessage, selectedStatio
                         const progressPercent = Math.min(100, Math.max(0, ((totalBackwashSec - remainingSec) / totalBackwashSec) * 100));
 
                         return (
-                          <div className="bg-gradient-to-br from-[#0c242f]/95 to-[#081b24]/95 p-3 rounded-xl border border-brand-cyan/40 space-y-2.5 shadow-xl relative overflow-hidden">
-                            {/* Decorative ambient glow */}
-                            <div className="absolute -top-10 -right-10 w-24 h-24 bg-brand-cyan/10 rounded-full blur-xl pointer-events-none" />
-
-                            <div className="flex items-center justify-between text-xs font-black border-b border-brand-cyan/20 pb-2">
-                              <span className="text-brand-cyan flex items-center gap-1.5">
-                                <Clock className="w-4 h-4 animate-spin text-brand-cyan" />
-                                تايمر تناقصي (المتبقي في الغسيل):
+                          <div className="bg-white p-2.5 rounded-lg border border-sky-200 space-y-2">
+                            <div className="flex items-center justify-between text-[11px] font-bold border-b border-slate-100 pb-1.5">
+                              <span className="text-sky-800 flex items-center gap-1">
+                                <Clock className="w-3.5 h-3.5 text-sky-700" />
+                                المتبقي في الغسيل:
                               </span>
-                              <span className="text-[10px] text-brand-cyan/80 font-mono font-bold bg-brand-cyan/15 px-2 py-0.5 rounded border border-brand-cyan/25">
-                                {progressPercent.toFixed(0)}% مكتمل
+                              <span className="text-[10px] text-sky-800 font-mono font-bold bg-sky-50 px-1.5 py-0.5 rounded border border-sky-200 tabular-nums">
+                                {progressPercent.toFixed(0)}%
                               </span>
                             </div>
 
                             {/* Digital Countdown Timer Display */}
-                            <div className="flex items-center justify-between bg-panel/90 p-2.5 rounded-lg border border-brand-cyan/30">
-                              <div className="flex flex-col">
-                                <span className="text-[10px] text-text-dim font-bold">المرحلة الحالية:</span>
-                                <span className="text-[11px] font-black text-brand-cyan flex items-center gap-1">
-                                  <Sparkles className="w-3 h-3 animate-pulse text-brand-cyan" />
+                            <div className="flex items-center justify-between bg-slate-50 p-2 rounded-md border border-slate-200 gap-2">
+                              <div className="flex flex-col min-w-0">
+                                <span className="text-[9px] text-slate-500 font-bold">المرحلة الحالية:</span>
+                                <span className="text-[10px] font-bold text-slate-900 truncate">
                                   {phaseText}
                                 </span>
                               </div>
-                              <div className="flex items-center gap-1 font-mono text-xl font-[900] text-white bg-brand-cyan/20 px-3 py-1 rounded-lg border border-brand-cyan/40 shadow-inner tracking-widest animate-pulse">
+                              <div className="flex items-center gap-0.5 font-mono text-base font-extrabold text-sky-300 bg-slate-900 px-2.5 py-1 rounded-md border border-slate-700 tracking-wider tabular-nums shrink-0">
                                 <span>{remMins < 10 ? `0${remMins}` : remMins}</span>
-                                <span className="text-brand-cyan animate-ping">:</span>
+                                <span className="text-slate-400">:</span>
                                 <span>{remSecs < 10 ? `0${remSecs}` : remSecs}</span>
                               </div>
                             </div>
 
                             {/* Live Progress Bar */}
-                            <div className="space-y-1">
-                              <div className="w-full bg-panel rounded-full h-2 overflow-hidden border border-brand-cyan/20">
-                                <div 
-                                  className="h-full bg-gradient-to-r from-brand-cyan via-brand-blue to-brand-green transition-all duration-1000 rounded-full"
-                                  style={{ width: `${progressPercent}%` }}
-                                />
-                              </div>
+                            <div className="w-full bg-slate-200 rounded-full h-1.5 overflow-hidden">
+                              <div 
+                                className="h-full bg-sky-600 transition-all duration-1000 rounded-full"
+                                style={{ width: `${progressPercent}%` }}
+                              />
                             </div>
 
                             {/* Phase progress timeline badges */}
-                            <div className="grid grid-cols-3 gap-1 pt-0.5 text-[9px] text-center font-bold">
-                              <div className={`p-1.5 rounded-lg border transition-all ${phaseStep === 1 ? 'bg-brand-cyan/20 border-brand-cyan text-brand-cyan font-black ring-1 ring-brand-cyan/50' : phaseStep > 1 ? 'bg-brand-cyan/10 border-brand-cyan/30 text-brand-cyan/70' : 'bg-panel-alt/40 border-border-custom/20 text-text-dim'}`}>
-                                0-6د (بلاور) 💨
+                            <div className="grid grid-cols-3 gap-1 text-[9px] text-center font-bold tabular-nums">
+                              <div className={`p-1 rounded border transition-colors ${phaseStep === 1 ? 'bg-sky-700 border-sky-700 text-white' : phaseStep > 1 ? 'bg-emerald-50 border-emerald-200 text-emerald-800' : 'bg-slate-50 border-slate-200 text-slate-500'}`}>
+                                0-6د (بلاور)
                               </div>
-                              <div className={`p-1.5 rounded-lg border transition-all ${phaseStep === 2 ? 'bg-brand-blue/20 border-brand-blue text-brand-blue font-black ring-1 ring-brand-blue/50' : phaseStep > 2 ? 'bg-brand-blue/10 border-brand-blue/30 text-brand-blue/70' : 'bg-panel-alt/40 border-border-custom/20 text-text-dim'}`}>
-                                6-10د (مشترك) 💨🌊
+                              <div className={`p-1 rounded border transition-colors ${phaseStep === 2 ? 'bg-sky-700 border-sky-700 text-white' : phaseStep > 2 ? 'bg-emerald-50 border-emerald-200 text-emerald-800' : 'bg-slate-50 border-slate-200 text-slate-500'}`}>
+                                6-10د (مشترك)
                               </div>
-                              <div className={`p-1.5 rounded-lg border transition-all ${phaseStep === 3 ? 'bg-brand-green/20 border-brand-green text-brand-green font-black ring-1 ring-brand-green/50' : phaseStep > 3 ? 'bg-brand-green/10 border-brand-green/30 text-brand-green/70' : 'bg-panel-alt/40 border-border-custom/20 text-text-dim'}`}>
-                                10-20د (طلمبة) 🌊
+                              <div className={`p-1 rounded border transition-colors ${phaseStep === 3 ? 'bg-sky-700 border-sky-700 text-white' : phaseStep > 3 ? 'bg-emerald-50 border-emerald-200 text-emerald-800' : 'bg-slate-50 border-slate-200 text-slate-500'}`}>
+                                10-20د (طلمبة)
                               </div>
                             </div>
                           </div>
                         );
                       })()}
 
-                      <div className="flex justify-between items-center text-xs">
-                        <span className="text-text-dim font-bold">وقت بدء الغسيل (تلقائي):</span>
+                      <div className="flex justify-between items-center text-[11px]">
+                        <span className="text-slate-600 font-bold">وقت بدء الغسيل (تلقائي):</span>
                         <input 
                           type="text" 
                           placeholder="00:00 ص"
                           value={unit.backwashStartTime ?? ''}
+                          readOnly={!canManageUnits}
                           onChange={(e) => handleUpdateField(unit.id, 'backwashStartTime', e.target.value)}
-                          className="w-24 bg-panel border border-border-custom text-text-main font-black text-center rounded px-1.5 py-0.5 text-xs outline-none focus:ring-1 focus:ring-brand-blue"
+                          className={`w-24 bg-white border border-slate-300 text-slate-900 font-bold text-center rounded px-1.5 py-0.5 text-xs outline-none focus:border-sky-600 tabular-nums ${!canManageUnits ? 'bg-slate-50 text-slate-500 cursor-not-allowed' : ''}`}
                         />
                       </div>
-                      <div className="flex justify-between items-center text-xs">
-                        <span className="text-text-dim font-bold">وقت الانتهاء (+20 دقيقة):</span>
+                      <div className="flex justify-between items-center text-[11px]">
+                        <span className="text-slate-600 font-bold">وقت الانتهاء (+20 دقيقة):</span>
                         <input 
                           type="text" 
                           placeholder="00:20 ص"
                           value={unit.backwashEndTime ?? ''}
+                          readOnly={!canManageUnits}
                           onChange={(e) => handleUpdateField(unit.id, 'backwashEndTime', e.target.value)}
-                          className="w-24 bg-panel border border-border-custom text-text-main font-black text-center rounded px-1.5 py-0.5 text-xs outline-none focus:ring-1 focus:ring-brand-blue"
+                          className={`w-24 bg-white border border-slate-300 text-slate-900 font-bold text-center rounded px-1.5 py-0.5 text-xs outline-none focus:border-sky-600 tabular-nums ${!canManageUnits ? 'bg-slate-50 text-slate-500 cursor-not-allowed' : ''}`}
                         />
                       </div>
 
-                      <div className="flex justify-between items-center text-xs bg-panel/60 p-2 rounded-lg border border-border-custom/20">
-                        <span className="text-text-dim font-bold text-[10px]">كمية مياه الغسيل (فاقد غسيل):</span>
-                        <span className="font-mono font-black text-brand-green">
+                      <div className="flex justify-between items-center text-[11px] bg-white p-2 rounded-md border border-slate-200">
+                        <span className="text-slate-600 font-bold text-[10px]">كمية مياه الغسيل (فاقد غسيل):</span>
+                        <span className="font-mono font-bold text-emerald-700 tabular-nums">
                           {unit.backwashWaterVolume ?? parseFloat((((unit.backwashFlowRate || 150) * 20) / 60).toFixed(1))} م³
                         </span>
                       </div>
 
-                      <div className="flex flex-col gap-1 text-xs">
-                        <span className="text-text-dim font-bold">ملاحظات الغسيل:</span>
+                      <div className="flex flex-col gap-1 text-[11px]">
+                        <span className="text-slate-600 font-bold">ملاحظات الغسيل:</span>
                         <input 
                           type="text" 
                           placeholder="ملاحظات حول جودة الغسيل..."
                           value={unit.backwashNotes ?? ''}
+                          readOnly={!canManageUnits}
                           onChange={(e) => handleUpdateField(unit.id, 'backwashNotes', e.target.value)}
-                          className="w-full bg-panel border border-border-custom text-text-main font-medium rounded px-2 py-1 text-xs outline-none focus:ring-1 focus:ring-brand-blue"
+                          className={`w-full bg-white border border-slate-300 text-slate-900 font-medium rounded px-2 py-1 text-xs outline-none focus:border-sky-600 ${!canManageUnits ? 'bg-slate-50 text-slate-500 cursor-not-allowed' : ''}`}
                         />
                       </div>
                     </div>
                   )}
 
                   {unit.status === 'maintenance' && (
-                    <div className="border-t border-border-custom/25 pt-2.5 mt-2.5 space-y-2">
-                      <div className="text-[10px] font-black text-brand-amber mb-1.5 flex items-center gap-1">
+                    <div className="border-t border-slate-200 pt-2 mt-2 space-y-1.5">
+                      <div className="text-[10px] font-bold text-amber-800 flex items-center gap-1">
                         <AlertCircle className="w-3 h-3" />
                         تفاصيل أعمال الصيانة:
                       </div>
                       <div className="flex flex-col gap-1 text-xs">
-                        <span className="text-text-dim font-bold">ملاحظات الصيانة:</span>
+                        <span className="text-slate-500 text-[10px] font-bold">ملاحظات الصيانة:</span>
                         <textarea 
                           rows={2}
                           placeholder="أدخل تفاصيل وملاحظات الصيانة الجارية..."
                           value={unit.maintenanceNotes ?? ''}
+                          readOnly={!canManageUnits}
                           onChange={(e) => handleUpdateField(unit.id, 'maintenanceNotes', e.target.value)}
-                          className="w-full bg-panel-alt border border-border-custom text-text-main font-medium rounded px-2 py-1 text-xs outline-none focus:ring-1 focus:ring-brand-blue resize-none"
+                          className={`w-full bg-slate-50 border border-slate-300 text-slate-900 font-medium rounded px-2 py-1 text-xs outline-none focus:border-sky-600 resize-none ${!canManageUnits ? 'text-slate-500 cursor-not-allowed' : ''}`}
                         />
                       </div>
                     </div>
                   )}
 
                   {unit.status === 'out_of_service' && (
-                    <div className="border-t border-border-custom/25 pt-2.5 mt-2.5 space-y-2">
-                      <div className="text-[10px] font-black text-brand-red mb-1.5 flex items-center gap-1">
+                    <div className="border-t border-slate-200 pt-2 mt-2 space-y-1.5">
+                      <div className="text-[10px] font-bold text-red-700 flex items-center gap-1">
                         <AlertCircle className="w-3 h-3" />
                         أسباب وتفاصيل التوقف:
                       </div>
                       <div className="flex flex-col gap-1 text-xs">
-                        <span className="text-text-dim font-bold">ملاحظات التوقف:</span>
+                        <span className="text-slate-500 text-[10px] font-bold">ملاحظات التوقف:</span>
                         <textarea 
                           rows={2}
                           placeholder="أدخل أسباب وملاحظات التوقف..."
                           value={unit.stopNotes ?? ''}
+                          readOnly={!canManageUnits}
                           onChange={(e) => handleUpdateField(unit.id, 'stopNotes', e.target.value)}
-                          className="w-full bg-panel-alt border border-border-custom text-text-main font-medium rounded px-2 py-1 text-xs outline-none focus:ring-1 focus:ring-brand-blue resize-none"
+                          className={`w-full bg-slate-50 border border-slate-300 text-slate-900 font-medium rounded px-2 py-1 text-xs outline-none focus:border-sky-600 resize-none ${!canManageUnits ? 'text-slate-500 cursor-not-allowed' : ''}`}
                         />
                       </div>
                     </div>
@@ -2168,8 +2223,8 @@ export function TreatmentUnitsTab({ stationName, setErrorMessage, selectedStatio
                 </div>
 
                 {/* Maintenance Date */}
-                <div className="flex justify-between items-center text-[11px] px-1">
-                  <span className="text-text-dim flex items-center gap-1 font-bold">
+                <div className="flex justify-between items-center text-[11px] px-1 pt-2 border-t border-slate-100 mt-2">
+                  <span className="text-slate-500 flex items-center gap-1 font-bold">
                     <Clock className="w-3.5 h-3.5" />
                     تاريخ آخر {isFilter ? 'غسيل' : 'تطهير'}:
                   </span>
@@ -2177,14 +2232,15 @@ export function TreatmentUnitsTab({ stationName, setErrorMessage, selectedStatio
                     type="text" 
                     placeholder="اليوم/الشهر/السنة"
                     value={unit.lastMaintenance ?? ''}
+                    readOnly={!canManageUnits}
                     onChange={(e) => handleUpdateField(unit.id, 'lastMaintenance', e.target.value)}
-                    className="w-24 bg-transparent border-none text-text-main text-left text-[11px] font-black outline-none focus:border-b focus:border-border-custom/50"
+                    className={`w-24 bg-transparent border-none text-slate-900 text-left text-[11px] font-bold outline-none focus:border-b focus:border-slate-300 tabular-nums ${!canManageUnits ? 'text-slate-500 cursor-not-allowed' : ''}`}
                   />
                 </div>
 
               {/* Card Footer status block */}
-              <div className="mt-4 pt-3 border-t border-border-custom/20 flex justify-between items-center">
-                <span className="text-[9px] text-text-dim font-black">الحالة الفنية للوحدة:</span>
+              <div className="mt-2.5 pt-2.5 border-t border-slate-200 flex justify-between items-center">
+                <span className="text-[10px] text-slate-500 font-bold">الحالة الفنية للوحدة:</span>
                 {getStatusBadge(unit.status)}
               </div>
             </div>
@@ -2194,35 +2250,35 @@ export function TreatmentUnitsTab({ stationName, setErrorMessage, selectedStatio
 
       {/* Empty State */}
       {units.length === 0 && (
-        <div className="text-center py-12 bg-panel-alt/25 border border-dashed border-border-custom/40 rounded-2xl">
-          <AlertCircle className="w-12 h-12 text-text-dim mx-auto mb-3" />
-          <h4 className="text-base font-extrabold text-text-main">لا توجد وحدات معالجة معرفة</h4>
-          <p className="text-xs text-text-dim mt-1.5">اضغط على زر "إضافة وحدة معالجة جديدة" للبدء في تتبع المرشحات الرملية والزلطية والمروبات.</p>
+        <div className="text-center py-10 bg-white border border-dashed border-slate-300 rounded-xl">
+          <AlertCircle className="w-10 h-10 text-slate-400 mx-auto mb-2.5" />
+          <h4 className="text-sm font-extrabold text-slate-900">لا توجد وحدات معالجة معرفة</h4>
+          <p className="text-xs text-slate-500 mt-1">اضغط على زر "إضافة وحدة معالجة جديدة" للبدء في تتبع المرشحات الرملية والزلطية والمروبات.</p>
         </div>
       )}
 
       {/* Add Unit Modal */}
       {showAddModal && (
-        <div className="fixed inset-0 bg-black/75 flex items-center justify-center z-50 p-4" dir="rtl">
-          <div className="bg-panel border border-border-custom rounded-2xl p-6 w-full max-w-md shadow-2xl relative overflow-hidden">
-            <h3 className="text-base font-extrabold text-text-main mb-1 flex items-center gap-2">
-              <Compass className="w-5 h-5 text-brand-cyan" />
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-[1px] flex items-center justify-center z-50 p-4" dir="rtl">
+          <div className="bg-white border border-slate-200 rounded-xl p-5 w-full max-w-md shadow-xl text-slate-900">
+            <h3 className="text-base font-extrabold text-slate-900 mb-1 flex items-center gap-2">
+              <Compass className="w-4 h-4 text-sky-700" />
               إضافة وحدة معالجة جديدة
             </h3>
-            <p className="text-xs text-text-dim mb-4">أدخل تفاصيل الوحدة والبارامترات التشغيلية المبدئية لمرشحات أو مروبات المحطة.</p>
+            <p className="text-xs text-slate-500 mb-4">أدخل تفاصيل الوحدة والبارامترات التشغيلية المبدئية لمرشحات أو مروبات المحطة.</p>
 
-            <form onSubmit={handleAddUnit} className="space-y-4">
+            <form onSubmit={handleAddUnit} className="space-y-3.5">
               {/* Type Select */}
               <div>
-                <label className="block text-xs font-black text-text-dim mb-1.5">نوع الوحدة:</label>
-                <div className="grid grid-cols-3 gap-2 text-xs font-black">
+                <label className="block text-xs font-bold text-slate-700 mb-1.5">نوع الوحدة:</label>
+                <div className="grid grid-cols-3 gap-2 text-xs font-bold">
                   <button
                     type="button"
                     onClick={() => setNewUnitType('sand_filter')}
-                    className={`py-2 px-1 rounded-xl border text-center transition-all cursor-pointer ${
+                    className={`py-2 px-1 rounded-lg border text-center transition-colors cursor-pointer ${
                       newUnitType === 'sand_filter' 
-                        ? 'bg-brand-cyan/10 text-brand-cyan border-brand-cyan/40 shadow-sm shadow-brand-cyan/10' 
-                        : 'bg-panel-alt text-text-dim border-border-custom/50 hover:text-text-main'
+                        ? 'bg-sky-700 text-white border-sky-700' 
+                        : 'bg-slate-50 text-slate-600 border-slate-200 hover:text-slate-900'
                     }`}
                   >
                     مرشح رملي
@@ -2230,10 +2286,10 @@ export function TreatmentUnitsTab({ stationName, setErrorMessage, selectedStatio
                   <button
                     type="button"
                     onClick={() => setNewUnitType('gravel_filter')}
-                    className={`py-2 px-1 rounded-xl border text-center transition-all cursor-pointer ${
+                    className={`py-2 px-1 rounded-lg border text-center transition-colors cursor-pointer ${
                       newUnitType === 'gravel_filter' 
-                        ? 'bg-brand-amber/10 text-brand-amber border-brand-amber/40 shadow-sm shadow-brand-amber/10' 
-                        : 'bg-panel-alt text-text-dim border-border-custom/50 hover:text-text-main'
+                        ? 'bg-amber-600 text-white border-amber-600' 
+                        : 'bg-slate-50 text-slate-600 border-slate-200 hover:text-slate-900'
                     }`}
                   >
                     مرشح زلطي
@@ -2241,10 +2297,10 @@ export function TreatmentUnitsTab({ stationName, setErrorMessage, selectedStatio
                   <button
                     type="button"
                     onClick={() => setNewUnitType('clarifier')}
-                    className={`py-2 px-1 rounded-xl border text-center transition-all cursor-pointer ${
+                    className={`py-2 px-1 rounded-lg border text-center transition-colors cursor-pointer ${
                       newUnitType === 'clarifier' 
-                        ? 'bg-brand-red/10 text-brand-red border-brand-red/40 shadow-sm shadow-brand-red/10' 
-                        : 'bg-panel-alt text-text-dim border-border-custom/50 hover:text-text-main'
+                        ? 'bg-rose-700 text-white border-rose-700' 
+                        : 'bg-slate-50 text-slate-600 border-slate-200 hover:text-slate-900'
                     }`}
                   >
                     مروب مستطيل
@@ -2254,64 +2310,64 @@ export function TreatmentUnitsTab({ stationName, setErrorMessage, selectedStatio
 
               {/* Name input */}
               <div>
-                <label className="block text-xs font-black text-text-dim mb-1.5">اسم وحدة المعالجة:</label>
+                <label className="block text-xs font-bold text-slate-700 mb-1">اسم وحدة المعالجة:</label>
                 <input 
                   type="text" 
                   placeholder="مثال: مرشح رملي رقم 4"
                   value={newUnitName}
                   onChange={(e) => setNewUnitName(e.target.value)}
-                  className="w-full bg-panel-alt border border-border-custom text-text-main px-3 py-2.5 rounded-xl text-sm outline-none focus:ring-1 focus:ring-brand-cyan/60 focus:border-brand-cyan/60 font-black"
+                  className="w-full bg-slate-50 border border-slate-300 text-slate-900 px-3 py-2 rounded-lg text-xs outline-none focus:border-sky-600 focus:bg-white font-bold"
                   required
                 />
               </div>
 
               {/* Grid of initial fields */}
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-2 gap-2.5">
                 <div>
-                  <label className="block text-[10px] font-black text-text-dim mb-1">عكارة الدخول المبدئية (NTU):</label>
+                  <label className="block text-[10px] font-bold text-slate-600 mb-1">عكارة الدخول المبدئية (NTU):</label>
                   <input 
                     type="number" 
                     step="any"
                     placeholder="-"
                     value={newTurbidityIn}
                     onChange={(e) => setNewTurbidityIn(e.target.value)}
-                    className="w-full bg-panel-alt border border-border-custom text-text-main px-2.5 py-2 rounded-xl text-xs font-bold outline-none focus:ring-1 focus:ring-brand-blue"
+                    className="w-full bg-slate-50 border border-slate-300 text-slate-900 px-2.5 py-1.5 rounded-lg text-xs font-bold outline-none focus:border-sky-600 focus:bg-white tabular-nums"
                   />
                 </div>
                 <div>
-                  <label className="block text-[10px] font-black text-text-dim mb-1">عكارة الخروج المبدئية (NTU):</label>
+                  <label className="block text-[10px] font-bold text-slate-600 mb-1">عكارة الخروج المبدئية (NTU):</label>
                   <input 
                     type="number" 
                     step="any"
                     placeholder="-"
                     value={newTurbidityOut}
                     onChange={(e) => setNewTurbidityOut(e.target.value)}
-                    className="w-full bg-panel-alt border border-border-custom text-text-main px-2.5 py-2 rounded-xl text-xs font-bold outline-none focus:ring-1 focus:ring-brand-blue"
+                    className="w-full bg-slate-50 border border-slate-300 text-slate-900 px-2.5 py-1.5 rounded-lg text-xs font-bold outline-none focus:border-sky-600 focus:bg-white tabular-nums"
                   />
                 </div>
 
                 {(newUnitType === 'sand_filter' || newUnitType === 'gravel_filter') && (
                   <>
                     <div>
-                      <label className="block text-[10px] font-black text-text-dim mb-1">معدل الترشيح المبدئي (م/س):</label>
+                      <label className="block text-[10px] font-bold text-slate-600 mb-1">معدل الترشيح المبدئي (م/س):</label>
                       <input 
                         type="number" 
                         step="any"
                         placeholder="-"
                         value={newFiltrationRate}
                         onChange={(e) => setNewFiltrationRate(e.target.value)}
-                        className="w-full bg-panel-alt border border-border-custom text-text-main px-2.5 py-2 rounded-xl text-xs font-bold outline-none focus:ring-1 focus:ring-brand-blue"
+                        className="w-full bg-slate-50 border border-slate-300 text-slate-900 px-2.5 py-1.5 rounded-lg text-xs font-bold outline-none focus:border-sky-600 focus:bg-white tabular-nums"
                       />
                     </div>
                     <div>
-                      <label className="block text-[10px] font-black text-text-dim mb-1">فقد الضغط المبدئي (متر):</label>
+                      <label className="block text-[10px] font-bold text-slate-600 mb-1">فقد الضغط المبدئي (متر):</label>
                       <input 
                         type="number" 
                         step="any"
                         placeholder="-"
                         value={newLossOfHead}
                         onChange={(e) => setNewLossOfHead(e.target.value)}
-                        className="w-full bg-panel-alt border border-border-custom text-text-main px-2.5 py-2 rounded-xl text-xs font-bold outline-none focus:ring-1 focus:ring-brand-blue"
+                        className="w-full bg-slate-50 border border-slate-300 text-slate-900 px-2.5 py-1.5 rounded-lg text-xs font-bold outline-none focus:border-sky-600 focus:bg-white tabular-nums"
                       />
                     </div>
                   </>
@@ -2319,31 +2375,31 @@ export function TreatmentUnitsTab({ stationName, setErrorMessage, selectedStatio
 
                 {(newUnitType === 'clarifier' || newUnitType === 'clarifier_rect') && (
                   <div className="col-span-2">
-                    <label className="block text-[10px] font-black text-text-dim mb-1">جرعة الشبة المبدئية (PPM):</label>
+                    <label className="block text-[10px] font-bold text-slate-600 mb-1">جرعة الشبة المبدئية (PPM):</label>
                     <input 
                       type="number" 
                       step="any"
                       placeholder="-"
                       value={newAlumDose}
                       onChange={(e) => setNewAlumDose(e.target.value)}
-                      className="w-full bg-panel-alt border border-border-custom text-text-main px-2.5 py-2 rounded-xl text-xs font-bold outline-none focus:ring-1 focus:ring-brand-blue"
+                      className="w-full bg-slate-50 border border-slate-300 text-slate-900 px-2.5 py-1.5 rounded-lg text-xs font-bold outline-none focus:border-sky-600 focus:bg-white tabular-nums"
                     />
                   </div>
                 )}
               </div>
 
               {/* Action Buttons */}
-              <div className="flex justify-end gap-2.5 pt-4 border-t border-border-custom/20">
+              <div className="flex justify-end gap-2 pt-3 border-t border-slate-200">
                 <button 
                   type="button"
                   onClick={() => setShowAddModal(false)}
-                  className="btn bg-panel-alt border border-border-custom text-text-main px-4 py-2 rounded-xl text-xs font-black cursor-pointer"
+                  className="bg-white border border-slate-300 text-slate-700 hover:bg-slate-50 px-4 py-1.5 rounded-lg text-xs font-bold cursor-pointer"
                 >
                   إلغاء
                 </button>
                 <button 
                   type="submit"
-                  className="btn bg-brand-cyan text-[#0d2530] px-5 py-2 rounded-xl text-xs font-black shadow-lg shadow-brand-cyan/5 hover:brightness-105 active:scale-95 transition-all cursor-pointer"
+                  className="bg-sky-700 hover:bg-sky-800 text-white px-5 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer"
                 >
                   إضافة الوحدة
                 </button>
@@ -2355,22 +2411,22 @@ export function TreatmentUnitsTab({ stationName, setErrorMessage, selectedStatio
 
       {/* Delete Unit Confirmation Modal */}
       {deleteConfirmUnit && (
-        <div className="fixed inset-0 bg-black/75 flex items-center justify-center z-50 p-4" dir="rtl">
-          <div className="bg-panel border border-border-custom rounded-xl p-6 w-full max-w-sm shadow-2xl">
-            <h3 className="text-base font-extrabold text-text-main mb-2">حذف وحدة المعالجة</h3>
-            <p className="text-text-dim text-xs mb-5 leading-relaxed font-bold">
-              هل أنت متأكد من رغبتك في حذف وحدة: <span className="text-brand-red font-bold">"{deleteConfirmUnit.name}"</span> نهائياً؟ لا يمكن التراجع عن هذا الإجراء.
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-[1px] flex items-center justify-center z-50 p-4" dir="rtl">
+          <div className="bg-white border border-slate-200 rounded-xl p-5 w-full max-w-sm shadow-xl text-slate-900">
+            <h3 className="text-base font-extrabold text-slate-900 mb-1.5">حذف وحدة المعالجة</h3>
+            <p className="text-slate-600 text-xs mb-4 leading-relaxed font-medium">
+              هل أنت متأكد من رغبتك في حذف وحدة: <span className="text-red-700 font-bold">"{deleteConfirmUnit.name}"</span> نهائياً؟ لا يمكن التراجع عن هذا الإجراء.
             </p>
-            <div className="flex justify-end gap-2.5">
+            <div className="flex justify-end gap-2">
               <button 
                 onClick={() => setDeleteConfirmUnit(null)} 
-                className="bg-panel-alt border border-border-custom text-text-main px-4 py-2 rounded-md text-xs font-bold cursor-pointer hover:bg-panel-alt/80 transition-colors"
+                className="bg-white border border-slate-300 text-slate-700 px-4 py-1.5 rounded-lg text-xs font-bold cursor-pointer hover:bg-slate-50 transition-colors"
               >
                 إلغاء
               </button>
               <button 
                 onClick={confirmDeleteUnit} 
-                className="bg-brand-red text-white px-4 py-2 rounded-md text-xs font-bold cursor-pointer hover:bg-brand-red/80 transition-colors"
+                className="bg-red-600 hover:bg-red-700 text-white px-4 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition-colors"
               >
                 تأكيد الحذف
               </button>

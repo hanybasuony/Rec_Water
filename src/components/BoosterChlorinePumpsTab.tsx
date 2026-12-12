@@ -29,7 +29,7 @@ import {
   limit 
 } from 'firebase/firestore';
 import { db } from '../firebase';
-import { Pump, PumpEvent, DailySheet, DailySheetRow, ChlorineInjector, ChlorineCylinder } from '../types';
+import { Pump, PumpEvent, DailySheet, DailySheetRow, ChlorineInjector, ChlorineCylinder, UserPermissions } from '../types';
 import { EditableCell } from './EditableCell';
 
 const DEFAULT_HOURS = [
@@ -53,13 +53,13 @@ function renderOdometer(seconds: number, compact = false) {
   const hours = seconds / 3600;
   const [intPart, decPart] = hours.toFixed(1).split('.');
   return (
-    <div className={`flex items-center gap-[1.5px] bg-[#0c0f12] border border-[#040608] rounded-lg shadow-inner w-fit font-mono ${compact ? 'p-1 text-xs' : 'p-1.5 text-base'}`} style={{ direction: 'ltr' }}>
+    <div className={`flex items-center gap-[1.5px] bg-slate-900 border border-slate-700 rounded-md shadow-inner w-fit font-mono tabular-nums ${compact ? 'px-1.5 py-1 text-xs' : 'p-1.5 text-sm'}`} style={{ direction: 'ltr' }}>
       {intPart.padStart(5, '0').split('').map((char, idx) => (
-        <span key={idx} className={`bg-[#181c20] text-[#d7f5e2] text-center font-extrabold rounded-sm border-r border-black/30 ${compact ? 'w-[13px] text-[11px]' : 'w-[16px] text-[14px]'}`}>{char}</span>
+        <span key={idx} className={`bg-slate-800 text-emerald-300 text-center font-extrabold rounded-sm border-r border-slate-700 ${compact ? 'w-[12px] text-[10px]' : 'w-[14px] text-[12px]'}`}>{char}</span>
       ))}
-      <span className="text-gray-500 font-bold self-end pb-0.5 px-0.5">.</span>
-      <span className={`bg-[#181c20] text-brand-red text-center font-extrabold rounded-sm ${compact ? 'w-[13px] text-[11px]' : 'w-[16px] text-[14px]'}`}>{decPart}</span>
-      <span className={`text-text-dim font-sans self-center pl-1.5 pr-0.5 select-none ${compact ? 'text-[9px]' : 'text-[11px]'}`}>ساعة</span>
+      <span className="text-slate-400 font-bold self-end pb-0.5 px-0.5">.</span>
+      <span className={`bg-slate-800 text-rose-400 text-center font-extrabold rounded-sm ${compact ? 'w-[12px] text-[10px]' : 'w-[14px] text-[12px]'}`}>{decPart}</span>
+      <span className={`text-slate-300 font-sans self-center pl-1 pr-0.5 select-none ${compact ? 'text-[9px]' : 'text-[10px]'}`}>س</span>
     </div>
   );
 }
@@ -78,9 +78,16 @@ interface BoosterChlorinePumpsTabProps {
   stationName: string;
   setErrorMessage: (msg: string) => void;
   selectedStationId: string;
+  permissions?: UserPermissions;
 }
 
-export function BoosterChlorinePumpsTab({ operator, stationName, setErrorMessage, selectedStationId }: BoosterChlorinePumpsTabProps) {
+export function BoosterChlorinePumpsTab({ operator, stationName, setErrorMessage, selectedStationId, permissions }: BoosterChlorinePumpsTabProps) {
+  const canTogglePumps = permissions?.actions.togglePumps ?? true;
+  const canAddDelete = permissions?.actions.addDeleteEquipment ?? true;
+  const canEditSpecs = permissions?.actions.editEquipmentSpecs ?? true;
+  const canEditSheets = permissions?.actions.editHourlySheets ?? true;
+  const canExport = permissions?.actions.exportAndPrint ?? true;
+  const canDeleteLogs = permissions?.actions.deleteLogs ?? true;
   const [boosterPumps, setBoosterPumps] = useState<Pump[]>([]);
   const [boosterInjectors, setBoosterInjectors] = useState<ChlorineInjector[]>([]);
   const [boosterEvents, setBoosterEvents] = useState<PumpEvent[]>([]);
@@ -230,6 +237,10 @@ export function BoosterChlorinePumpsTab({ operator, stationName, setErrorMessage
 
   // Chlorine Cylinder Handlers
   const handleConfirmAddCylinder = async () => {
+    if (!canAddDelete) {
+      setErrorMessage('ليس لديك صلاحية لإضافة أو حذف المعدات');
+      return;
+    }
     if (!newCylinderCode.trim()) {
       setErrorMessage('يرجى إدخال اسم أو كود اسطوانة الكلور');
       return;
@@ -270,6 +281,10 @@ export function BoosterChlorinePumpsTab({ operator, stationName, setErrorMessage
   };
 
   const confirmDeleteCylinder = async () => {
+    if (!canAddDelete) {
+      setErrorMessage('ليس لديك صلاحية لإضافة أو حذف المعدات');
+      return;
+    }
     if (!deleteCylinderModal) return;
     await deleteDoc(doc(db, 'stations', selectedStationId, 'chlorineCylinders', deleteCylinderModal.id));
     setDeleteCylinderModal(null);
@@ -354,6 +369,10 @@ export function BoosterChlorinePumpsTab({ operator, stationName, setErrorMessage
   };
 
   const handleToggleBoosterPump = async (pumpId: string) => {
+    if (!canTogglePumps) {
+      setErrorMessage('ليس لديك صلاحية لتشغيل أو إيقاف طلمبات بوستر الكلور');
+      return;
+    }
     const pump = boosterPumps.find(p => p.id === pumpId);
     if (!pump) return;
     try {
@@ -385,6 +404,10 @@ export function BoosterChlorinePumpsTab({ operator, stationName, setErrorMessage
   };
 
   const handleToggleBoosterInjector = async (injectorId: string) => {
+    if (!canTogglePumps) {
+      setErrorMessage('ليس لديك صلاحية لتشغيل أو إيقاف أجهزة حقن الكلور');
+      return;
+    }
     const inj = boosterInjectors.find(i => i.id === injectorId);
     if (!inj) return;
     try {
@@ -417,7 +440,7 @@ export function BoosterChlorinePumpsTab({ operator, stationName, setErrorMessage
   };
 
   const confirmStopBoosterInjector = async () => {
-    if (!boosterStopInjectorModal) return;
+    if (!canTogglePumps || !boosterStopInjectorModal) return;
     try {
       setErrorMessage('');
       const elapsed = boosterStopInjectorModal.currentStart ? (Date.now() - boosterStopInjectorModal.currentStart) / 1000 : 0;
@@ -461,7 +484,7 @@ export function BoosterChlorinePumpsTab({ operator, stationName, setErrorMessage
   };
 
   const handleBoosterInjectorCellChange = async (rowIndex: number, injectorId: string, value: string) => {
-    if (!boosterDailySheet) return;
+    if (!canEditSheets || !boosterDailySheet) return;
     try {
       setErrorMessage('');
       const updatedRows = [...boosterDailySheet.rows];
@@ -489,12 +512,17 @@ export function BoosterChlorinePumpsTab({ operator, stationName, setErrorMessage
   };
 
   const handleAddBoosterInjector = () => {
+    if (!canAddDelete) {
+      setErrorMessage('ليس لديك صلاحية لإضافة أو حذف المعدات');
+      return;
+    }
     setNewBoosterInjectorName(`جهاز حقن كلور ${boosterInjectors.length + 1}`);
     setNewBoosterInjectorDose('');
     setShowAddBoosterInjectorModal(true);
   };
 
   const confirmAddBoosterInjector = async () => {
+    if (!canAddDelete) return;
     if (!newBoosterInjectorName.trim()) {
       setErrorMessage('الرجاء إدخال اسم جهاز حقن الكلور');
       return;
@@ -541,11 +569,15 @@ export function BoosterChlorinePumpsTab({ operator, stationName, setErrorMessage
   };
 
   const handleDeleteBoosterInjector = (id: string, name: string) => {
+    if (!canAddDelete) {
+      setErrorMessage('ليس لديك صلاحية لإضافة أو حذف المعدات');
+      return;
+    }
     setBoosterDeleteInjectorModal({ id, name });
   };
 
   const confirmDeleteBoosterInjector = async () => {
-    if (!boosterDeleteInjectorModal) return;
+    if (!canAddDelete || !boosterDeleteInjectorModal) return;
     try {
       setErrorMessage('');
       await deleteDoc(doc(db, 'stations', selectedStationId, 'boosterInjectors', boosterDeleteInjectorModal.id));
@@ -569,7 +601,7 @@ export function BoosterChlorinePumpsTab({ operator, stationName, setErrorMessage
   };
 
   const handleRenameBoosterInjector = async (id: string, newName: string) => {
-    if (!newName.trim()) return;
+    if (!canEditSpecs || !newName.trim()) return;
     try {
       setErrorMessage('');
       await updateDoc(doc(db, 'stations', selectedStationId, 'boosterInjectors', id), { name: newName });
@@ -581,6 +613,7 @@ export function BoosterChlorinePumpsTab({ operator, stationName, setErrorMessage
   };
 
   const handleUpdateBoosterInjectorDose = async (id: string, value: string) => {
+    if (!canEditSpecs) return;
     try {
       setErrorMessage('');
       const doseNum = value.trim() !== '' ? parseFloat(value) : null;
@@ -594,7 +627,7 @@ export function BoosterChlorinePumpsTab({ operator, stationName, setErrorMessage
   };
 
   const confirmStopBoosterPump = async () => {
-    if (!boosterStopPumpModal) return;
+    if (!canTogglePumps || !boosterStopPumpModal) return;
     try {
       setErrorMessage('');
       const elapsed = boosterStopPumpModal.currentStart ? (Date.now() - boosterStopPumpModal.currentStart) / 1000 : 0;
@@ -622,6 +655,10 @@ export function BoosterChlorinePumpsTab({ operator, stationName, setErrorMessage
   };
 
   const handleAddBoosterPump = () => {
+    if (!canAddDelete) {
+      setErrorMessage('ليس لديك صلاحية لإضافة أو حذف المعدات');
+      return;
+    }
     setNewBoosterPumpName(`طلمبة بوستر كلور ${boosterPumps.length + 1}`);
     setNewBoosterPumpDischarge('');
     setNewBoosterPumpPressure('');
@@ -630,6 +667,7 @@ export function BoosterChlorinePumpsTab({ operator, stationName, setErrorMessage
   };
 
   const confirmAddBoosterPump = async () => {
+    if (!canAddDelete) return;
     if (!newBoosterPumpName.trim()) {
       setErrorMessage('الرجاء إدخال اسم الطلمبة');
       return;
@@ -685,11 +723,15 @@ export function BoosterChlorinePumpsTab({ operator, stationName, setErrorMessage
   };
 
   const handleDeleteBoosterPump = (pumpId: string, name: string) => {
+    if (!canAddDelete) {
+      setErrorMessage('ليس لديك صلاحية لإضافة أو حذف المعدات');
+      return;
+    }
     setBoosterDeletePumpModal({ id: pumpId, name });
   };
 
   const confirmDeleteBoosterPump = async () => {
-    if (!boosterDeletePumpModal) return;
+    if (!canAddDelete || !boosterDeletePumpModal) return;
     try {
       setErrorMessage('');
       await deleteDoc(doc(db, 'stations', selectedStationId, 'boosterPumps', boosterDeletePumpModal.id));
@@ -712,7 +754,7 @@ export function BoosterChlorinePumpsTab({ operator, stationName, setErrorMessage
   };
 
   const handleRenameBoosterPump = async (pumpId: string, newName: string) => {
-    if (!newName.trim()) return;
+    if (!canEditSpecs || !newName.trim()) return;
     try {
       setErrorMessage('');
       await updateDoc(doc(db, 'stations', selectedStationId, 'boosterPumps', pumpId), { name: newName });
@@ -724,11 +766,15 @@ export function BoosterChlorinePumpsTab({ operator, stationName, setErrorMessage
   };
 
   const handleDeleteBoosterEvent = (eventId: string) => {
+    if (!canDeleteLogs) {
+      setErrorMessage('ليس لديك صلاحية لحذف سجلات التشغيل');
+      return;
+    }
     setBoosterDeleteEventModal(eventId);
   };
 
   const confirmDeleteBoosterEvent = async () => {
-    if (!boosterDeleteEventModal) return;
+    if (!canDeleteLogs || !boosterDeleteEventModal) return;
     try {
       setErrorMessage('');
       await deleteDoc(doc(db, 'stations', selectedStationId, 'boosterEvents', boosterDeleteEventModal));
@@ -849,7 +895,7 @@ export function BoosterChlorinePumpsTab({ operator, stationName, setErrorMessage
   };
 
   const handleBoosterCellChange = async (rowIndex: number, field: keyof DailySheetRow, value: string) => {
-    if (!boosterDailySheet) return;
+    if (!canEditSheets || !boosterDailySheet) return;
     try {
       setErrorMessage('');
       const updatedRows = [...boosterDailySheet.rows];
@@ -874,7 +920,7 @@ export function BoosterChlorinePumpsTab({ operator, stationName, setErrorMessage
   };
 
   const handleBoosterPumpCellChange = async (rowIndex: number, pumpId: string, field: 'flow' | 'amps', value: string) => {
-    if (!boosterDailySheet) return;
+    if (!canEditSheets || !boosterDailySheet) return;
     try {
       setErrorMessage('');
       const updatedRows = [...boosterDailySheet.rows];
@@ -954,6 +1000,10 @@ export function BoosterChlorinePumpsTab({ operator, stationName, setErrorMessage
   };
 
   const handleExportBoosterCsv = () => {
+    if (!canExport) {
+      setErrorMessage('ليس لديك صلاحية لتصدير البيانات');
+      return;
+    }
     const rows: string[][] = [];
     if (stationName) rows.push(['المحطة / الرافع:', stationName]);
     if (operator) rows.push(['مدير المحطة الحالي:', operator]);
@@ -985,6 +1035,10 @@ export function BoosterChlorinePumpsTab({ operator, stationName, setErrorMessage
   };
 
   const handleExportBoosterDailySheetCsv = () => {
+    if (!canExport) {
+      setErrorMessage('ليس لديك صلاحية لتصدير البيانات');
+      return;
+    }
     if (!boosterDailySheet) return;
     const rows: string[][] = [];
     rows.push(['بيان مخطط تشغيل طلمبات بوستر الكلور اليومي']);
@@ -1046,615 +1100,693 @@ export function BoosterChlorinePumpsTab({ operator, stationName, setErrorMessage
   });
 
   return (
-    <>
+    <div className="space-y-3" dir="rtl">
       {/* Booster Chlorine Pumps Action Buttons */}
-      <div className="flex flex-wrap gap-3 mb-6 no-print" id="boosterActionRow">
-        <button
-          onClick={handleAddBoosterPump}
-          className="btn bg-brand-cyan text-[#0d2530] hover:brightness-105 active:scale-95 transition-all flex items-center gap-2 text-sm font-bold px-4 py-2 rounded-md cursor-pointer"
-        >
-          <Plus className="w-4 h-4" />
-          إضافة طلمبة بوستر كلور جديدة
-        </button>
-        <button
-          onClick={handleAddBoosterInjector}
-          className="btn bg-brand-cyan/20 border border-brand-cyan/50 text-brand-cyan hover:bg-brand-cyan/30 active:scale-95 transition-all flex items-center gap-2 text-sm font-bold px-4 py-2 rounded-md cursor-pointer"
-        >
-          <Plus className="w-4 h-4" />
-          إضافة جهاز حقن كلور جديد
-        </button>
-        <button
-          onClick={() => setShowAddCylinderModal(true)}
-          className="btn bg-amber-500/20 border border-amber-500/40 text-amber-300 hover:bg-amber-500/30 active:scale-95 transition-all flex items-center gap-2 text-sm font-bold px-4 py-2 rounded-md cursor-pointer"
-        >
-          <Flame className="w-4 h-4 text-amber-400" />
-          إضافة اسطوانة كلور جديدة
-        </button>
-        <button
-          onClick={handleExportBoosterDailySheetCsv}
-          className="btn bg-brand-green text-[#072412] hover:brightness-105 active:scale-95 transition-all flex items-center gap-2 text-sm font-bold px-4 py-2 rounded-md cursor-pointer"
-        >
-          <Download className="w-4 h-4" />
-          تصدير مخطط التشغيل اليومي (CSV)
-        </button>
-        <button
-          onClick={handleExportBoosterCsv}
-          className="btn bg-panel-alt border border-border-custom text-text-main hover:brightness-110 active:scale-95 transition-all flex items-center gap-2 text-sm font-bold px-4 py-2 rounded-md cursor-pointer"
-        >
-          <Download className="w-4 h-4 text-brand-amber" />
-          تصدير سجل أحداث التشغيل (CSV)
-        </button>
-      </div>
-
-      {/* Equipment Sections */}
-      <div className="border-b border-border-custom/50 pb-2 mb-4">
-        <h2 className="text-base font-extrabold text-brand-cyan flex items-center gap-2">
-          <Droplet className="w-5 h-5" />
-          طلمبات بوستر الكلور
-        </h2>
-      </div>
-
-      {/* Equipment Cards Grid */}
-      <main className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4 mb-10 no-print" id="boosterPumpCardsGrid">
-        {boosterPumps.map((pump) => {
-          const isRunning = pump.status === 'running';
-          const liveSecs = getBoosterPumpLiveSeconds(pump);
-          const pumpEvents = boosterEvents.filter(e => e.pumpId === pump.id);
-          const lastEvent = pumpEvents[0];
-
-          return (
-            <div
-              key={pump.id}
-              id={`booster-pump-card-${pump.id}`}
-              className="card bg-gradient-to-b from-panel to-panel-alt border border-border-custom rounded-xl p-3.5 relative shadow-lg overflow-hidden flex flex-col justify-between"
-            >
-              <div>
-                <div className="flex items-center justify-between mb-3">
-                  <div className="flex items-center gap-2">
-                    <span className={`w-2.5 h-2.5 rounded-full transition-all duration-500 shrink-0 ${isRunning ? 'bg-brand-green shadow-[0_0_8px_1px_rgba(82,193,122,0.6)]' : 'bg-gray-500'}`}></span>
-                    <input
-                      type="text"
-                      value={pump.name}
-                      title="انقر لتعديل الاسم"
-                      onChange={(e) => handleRenameBoosterPump(pump.id, e.target.value)}
-                      className="pump-name bg-transparent font-black text-text-main text-sm border-none outline-none focus:border-b focus:border-dashed focus:border-brand-blue/60 w-24"
-                    />
-                  </div>
-                  <span className={`text-[9px] font-black px-1.5 py-0.5 rounded ${isRunning ? 'bg-brand-green/10 text-brand-green' : 'bg-text-dim/10 text-text-dim'}`}>
-                    {isRunning ? 'تعمل' : 'متوقفة'}
-                  </span>
-                </div>
-
-                <div className="mb-3 bg-panel-alt/50 p-2 rounded-lg border border-border-custom/30">
-                  <div className="text-[9px] text-text-dim font-bold tracking-wider mb-1">عداد التشغيل:</div>
-                  {renderOdometer(liveSecs, true)}
-                </div>
-
-                <div className="grid grid-cols-3 gap-1 text-[11px] text-center mb-1">
-                  <div className="p-1 bg-panel/30 border border-border-custom/20 rounded-lg flex flex-col justify-between">
-                    <span className="text-[8px] text-text-dim block">التصرف</span>
-                    <div className="flex items-center justify-center gap-0.5 mt-0.5">
-                      <input
-                        type="number"
-                        step="any"
-                        value={pump.discharge ?? ''}
-                        placeholder="-"
-                        title="انقر لتعديل التصرف"
-                        onChange={async (e) => {
-                          const val = e.target.value === '' ? null : parseFloat(e.target.value);
-                          await updateDoc(doc(db, 'stations', selectedStationId, 'boosterPumps', pump.id), { discharge: val });
-                        }}
-                        className="w-10 bg-transparent text-text-main text-center text-[11px] font-black outline-none border-b border-border-custom/30 focus:border-brand-blue"
-                      />
-                      <span className="text-text-dim text-[8px] block">ل/ث</span>
-                    </div>
-                  </div>
-
-                  <div className="p-1 bg-panel/30 border border-border-custom/20 rounded-lg flex flex-col justify-between">
-                    <span className="text-[8px] text-text-dim block">الضغط</span>
-                    <div className="flex items-center justify-center gap-0.5 mt-0.5">
-                      <input
-                        type="number"
-                        step="any"
-                        value={pump.pressure ?? ''}
-                        placeholder="-"
-                        title="انقر لتعديل الضغط"
-                        onChange={async (e) => {
-                          const val = e.target.value === '' ? null : parseFloat(e.target.value);
-                          await updateDoc(doc(db, 'stations', selectedStationId, 'boosterPumps', pump.id), { pressure: val });
-                        }}
-                        className="w-10 bg-transparent text-text-main text-center text-[11px] font-black outline-none border-b border-border-custom/30 focus:border-brand-blue"
-                      />
-                      <span className="text-text-dim text-[8px] block">بار</span>
-                    </div>
-                  </div>
-
-                  <div className="p-1 bg-panel/30 border border-border-custom/20 rounded-lg flex flex-col justify-between">
-                    <span className="text-[8px] text-text-dim block">الأمبير</span>
-                    <div className="flex items-center justify-center gap-0.5 mt-0.5">
-                      <input
-                        type="number"
-                        step="any"
-                        value={pump.amperage ?? ''}
-                        placeholder="-"
-                        title="انقر لتعديل الأمبير"
-                        onChange={async (e) => {
-                          const val = e.target.value === '' ? null : parseFloat(e.target.value);
-                          await updateDoc(doc(db, 'stations', selectedStationId, 'boosterPumps', pump.id), { amperage: val });
-                        }}
-                        className="w-10 bg-transparent text-text-main text-center text-[11px] font-black outline-none border-b border-border-custom/30 focus:border-brand-blue"
-                      />
-                      <span className="text-text-dim text-[8px] block">أمبير</span>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
+      {(canAddDelete || canExport) && (
+        <div className="bg-white border border-slate-200 rounded-xl p-2.5 shadow-2xs flex flex-wrap items-center gap-2 no-print" id="boosterActionRow">
+          {canAddDelete && (
+            <>
               <button
-                onClick={() => {
-                  const element = document.getElementById('boosterHourlySection');
-                  if (element) element.scrollIntoView({ behavior: 'smooth' });
-                }}
-                className="w-full mt-2.5 bg-panel-alt hover:bg-panel-alt/80 border border-border-custom/40 hover:border-brand-blue/30 text-text-dim hover:text-brand-blue text-[10px] font-bold py-1.5 rounded-lg flex items-center justify-center gap-1 transition-all duration-200 cursor-pointer no-print"
-                title="عرض وتعديل قراءات هذه الطلمبة في مخطط التشغيل الـ 24 ساعة"
+                onClick={handleAddBoosterPump}
+                className="bg-sky-700 hover:bg-sky-800 text-white active:scale-95 transition-all flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-lg cursor-pointer shadow-xs"
               >
-                <Eye className="w-3 h-3" />
-                عرض ومتابعة في المخطط
+                <Plus className="w-3.5 h-3.5" />
+                إضافة طلمبة بوستر كلور
               </button>
-
-              <div className="flex justify-between items-center gap-2 mt-3 border-t border-border-custom/20 pt-2.5">
-                <div className="text-[9px] text-text-dim flex items-center gap-1 max-w-[100px] truncate leading-tight">
-                  <Clock className="w-3 h-3 text-brand-blue shrink-0" />
-                  <span>
-                    {lastEvent
-                      ? `${lastEvent.type === 'start' ? 'بدأ: ' : 'إيقاف: '} ${formatDateTime(lastEvent.timestamp)}`
-                      : 'لا أحداث'}
-                  </span>
-                </div>
-                <div className="flex items-center gap-1 shrink-0">
-                  <button
-                    onClick={() => handleToggleBoosterPump(pump.id)}
-                    className={`btn px-2.5 py-1 text-[10px] font-black rounded-md flex items-center gap-1 transition-all cursor-pointer ${
-                      isRunning
-                        ? 'bg-brand-red text-[#380a0a]'
-                        : 'bg-brand-green text-[#08301a]'
-                    }`}
-                  >
-                    {isRunning ? (
-                      <>
-                        <Square className="w-2.5 h-2.5 fill-current" />
-                        إيقاف
-                      </>
-                    ) : (
-                      <>
-                        <Play className="w-2.5 h-2.5 fill-current" />
-                        تشغيل
-                      </>
-                    )}
-                  </button>
-                  <button
-                    title="حذف الطلمبة"
-                    onClick={() => handleDeleteBoosterPump(pump.id, pump.name)}
-                    className="p-1 text-text-dim hover:text-brand-red rounded-md hover:bg-brand-red/10 transition-colors cursor-pointer"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              </div>
-            </div>
-          );
-        })}
-        {boosterPumps.length === 0 && (
-          <div className="col-span-full bg-panel/30 border border-dashed border-border-custom rounded-xl py-12 text-center text-text-dim text-sm">
-            لا توجد طلمبات بوستر كلور مضافة بعد. اضغط على "إضافة طلمبة بوستر كلور جديدة" للبدء.
-          </div>
-        )}
-      </main>
-
-      {/* Chlorine Dosing Devices Section */}
-      <div className="border-b border-border-custom/50 pb-2 mb-4 mt-8">
-        <h2 className="text-base font-extrabold text-brand-cyan flex items-center gap-2">
-          <Activity className="w-5 h-5" />
-          أجهزة حقن الكلور
-        </h2>
-      </div>
-
-      <main className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4 mb-10 no-print" id="boosterInjectorCardsGrid">
-        {boosterInjectors.map((inj) => {
-          const isRunning = inj.status === 'running';
-          const liveSecs = getBoosterInjectorLiveSeconds(inj);
-          const injEvents = boosterEvents.filter(e => e.pumpId === inj.id);
-          const lastEvent = injEvents[0];
-
-          return (
-            <div
-              key={inj.id}
-              id={`booster-injector-card-${inj.id}`}
-              className="card bg-gradient-to-b from-panel to-panel-alt border border-border-custom rounded-xl p-3.5 relative shadow-lg overflow-hidden flex flex-col justify-between"
-            >
-              <div>
-                <div className="flex items-center justify-between mb-3">
-                  <div className="flex items-center gap-2">
-                    <span className={`w-2.5 h-2.5 rounded-full transition-all duration-500 shrink-0 ${isRunning ? 'bg-brand-cyan shadow-[0_0_8px_1px_rgba(6,182,212,0.6)]' : 'bg-gray-500'}`}></span>
-                    <input
-                      type="text"
-                      value={inj.name}
-                      title="انقر لتعديل الاسم"
-                      onChange={(e) => handleRenameBoosterInjector(inj.id, e.target.value)}
-                      className="injector-name bg-transparent font-black text-text-main text-sm border-none outline-none focus:border-b focus:border-dashed focus:border-brand-blue/60 w-24"
-                    />
-                  </div>
-                  <span className={`text-[9px] font-black px-1.5 py-0.5 rounded ${isRunning ? 'bg-brand-cyan/15 text-brand-cyan' : 'bg-text-dim/10 text-text-dim'}`}>
-                    {isRunning ? 'يعمل' : 'متوقف'}
-                  </span>
-                </div>
-
-                <div className="mb-3 bg-panel-alt/50 p-2 rounded-lg border border-border-custom/30">
-                  <div className="text-[9px] text-text-dim font-bold tracking-wider mb-1">عداد التشغيل:</div>
-                  {renderOdometer(liveSecs, true)}
-                </div>
-
-                <div className="bg-panel/30 border border-border-custom/20 rounded-lg p-2 text-xs flex justify-between items-center mb-1">
-                  <span className="text-text-dim text-[10px] font-bold">جرعة الحقن:</span>
-                  <div className="flex items-center gap-1">
-                    <input
-                      type="number"
-                      step="any"
-                      value={inj.dose ?? ''}
-                      placeholder="-"
-                      title="انقر لتعديل الجرعة"
-                      onChange={(e) => handleUpdateBoosterInjectorDose(inj.id, e.target.value)}
-                      className="w-16 bg-panel-alt border border-border-custom text-text-main text-center rounded px-1.5 py-0.5 text-xs font-bold outline-none focus:ring-1 focus:ring-brand-blue"
-                    />
-                    <span className="text-text-dim text-[9px] font-black">كجم/ساعة</span>
-                  </div>
-                </div>
-              </div>
-
               <button
-                onClick={() => {
-                  const element = document.getElementById('boosterHourlySection');
-                  if (element) element.scrollIntoView({ behavior: 'smooth' });
-                }}
-                className="w-full mt-2.5 bg-panel-alt hover:bg-panel-alt/80 border border-border-custom/40 hover:border-brand-blue/30 text-text-dim hover:text-brand-blue text-[10px] font-bold py-1.5 rounded-lg flex items-center justify-center gap-1 transition-all duration-200 cursor-pointer no-print"
-                title="عرض وتعديل جرعة هذا الجهاز في مخطط التشغيل الـ 24 ساعة"
+                onClick={handleAddBoosterInjector}
+                className="bg-sky-50 hover:bg-sky-100 border border-sky-200 text-sky-800 active:scale-95 transition-all flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-lg cursor-pointer"
               >
-                <Eye className="w-3 h-3" />
-                عرض ومتابعة في المخطط
+                <Plus className="w-3.5 h-3.5" />
+                إضافة جهاز حقن كلور
               </button>
+              <button
+                onClick={() => setShowAddCylinderModal(true)}
+                className="bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-800 active:scale-95 transition-all flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-lg cursor-pointer"
+              >
+                <Flame className="w-3.5 h-3.5 text-amber-600" />
+                إضافة اسطوانة كلور
+              </button>
+            </>
+          )}
+          {canExport && (
+            <>
+              <button
+                onClick={handleExportBoosterDailySheetCsv}
+                className="bg-emerald-600 hover:bg-emerald-700 text-white active:scale-95 transition-all flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-lg cursor-pointer shadow-xs"
+              >
+                <Download className="w-3.5 h-3.5" />
+                تصدير المخطط (CSV)
+              </button>
+              <button
+                onClick={handleExportBoosterCsv}
+                className="bg-slate-50 hover:bg-slate-100 border border-slate-300 text-slate-700 active:scale-95 transition-all flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-lg cursor-pointer"
+              >
+                <Download className="w-3.5 h-3.5 text-amber-600" />
+                تصدير السجل (CSV)
+              </button>
+            </>
+          )}
+        </div>
+      )}
 
-              <div className="flex justify-between items-center gap-2 mt-3 border-t border-border-custom/20 pt-2.5">
-                <div className="text-[9px] text-text-dim flex items-center gap-1 max-w-[100px] truncate leading-tight">
-                  <Clock className="w-3 h-3 text-brand-blue shrink-0" />
-                  <span>
-                    {lastEvent
-                      ? `${lastEvent.type === 'start' ? 'بدأ: ' : 'إيقاف: '} ${formatDateTime(lastEvent.timestamp)}`
-                      : 'لا أحداث'}
-                  </span>
-                </div>
-                <div className="flex items-center gap-1 shrink-0">
-                  <button
-                    onClick={() => handleToggleBoosterInjector(inj.id)}
-                    className={`btn px-2.5 py-1 text-[10px] font-black rounded-md flex items-center gap-1 transition-all cursor-pointer ${
-                      isRunning
-                        ? 'bg-brand-red text-[#380a0a]'
-                        : 'bg-brand-cyan text-[#082a30]'
-                    }`}
-                  >
-                    {isRunning ? (
-                      <>
-                        <Square className="w-2.5 h-2.5 fill-current" />
-                        إيقاف
-                      </>
-                    ) : (
-                      <>
-                        <Play className="w-2.5 h-2.5 fill-current" />
-                        تشغيل
-                      </>
-                    )}
-                  </button>
-                  <button
-                    title="حذف جهاز الحقن"
-                    onClick={() => handleDeleteBoosterInjector(inj.id, inj.name)}
-                    className="p-1 text-text-dim hover:text-brand-red rounded-md hover:bg-brand-red/10 transition-colors cursor-pointer"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              </div>
-            </div>
-          );
-        })}
-        {boosterInjectors.length === 0 && (
-          <div className="col-span-full bg-panel/30 border border-dashed border-border-custom rounded-xl py-12 text-center text-text-dim text-sm">
-            لا توجد أجهزة حقن كلور مضافة بعد. اضغط على "إضافة جهاز حقن كلور جديد" للبدء.
-          </div>
-        )}
-      </main>
-
-      {/* Chlorine Cylinders & Drums Section (قسم اسطوانات وبراميل الكلور) */}
-      <div className="border-b border-border-custom/50 pb-2 mb-4 mt-8 flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-base font-extrabold text-amber-400 flex items-center gap-2">
-          <Flame className="w-5 h-5 text-amber-400" />
-          قسم اسطوانات وبراميل الكلور (عنبر الكلور)
-        </h2>
-        <div className="flex items-center gap-2 text-xs text-text-dim">
-          <span>إجمالي الغاز المتاح: <strong className="text-amber-300 font-mono">{chlorineCylinders.reduce((s, c) => s + (c.currentGasWeightKg || 0), 0)} كجم</strong></span>
-          <span className="bg-emerald-500/20 text-emerald-300 px-2 py-0.5 rounded-full border border-emerald-500/30 font-bold">
-            في الخدمة: {chlorineCylinders.filter(c => c.status === 'in_service').length}
+      {/* Equipment Section 1: Booster Pumps */}
+      <section className="bg-gradient-to-b from-emerald-50/40 via-white to-white border border-emerald-200/80 rounded-xl p-3.5 shadow-2xs no-print">
+        <div className="flex items-center justify-between border-b border-emerald-200/70 pb-2 mb-3">
+          <h2 className="text-sm font-extrabold text-slate-900 flex items-center gap-2">
+            <span className="p-1.5 bg-emerald-600 text-white rounded-lg shadow-2xs">
+              <Droplet className="w-3.5 h-3.5" />
+            </span>
+            طلمبات بوستر الكلور
+          </h2>
+          <span className="text-[11px] font-bold text-emerald-900 bg-emerald-100/80 border border-emerald-200 px-2 py-0.5 rounded-md tabular-nums">
+            إجمالي الطلمبات: {boosterPumps.length}
           </span>
         </div>
-      </div>
 
-      <main className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 mb-10 no-print" id="chlorineCylindersGrid">
-        {chlorineCylinders.map((cyl) => {
-          const cap = cyl.capacityKg || 1000;
-          const gas = cyl.currentGasWeightKg || 0;
-          const pct = Math.min(100, Math.max(0, (gas / cap) * 100));
-          const isSafe = cyl.leakCheckStatus !== 'leak';
+        <main className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3" id="boosterPumpCardsGrid">
+          {boosterPumps.map((pump) => {
+            const isRunning = pump.status === 'running';
+            const liveSecs = getBoosterPumpLiveSeconds(pump);
+            const pumpEvents = boosterEvents.filter(e => e.pumpId === pump.id);
+            const lastEvent = pumpEvents[0];
 
-          return (
-            <div
-              key={cyl.id}
-              className={`card bg-panel border rounded-xl p-4 space-y-3 relative shadow-lg overflow-hidden flex flex-col justify-between ${
-                cyl.status === 'in_service' 
-                  ? 'border-emerald-500/40 bg-emerald-950/10' 
-                  : cyl.status === 'full' 
-                  ? 'border-blue-500/40 bg-blue-950/10' 
-                  : 'border-border-custom'
-              }`}
-            >
-              <div>
-                <div className="flex items-center justify-between mb-2">
-                  <div className="flex items-center gap-2">
-                    <span className={`w-2.5 h-2.5 rounded-full ${cyl.status === 'in_service' ? 'bg-emerald-400 animate-pulse' : 'bg-gray-500'}`} />
-                    <input
-                      type="text"
-                      className="bg-transparent font-black text-white text-sm outline-none focus:border-b focus:border-amber-400 w-36"
-                      value={cyl.code}
-                      onChange={async (e) => {
-                        await updateDoc(doc(db, 'stations', selectedStationId, 'chlorineCylinders', cyl.id), { code: e.target.value });
-                      }}
-                    />
+            return (
+              <div
+                key={pump.id}
+                id={`booster-pump-card-${pump.id}`}
+                className={`border border-t-[3px] rounded-xl p-3 relative flex flex-col justify-between transition-all ${
+                  isRunning
+                    ? 'bg-gradient-to-b from-emerald-50/90 via-white to-white border-emerald-300 border-t-emerald-600 shadow-xs'
+                    : 'bg-gradient-to-b from-slate-100/75 via-white to-white border-slate-200 border-t-slate-400 hover:border-slate-300 shadow-2xs'
+                }`}
+              >
+                <div>
+                  <div className="flex items-center justify-between mb-2">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span className={`w-2 h-2 rounded-full shrink-0 ${isRunning ? 'bg-emerald-600' : 'bg-slate-400'}`}></span>
+                      <input
+                        type="text"
+                        readOnly={!canEditSpecs}
+                        value={pump.name}
+                        title={canEditSpecs ? "انقر لتعديل الاسم" : "عرض فقط"}
+                        onChange={(e) => handleRenameBoosterPump(pump.id, e.target.value)}
+                        className="pump-name bg-transparent font-bold text-slate-900 text-xs border-none outline-none focus:border-b focus:border-sky-600 w-24 truncate"
+                      />
+                    </div>
+                    <span className={`text-[10px] font-bold px-2 py-0.5 rounded border shrink-0 ${isRunning ? 'bg-emerald-600 text-white border-emerald-700' : 'bg-slate-200/80 text-slate-700 border-slate-300/70'}`}>
+                      {isRunning ? 'تعمل' : 'متوقفة'}
+                    </span>
                   </div>
-                  <span className="text-[10px] bg-panel-alt px-2 py-0.5 rounded text-text-dim border border-border-custom font-bold">
-                    {cyl.position || 'قاعدة'}
-                  </span>
+
+                  <div className={`mb-2 bg-white p-1.5 rounded-lg border flex items-center justify-between gap-1.5 ${isRunning ? 'border-emerald-200/80' : 'border-slate-200'}`}>
+                    <span className="text-[10px] text-slate-500 font-bold">التشغيل:</span>
+                    {renderOdometer(liveSecs, true)}
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-1 text-[11px] text-center mb-1">
+                    <div className={`p-1 bg-white border rounded-lg flex flex-col justify-between ${isRunning ? 'border-emerald-200/80' : 'border-slate-200'}`}>
+                      <span className="text-[9px] text-slate-500 font-bold block">التصرف</span>
+                      <div className="flex items-center justify-center gap-0.5 mt-0.5">
+                        <input
+                          type="number"
+                          step="any"
+                          readOnly={!canEditSpecs}
+                          value={pump.discharge ?? ''}
+                          placeholder="-"
+                          title={canEditSpecs ? "انقر لتعديل التصرف" : "عرض فقط"}
+                          onChange={async (e) => {
+                            if (!canEditSpecs) return;
+                            const val = e.target.value === '' ? null : parseFloat(e.target.value);
+                            await updateDoc(doc(db, 'stations', selectedStationId, 'boosterPumps', pump.id), { discharge: val });
+                          }}
+                          className="w-9 bg-transparent text-slate-900 text-center text-[11px] font-bold tabular-nums outline-none border-b border-slate-300 focus:border-sky-600"
+                        />
+                        <span className="text-slate-500 text-[8px]">ل/ث</span>
+                      </div>
+                    </div>
+
+                    <div className={`p-1 bg-white border rounded-lg flex flex-col justify-between ${isRunning ? 'border-emerald-200/80' : 'border-slate-200'}`}>
+                      <span className="text-[9px] text-slate-500 font-bold block">الضغط</span>
+                      <div className="flex items-center justify-center gap-0.5 mt-0.5">
+                        <input
+                          type="number"
+                          step="any"
+                          readOnly={!canEditSpecs}
+                          value={pump.pressure ?? ''}
+                          placeholder="-"
+                          title={canEditSpecs ? "انقر لتعديل الضغط" : "عرض فقط"}
+                          onChange={async (e) => {
+                            if (!canEditSpecs) return;
+                            const val = e.target.value === '' ? null : parseFloat(e.target.value);
+                            await updateDoc(doc(db, 'stations', selectedStationId, 'boosterPumps', pump.id), { pressure: val });
+                          }}
+                          className="w-9 bg-transparent text-slate-900 text-center text-[11px] font-bold tabular-nums outline-none border-b border-slate-300 focus:border-sky-600"
+                        />
+                        <span className="text-slate-500 text-[8px]">بار</span>
+                      </div>
+                    </div>
+
+                    <div className={`p-1 bg-white border rounded-lg flex flex-col justify-between ${isRunning ? 'border-emerald-200/80' : 'border-slate-200'}`}>
+                      <span className="text-[9px] text-slate-500 font-bold block">الأمبير</span>
+                      <div className="flex items-center justify-center gap-0.5 mt-0.5">
+                        <input
+                          type="number"
+                          step="any"
+                          readOnly={!canEditSpecs}
+                          value={pump.amperage ?? ''}
+                          placeholder="-"
+                          title={canEditSpecs ? "انقر لتعديل الأمبير" : "عرض فقط"}
+                          onChange={async (e) => {
+                            if (!canEditSpecs) return;
+                            const val = e.target.value === '' ? null : parseFloat(e.target.value);
+                            await updateDoc(doc(db, 'stations', selectedStationId, 'boosterPumps', pump.id), { amperage: val });
+                          }}
+                          className="w-9 bg-transparent text-slate-900 text-center text-[11px] font-bold tabular-nums outline-none border-b border-slate-300 focus:border-sky-600"
+                        />
+                        <span className="text-slate-500 text-[8px]">أ</span>
+                      </div>
+                    </div>
+                  </div>
                 </div>
 
-                {/* Level Gauge */}
-                <div className="space-y-1 bg-panel-alt/50 p-2.5 rounded-lg border border-border-custom/40 my-2">
-                  <div className="flex justify-between items-center text-[11px]">
-                    <span className="text-text-dim font-bold">غاز الكلور المتبقي:</span>
-                    <span className="font-mono text-amber-300 font-black">{gas} / {cap} كجم ({pct.toFixed(0)}%)</span>
-                  </div>
-                  <div className="w-full bg-panel rounded-full h-2 overflow-hidden border border-border-custom/40">
-                    <div 
-                      className={`h-full transition-all duration-300 rounded-full ${
-                        pct > 50 ? 'bg-emerald-400' : pct > 20 ? 'bg-amber-400' : 'bg-rose-500'
-                      }`}
-                      style={{ width: `${pct}%` }}
-                    />
-                  </div>
-                </div>
-
-                {/* Editable Gas Weight & Status */}
-                <div className="grid grid-cols-2 gap-2 text-xs my-2">
-                  <div>
-                    <label className="text-[10px] text-text-dim block font-bold mb-0.5">وزن الغاز (كجم):</label>
-                    <input
-                      type="number"
-                      className="w-full bg-panel border border-border-custom rounded px-2 py-1 text-center font-mono font-black text-amber-300 outline-none focus:border-amber-400"
-                      value={cyl.currentGasWeightKg ?? ''}
-                      onChange={async (e) => {
-                        const val = e.target.value === '' ? 0 : parseFloat(e.target.value);
-                        await updateDoc(doc(db, 'stations', selectedStationId, 'chlorineCylinders', cyl.id), { currentGasWeightKg: val });
-                      }}
-                    />
-                  </div>
-
-                  <div>
-                    <label className="text-[10px] text-text-dim block font-bold mb-0.5">الحالة التشغيلية:</label>
-                    <select
-                      className="w-full bg-panel border border-border-custom rounded px-1 py-1 text-[11px] font-bold text-white outline-none"
-                      value={cyl.status}
-                      onChange={async (e) => {
-                        await updateDoc(doc(db, 'stations', selectedStationId, 'chlorineCylinders', cyl.id), { status: e.target.value as any });
-                      }}
-                    >
-                      <option value="in_service">في الخدمة</option>
-                      <option value="full">ممتلئة</option>
-                      <option value="standby">احتياطي</option>
-                      <option value="empty">فارغة</option>
-                      <option value="maintenance">صيانة</option>
-                    </select>
-                  </div>
-                </div>
-
-                {/* Leak Check Status Toggle */}
-                <div className="flex items-center justify-between pt-1 text-xs">
-                  <span className="text-[10px] text-text-dim font-bold">فحص التسريب:</span>
-                  <button
-                    onClick={async () => {
-                      const nextStatus = isSafe ? 'leak' : 'safe';
-                      await updateDoc(doc(db, 'stations', selectedStationId, 'chlorineCylinders', cyl.id), { leakCheckStatus: nextStatus });
-                    }}
-                    className={`px-2 py-1 rounded text-[10px] font-black flex items-center gap-1 cursor-pointer ${
-                      isSafe ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30' : 'bg-rose-500/20 text-rose-300 border border-rose-500/40 animate-bounce'
-                    }`}
-                  >
-                    <ShieldAlert className={`w-3 h-3 ${isSafe ? 'text-emerald-400' : 'text-rose-400'}`} />
-                    {isSafe ? 'سليمة - لا يوجد تسريب' : 'تحذير: يوجد تسريب!'}
-                  </button>
-                </div>
-              </div>
-
-              {/* Card Footer Delete */}
-              <div className="flex justify-end pt-2 border-t border-border-custom/30 mt-2">
                 <button
-                  onClick={() => setDeleteCylinderModal({ id: cyl.id, code: cyl.code })}
-                  className="p-1 text-text-dim hover:text-rose-400 hover:bg-rose-500/10 rounded transition-colors cursor-pointer"
-                  title="حذف الاسطوانة"
+                  onClick={() => {
+                    const element = document.getElementById('boosterHourlySection');
+                    if (element) element.scrollIntoView({ behavior: 'smooth' });
+                  }}
+                  className="w-full mt-2 bg-white hover:bg-sky-50 border border-slate-200 hover:border-sky-200 text-slate-700 hover:text-sky-700 text-[10px] font-bold py-1 rounded-lg flex items-center justify-center gap-1 transition-colors cursor-pointer no-print"
+                  title="عرض وتعديل قراءات هذه الطلمبة في مخطط التشغيل الـ 24 ساعة"
                 >
-                  <Trash2 className="w-3.5 h-3.5" />
+                  <Eye className="w-3 h-3" />
+                  عرض في المخطط
                 </button>
+
+                <div className="flex justify-between items-center gap-1.5 mt-2 border-t border-slate-200/70 pt-2">
+                  <div className="text-[9px] text-slate-500 flex items-center gap-1 max-w-[100px] truncate leading-tight">
+                    <Clock className="w-3 h-3 text-sky-700 shrink-0" />
+                    <span className="truncate">
+                      {lastEvent
+                        ? `${lastEvent.type === 'start' ? 'بدأ:' : 'إيقاف:'} ${formatDateTime(lastEvent.timestamp)}`
+                        : 'لا أحداث'}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1 shrink-0">
+                    {canTogglePumps && (
+                      <button
+                        onClick={() => handleToggleBoosterPump(pump.id)}
+                        className={`px-2.5 py-1 text-[10px] font-bold rounded-md flex items-center gap-1 transition-colors cursor-pointer text-white ${
+                          isRunning
+                            ? 'bg-red-600 hover:bg-red-700'
+                            : 'bg-emerald-600 hover:bg-emerald-700'
+                        }`}
+                      >
+                        {isRunning ? (
+                          <>
+                            <Square className="w-2.5 h-2.5 fill-current" />
+                            إيقاف
+                          </>
+                        ) : (
+                          <>
+                            <Play className="w-2.5 h-2.5 fill-current" />
+                            تشغيل
+                          </>
+                        )}
+                      </button>
+                    )}
+                    {canAddDelete && (
+                      <button
+                        title="حذف الطلمبة"
+                        onClick={() => handleDeleteBoosterPump(pump.id, pump.name)}
+                        className="p-1 text-slate-400 hover:text-red-600 rounded-md hover:bg-red-50 transition-colors cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+                </div>
               </div>
+            );
+          })}
+          {boosterPumps.length === 0 && (
+            <div className="col-span-full bg-white border border-dashed border-slate-300 rounded-xl py-8 text-center text-slate-500 text-xs">
+              لا توجد طلمبات بوستر كلور مضافة بعد. اضغط على "إضافة طلمبة بوستر كلور" للبدء.
             </div>
-          );
-        })}
-        {chlorineCylinders.length === 0 && (
-          <div className="col-span-full bg-panel/30 border border-dashed border-border-custom rounded-xl py-8 text-center text-text-dim text-xs">
-            لا توجد اسطوانات كلور مضافة. اضغط على "إضافة اسطوانة كلور جديدة" للبدء.
+          )}
+        </main>
+      </section>
+
+      {/* Chlorine Dosing Devices Section */}
+      <section className="bg-gradient-to-b from-sky-50/40 via-white to-white border border-sky-200/80 rounded-xl p-3.5 shadow-2xs no-print">
+        <div className="flex items-center justify-between border-b border-sky-200/70 pb-2 mb-3">
+          <h2 className="text-sm font-extrabold text-slate-900 flex items-center gap-2">
+            <span className="p-1.5 bg-sky-700 text-white rounded-lg shadow-2xs">
+              <Activity className="w-3.5 h-3.5" />
+            </span>
+            أجهزة حقن الكلور
+          </h2>
+          <span className="text-[11px] font-bold text-sky-900 bg-sky-100/80 border border-sky-200 px-2 py-0.5 rounded-md tabular-nums">
+            إجمالي الأجهزة: {boosterInjectors.length}
+          </span>
+        </div>
+
+        <main className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3" id="boosterInjectorCardsGrid">
+          {boosterInjectors.map((inj) => {
+            const isRunning = inj.status === 'running';
+            const liveSecs = getBoosterInjectorLiveSeconds(inj);
+            const injEvents = boosterEvents.filter(e => e.pumpId === inj.id);
+            const lastEvent = injEvents[0];
+
+            return (
+              <div
+                key={inj.id}
+                id={`booster-injector-card-${inj.id}`}
+                className={`border border-t-[3px] rounded-xl p-3 relative flex flex-col justify-between transition-all ${
+                  isRunning
+                    ? 'bg-gradient-to-b from-sky-50/90 via-white to-white border-sky-300 border-t-sky-600 shadow-xs'
+                    : 'bg-gradient-to-b from-slate-100/75 via-white to-white border-slate-200 border-t-slate-400 hover:border-slate-300 shadow-2xs'
+                }`}
+              >
+                <div>
+                  <div className="flex items-center justify-between mb-2">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span className={`w-2 h-2 rounded-full shrink-0 ${isRunning ? 'bg-sky-600' : 'bg-slate-400'}`}></span>
+                      <input
+                        type="text"
+                        readOnly={!canEditSpecs}
+                        value={inj.name}
+                        title={canEditSpecs ? "انقر لتعديل الاسم" : "عرض فقط"}
+                        onChange={(e) => handleRenameBoosterInjector(inj.id, e.target.value)}
+                        className="injector-name bg-transparent font-bold text-slate-900 text-xs border-none outline-none focus:border-b focus:border-sky-600 w-24 truncate"
+                      />
+                    </div>
+                    <span className={`text-[10px] font-bold px-2 py-0.5 rounded border shrink-0 ${isRunning ? 'bg-sky-700 text-white border-sky-800' : 'bg-slate-200/80 text-slate-700 border-slate-300/70'}`}>
+                      {isRunning ? 'يعمل' : 'متوقف'}
+                    </span>
+                  </div>
+
+                  <div className={`mb-2 bg-white p-1.5 rounded-lg border flex items-center justify-between gap-1.5 ${isRunning ? 'border-sky-200/80' : 'border-slate-200'}`}>
+                    <span className="text-[10px] text-slate-500 font-bold">التشغيل:</span>
+                    {renderOdometer(liveSecs, true)}
+                  </div>
+
+                  <div className={`bg-white border rounded-lg p-1.5 text-xs flex justify-between items-center mb-1 ${isRunning ? 'border-sky-200/80' : 'border-slate-200'}`}>
+                    <span className="text-slate-600 text-[10px] font-bold">جرعة الحقن:</span>
+                    <div className="flex items-center gap-1">
+                      <input
+                        type="number"
+                        step="any"
+                        readOnly={!canEditSpecs}
+                        value={inj.dose ?? ''}
+                        placeholder="-"
+                        title={canEditSpecs ? "انقر لتعديل الجرعة" : "عرض فقط"}
+                        onChange={(e) => handleUpdateBoosterInjectorDose(inj.id, e.target.value)}
+                        className="w-14 bg-slate-50 border border-slate-300 text-slate-900 text-center rounded px-1 py-0.5 text-xs font-bold tabular-nums outline-none focus:border-sky-600 focus:bg-white"
+                      />
+                      <span className="text-slate-500 text-[9px] font-bold">كجم/س</span>
+                    </div>
+                  </div>
+                </div>
+
+                <button
+                  onClick={() => {
+                    const element = document.getElementById('boosterHourlySection');
+                    if (element) element.scrollIntoView({ behavior: 'smooth' });
+                  }}
+                  className="w-full mt-2 bg-white hover:bg-sky-50 border border-slate-200 hover:border-sky-200 text-slate-700 hover:text-sky-700 text-[10px] font-bold py-1 rounded-lg flex items-center justify-center gap-1 transition-colors cursor-pointer no-print"
+                  title="عرض وتعديل جرعة هذا الجهاز في مخطط التشغيل الـ 24 ساعة"
+                >
+                  <Eye className="w-3 h-3" />
+                  عرض في المخطط
+                </button>
+
+                <div className="flex justify-between items-center gap-1.5 mt-2 border-t border-slate-200/70 pt-2">
+                  <div className="text-[9px] text-slate-500 flex items-center gap-1 max-w-[100px] truncate leading-tight">
+                    <Clock className="w-3 h-3 text-sky-700 shrink-0" />
+                    <span className="truncate">
+                      {lastEvent
+                        ? `${lastEvent.type === 'start' ? 'بدأ:' : 'إيقاف:'} ${formatDateTime(lastEvent.timestamp)}`
+                        : 'لا أحداث'}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1 shrink-0">
+                    {canTogglePumps && (
+                      <button
+                        onClick={() => handleToggleBoosterInjector(inj.id)}
+                        className={`px-2.5 py-1 text-[10px] font-bold rounded-md flex items-center gap-1 transition-colors cursor-pointer text-white ${
+                          isRunning
+                            ? 'bg-red-600 hover:bg-red-700'
+                            : 'bg-sky-700 hover:bg-sky-800'
+                        }`}
+                      >
+                        {isRunning ? (
+                          <>
+                            <Square className="w-2.5 h-2.5 fill-current" />
+                            إيقاف
+                          </>
+                        ) : (
+                          <>
+                            <Play className="w-2.5 h-2.5 fill-current" />
+                            تشغيل
+                          </>
+                        )}
+                      </button>
+                    )}
+                    {canAddDelete && (
+                      <button
+                        title="حذف جهاز الحقن"
+                        onClick={() => handleDeleteBoosterInjector(inj.id, inj.name)}
+                        className="p-1 text-slate-400 hover:text-red-600 rounded-md hover:bg-red-50 transition-colors cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+          {boosterInjectors.length === 0 && (
+            <div className="col-span-full bg-white border border-dashed border-slate-300 rounded-xl py-8 text-center text-slate-500 text-xs">
+              لا توجد أجهزة حقن كلور مضافة بعد. اضغط على "إضافة جهاز حقن كلور" للبدء.
+            </div>
+          )}
+        </main>
+      </section>
+
+      {/* Chlorine Cylinders & Drums Section (قسم اسطوانات وبراميل الكلور) */}
+      <section className="bg-gradient-to-b from-amber-50/35 via-white to-white border border-amber-200/80 rounded-xl p-3.5 shadow-2xs no-print">
+        <div className="border-b border-amber-200/70 pb-2 mb-3 flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-sm font-extrabold text-slate-900 flex items-center gap-2">
+            <span className="p-1.5 bg-amber-600 text-white rounded-lg shadow-2xs">
+              <Flame className="w-3.5 h-3.5" />
+            </span>
+            قسم اسطوانات وبراميل الكلور (عنبر الكلور)
+          </h2>
+          <div className="flex items-center gap-2 text-xs text-slate-600">
+            <span className="bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-md font-bold text-[11px]">
+              إجمالي الغاز المتاح:{' '}
+              <strong className="text-amber-900 font-mono tabular-nums font-extrabold">
+                {chlorineCylinders.reduce((s, c) => s + (c.currentGasWeightKg || 0), 0)} كجم
+              </strong>
+            </span>
+            <span className="bg-emerald-600 text-white px-2 py-0.5 rounded-md border border-emerald-700 font-bold text-[11px] tabular-nums">
+              في الخدمة: {chlorineCylinders.filter(c => c.status === 'in_service').length}
+            </span>
           </div>
-        )}
-      </main>
+        </div>
+
+        <main className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3" id="chlorineCylindersGrid">
+          {chlorineCylinders.map((cyl) => {
+            const cap = cyl.capacityKg || 1000;
+            const gas = cyl.currentGasWeightKg || 0;
+            const pct = Math.min(100, Math.max(0, (gas / cap) * 100));
+            const isSafe = cyl.leakCheckStatus !== 'leak';
+
+            const cardTheme = !isSafe
+              ? 'bg-gradient-to-b from-rose-50/95 via-white to-white border-rose-400 border-t-rose-600 shadow-xs'
+              : cyl.status === 'in_service'
+              ? 'bg-gradient-to-b from-emerald-50/90 via-white to-white border-emerald-300 border-t-emerald-600 shadow-xs'
+              : cyl.status === 'full'
+              ? 'bg-gradient-to-b from-sky-50/90 via-white to-white border-sky-300 border-t-sky-600 shadow-xs'
+              : cyl.status === 'empty'
+              ? 'bg-gradient-to-b from-amber-50/85 via-white to-white border-amber-300 border-t-amber-500 shadow-2xs'
+              : cyl.status === 'maintenance'
+              ? 'bg-gradient-to-b from-rose-50/80 via-white to-white border-rose-300 border-t-rose-500 shadow-2xs'
+              : 'bg-gradient-to-b from-slate-100/75 via-white to-white border-slate-200 border-t-slate-400 shadow-2xs';
+
+            return (
+              <div
+                key={cyl.id}
+                className={`border border-t-[3px] rounded-xl p-3 space-y-2.5 relative flex flex-col justify-between transition-all ${cardTheme}`}
+              >
+                <div>
+                  <div className="flex items-center justify-between gap-1.5 mb-1.5">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span className={`w-2 h-2 rounded-full shrink-0 ${!isSafe ? 'bg-rose-600' : cyl.status === 'in_service' ? 'bg-emerald-600' : cyl.status === 'full' ? 'bg-sky-600' : 'bg-slate-400'}`} />
+                      <input
+                        type="text"
+                        readOnly={!canEditSpecs}
+                        className="bg-transparent font-bold text-slate-900 text-xs outline-none focus:border-b focus:border-amber-600 w-32 truncate"
+                        value={cyl.code}
+                        onChange={async (e) => {
+                          if (!canEditSpecs) return;
+                          await updateDoc(doc(db, 'stations', selectedStationId, 'chlorineCylinders', cyl.id), { code: e.target.value });
+                        }}
+                      />
+                    </div>
+                    <span className={`text-[10px] px-1.5 py-0.5 rounded border font-bold shrink-0 ${
+                      !isSafe ? 'bg-rose-600 text-white border-rose-700' :
+                      cyl.status === 'in_service' ? 'bg-emerald-600 text-white border-emerald-700' :
+                      cyl.status === 'full' ? 'bg-sky-700 text-white border-sky-800' :
+                      'bg-white text-slate-700 border-slate-200'
+                    }`}>
+                      {cyl.position || 'قاعدة'}
+                    </span>
+                  </div>
+
+                  {/* Level Gauge */}
+                  <div className="space-y-1 bg-white p-2 rounded-lg border border-slate-200/90 my-1.5">
+                    <div className="flex justify-between items-center text-[11px]">
+                      <span className="text-slate-600 font-bold">غاز الكلور المتبقي:</span>
+                      <span className="font-mono text-amber-800 font-bold tabular-nums">{gas} / {cap} كجم ({pct.toFixed(0)}%)</span>
+                    </div>
+                    <div className="w-full bg-slate-200 rounded-full h-1.5 overflow-hidden">
+                      <div
+                        className={`h-full transition-all duration-300 rounded-full ${
+                          pct > 50 ? 'bg-emerald-600' : pct > 20 ? 'bg-amber-500' : 'bg-red-600'
+                        }`}
+                        style={{ width: `${pct}%` }}
+                      />
+                    </div>
+                  </div>
+
+                  {/* Editable Gas Weight & Status */}
+                  <div className="grid grid-cols-2 gap-2 text-xs my-1.5">
+                    <div>
+                      <label className="text-[10px] text-slate-500 block font-bold mb-0.5">وزن الغاز (كجم):</label>
+                      <input
+                        type="number"
+                        readOnly={!canEditSpecs}
+                        className="w-full bg-white border border-slate-300 rounded px-2 py-1 text-center font-mono font-bold text-amber-800 tabular-nums outline-none focus:border-amber-600"
+                        value={cyl.currentGasWeightKg ?? ''}
+                        onChange={async (e) => {
+                          if (!canEditSpecs) return;
+                          const val = e.target.value === '' ? 0 : parseFloat(e.target.value);
+                          await updateDoc(doc(db, 'stations', selectedStationId, 'chlorineCylinders', cyl.id), { currentGasWeightKg: val });
+                        }}
+                      />
+                    </div>
+
+                    <div>
+                      <label className="text-[10px] text-slate-500 block font-bold mb-0.5">الحالة التشغيلية:</label>
+                      <select
+                        disabled={!canEditSpecs}
+                        className="w-full bg-white border border-slate-300 rounded px-1 py-1 text-[11px] font-bold text-slate-900 outline-none focus:border-sky-600 disabled:opacity-70 disabled:cursor-not-allowed"
+                        value={cyl.status}
+                        onChange={async (e) => {
+                          if (!canEditSpecs) return;
+                          await updateDoc(doc(db, 'stations', selectedStationId, 'chlorineCylinders', cyl.id), { status: e.target.value as any });
+                        }}
+                      >
+                        <option value="in_service">في الخدمة</option>
+                        <option value="full">ممتلئة</option>
+                        <option value="standby">احتياطي</option>
+                        <option value="empty">فارغة</option>
+                        <option value="maintenance">صيانة</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  {/* Leak Check Status Toggle */}
+                  <div className="flex items-center justify-between pt-1 text-xs">
+                    <span className="text-[10px] text-slate-600 font-bold">فحص التسريب:</span>
+                    <button
+                      disabled={!canTogglePumps}
+                      onClick={async () => {
+                        if (!canTogglePumps) return;
+                        const nextStatus = isSafe ? 'leak' : 'safe';
+                        await updateDoc(doc(db, 'stations', selectedStationId, 'chlorineCylinders', cyl.id), { leakCheckStatus: nextStatus });
+                      }}
+                      className={`px-2 py-0.5 rounded text-[10px] font-bold flex items-center gap-1 border ${canTogglePumps ? 'cursor-pointer' : 'opacity-70 cursor-not-allowed'} ${
+                        isSafe ? 'bg-emerald-50 text-emerald-800 border-emerald-200' : 'bg-red-600 text-white border-red-700'
+                      }`}
+                    >
+                      <ShieldAlert className={`w-3 h-3 ${isSafe ? 'text-emerald-600' : 'text-white'}`} />
+                      {isSafe ? 'سليمة - لا يوجد تسريب' : 'تحذير: يوجد تسريب!'}
+                    </button>
+                  </div>
+                </div>
+
+                {/* Card Footer Delete */}
+                {canAddDelete && (
+                  <div className="flex justify-end pt-1.5 border-t border-slate-200/70">
+                    <button
+                      onClick={() => setDeleteCylinderModal({ id: cyl.id, code: cyl.code })}
+                      className="p-1 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded transition-colors cursor-pointer"
+                      title="حذف الاسطوانة"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+          {chlorineCylinders.length === 0 && (
+            <div className="col-span-full bg-white border border-dashed border-slate-300 rounded-xl py-8 text-center text-slate-500 text-xs">
+              لا توجد اسطوانات كلور مضافة. اضغط على "إضافة اسطوانة كلور" للبدء.
+            </div>
+          )}
+        </main>
+      </section>
 
       {/* Booster 24-hour Daily Sheet */}
-      <section className="bg-panel/40 border border-border-custom rounded-xl p-5 mb-8" id="boosterHourlySection">
-        <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-4 border-b border-border-custom/50 pb-4 mb-5 no-print">
+      <section className="bg-white border border-slate-200 rounded-xl p-3.5 shadow-2xs" id="boosterHourlySection">
+        <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-2 border-b border-slate-200 pb-2.5 mb-3 no-print">
           <div>
-            <h2 className="text-base font-extrabold text-text-main flex items-center gap-2">
-              <Calendar className="w-5 h-5 text-brand-cyan" />
+            <h2 className="text-sm font-extrabold text-slate-900 flex items-center gap-1.5">
+              <Calendar className="w-4 h-4 text-sky-700" />
               مخطط وبيان تشغيل طلمبات بوستر الكلور اليومي (٢٤ ساعة)
             </h2>
-            <p className="text-text-dim text-xs mt-0.5">جدول التشغيل التفصيلي لتسجيل الأحمال والتدفقات والملاحظات ساعة بساعة</p>
+            <p className="text-slate-500 text-[11px] mt-0.5">جدول التشغيل التفصيلي لتسجيل الأحمال والتدفقات والملاحظات ساعة بساعة</p>
           </div>
           <div className="flex items-center gap-2">
-            <span className="text-xs font-bold text-text-dim">تاريخ البيان:</span>
+            <span className="text-xs font-bold text-slate-600">تاريخ البيان:</span>
             <input
               type="date"
               value={selectedBoosterDate}
               onChange={(e) => setSelectedBoosterDate(e.target.value || getTodayStr())}
-              className="bg-panel-alt border border-border-custom text-text-main px-3 py-1.5 rounded-md text-xs outline-none focus:ring-1 focus:ring-brand-blue"
+              className="bg-white border border-slate-300 text-slate-900 px-2.5 py-1 rounded-lg text-xs font-bold outline-none focus:border-sky-600"
             />
           </div>
         </div>
 
-        <div className="overflow-x-auto rounded-lg border border-border-custom" dir="rtl">
-          <table className="w-full text-xs text-center border-collapse">
-            <thead className="bg-[#e2f1f6] text-[#0d2e3a] border-b-2 border-black font-sans select-none">
-              <tr className="border-b border-black">
-                <th rowSpan={3} className="p-2 border-l border-black text-center align-middle font-black text-xs min-w-[80px] sticky right-0 bg-[#e2f1f6] z-20">
+        <div className="overflow-x-auto rounded-lg border border-slate-200" dir="rtl">
+          <table className="w-full text-xs text-center border-collapse tabular-nums">
+            <thead className="bg-sky-50 text-slate-900 border-b border-slate-300 font-sans select-none">
+              <tr className="border-b border-slate-300">
+                <th rowSpan={3} className="p-1.5 border-l border-slate-300 text-center align-middle font-bold text-[11px] min-w-[75px] sticky right-0 bg-sky-50 z-20">
                   الساعة
                 </th>
-                <th rowSpan={3} className="p-2 border-l border-black text-center align-middle font-black text-xs min-w-[120px]">
+                <th rowSpan={3} className="p-1.5 border-l border-slate-300 text-center align-middle font-bold text-[11px] min-w-[100px]">
                   التصرف الكلي (ل/ث)
                 </th>
-                <th colSpan={4} className="p-2 border-l border-black text-center align-middle font-black text-xs">
+                <th colSpan={4} className="p-1.5 border-l border-slate-300 text-center align-middle font-bold text-[11px]">
                   اللوحة الكهربية
                 </th>
                 {boosterPumps.map((pump) => (
-                  <th key={pump.id} colSpan={2} className="p-2 border-l border-black text-center align-middle font-black text-xs min-w-[150px]">
-                    <div className="flex items-center gap-1 font-black justify-center">
+                  <th key={pump.id} colSpan={2} className="p-1.5 border-l border-slate-300 text-center align-middle font-bold text-[11px] min-w-[130px]">
+                    <div className="flex items-center gap-1 font-bold justify-center">
                       <span>{pump.name}</span>
                     </div>
-                    <div className="flex flex-wrap justify-center items-center gap-x-1.5 text-[9.5px] text-[#133c4a] font-extrabold mt-0.5">
-                      {pump.discharge !== undefined && pump.discharge !== null && <span>({pump.discharge} لتر/ث)</span>}
+                    <div className="flex flex-wrap justify-center items-center gap-x-1 text-[9px] text-sky-900 font-bold mt-0.5">
+                      {pump.discharge !== undefined && pump.discharge !== null && <span>({pump.discharge} ل/ث)</span>}
                       {pump.pressure !== undefined && pump.pressure !== null && <span>({pump.pressure} بار)</span>}
                       {pump.amperage !== undefined && pump.amperage !== null && <span>({pump.amperage} أ)</span>}
                     </div>
                   </th>
                 ))}
                 {boosterInjectors.map((inj) => (
-                  <th key={inj.id} colSpan={1} className="p-2 border-l border-black text-center align-middle font-black text-xs min-w-[120px] bg-[#dbeafe] text-[#1e3a8a]">
-                    <div className="flex items-center gap-1 font-black justify-center">
+                  <th key={inj.id} colSpan={1} className="p-1.5 border-l border-slate-300 text-center align-middle font-bold text-[11px] min-w-[110px] bg-blue-50 text-blue-900">
+                    <div className="flex items-center gap-1 font-bold justify-center">
                       <span>{inj.name}</span>
                     </div>
-                    <div className="text-[9.5px] text-[#2563eb] font-extrabold mt-0.5">
+                    <div className="text-[9px] text-blue-700 font-bold mt-0.5">
                       {inj.dose !== undefined && inj.dose !== null && <span>(المقرر: {inj.dose} كجم/س)</span>}
                     </div>
                   </th>
                 ))}
                 {boosterPumps.length === 0 && (
-                  <th colSpan={2} className="p-2 border-l border-black text-center align-middle font-black text-xs min-w-[150px] italic text-[#7f1d1d]">
+                  <th colSpan={2} className="p-1.5 border-l border-slate-300 text-center align-middle font-bold text-[11px] min-w-[130px] italic text-red-700">
                     لا توجد طلمبات بوستر مضافة بعد
                   </th>
                 )}
-                <th rowSpan={3} className="p-2 text-center align-middle font-black text-xs min-w-[220px]">
+                <th rowSpan={3} className="p-1.5 text-center align-middle font-bold text-[11px] min-w-[180px]">
                   ملاحظات التشغيل الفنية
                 </th>
               </tr>
-              <tr className="border-b border-black">
-                <th rowSpan={2} className="p-1 border-l border-black text-center align-middle font-black text-[10px] min-w-[70px]">فولت (V)</th>
-                <th colSpan={3} className="p-1 border-l border-black text-center align-middle font-black text-[10px]">الامبيـــــر</th>
+              <tr className="border-b border-slate-300">
+                <th rowSpan={2} className="p-1 border-l border-slate-300 text-center align-middle font-bold text-[10px] min-w-[60px]">فولت (V)</th>
+                <th colSpan={3} className="p-1 border-l border-slate-300 text-center align-middle font-bold text-[10px]">الأمبير</th>
                 {boosterPumps.map((pump) => (
                   <Fragment key={pump.id}>
-                    <th rowSpan={2} className="p-1 border-l border-black text-center align-middle font-black text-[10px] min-w-[75px]">تصرف (ل/ث)</th>
-                    <th rowSpan={2} className="p-1 border-l border-black text-center align-middle font-black text-[10px] min-w-[75px]">أمبير (A)</th>
+                    <th rowSpan={2} className="p-1 border-l border-slate-300 text-center align-middle font-bold text-[10px] min-w-[65px]">تصرف (ل/ث)</th>
+                    <th rowSpan={2} className="p-1 border-l border-slate-300 text-center align-middle font-bold text-[10px] min-w-[65px]">أمبير (A)</th>
                   </Fragment>
                 ))}
                 {boosterInjectors.map((inj) => (
-                  <th key={inj.id} rowSpan={2} className="p-1 border-l border-black text-center align-middle font-black text-[10px] min-w-[100px] bg-[#dbeafe] text-[#1e3a8a]">جرعة (كجم/س)</th>
+                  <th key={inj.id} rowSpan={2} className="p-1 border-l border-slate-300 text-center align-middle font-bold text-[10px] min-w-[90px] bg-blue-50 text-blue-900">جرعة (كجم/س)</th>
                 ))}
                 {boosterPumps.length === 0 && (
                   <>
-                    <th rowSpan={2} className="p-1 border-l border-black text-center align-middle font-black text-[10px] min-w-[75px] opacity-50">-</th>
-                    <th rowSpan={2} className="p-1 border-l border-black text-center align-middle font-black text-[10px] min-w-[75px] opacity-50">-</th>
+                    <th rowSpan={2} className="p-1 border-l border-slate-300 text-center align-middle font-bold text-[10px] min-w-[65px] opacity-50">-</th>
+                    <th rowSpan={2} className="p-1 border-l border-slate-300 text-center align-middle font-bold text-[10px] min-w-[65px] opacity-50">-</th>
                   </>
                 )}
               </tr>
-              <tr className="border-b border-black">
-                <th className="p-1 border-l border-black text-center align-middle font-black text-[9px] min-w-[50px]">وجه (1)</th>
-                <th className="p-1 border-l border-black text-center align-middle font-black text-[9px] min-w-[50px]">وجه (2)</th>
-                <th className="p-1 border-l border-black text-center align-middle font-black text-[9px] min-w-[50px]">وجه (3)</th>
+              <tr className="border-b border-slate-300">
+                <th className="p-1 border-l border-slate-300 text-center align-middle font-bold text-[9px] min-w-[45px]">وجه (1)</th>
+                <th className="p-1 border-l border-slate-300 text-center align-middle font-bold text-[9px] min-w-[45px]">وجه (2)</th>
+                <th className="p-1 border-l border-slate-300 text-center align-middle font-bold text-[9px] min-w-[45px]">وجه (3)</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-border-custom/50">
+            <tbody className="divide-y divide-slate-200">
               {boosterDailySheet?.rows.map((row, rowIndex) => (
-                <tr key={rowIndex} className="hover:bg-white/[0.02] transition-colors h-9">
-                  <td className="p-1.5 border-l border-border-custom text-center font-bold text-brand-cyan bg-panel-alt/90 text-[11px] select-none sticky right-0 z-10">
+                <tr key={rowIndex} className="hover:bg-slate-50 transition-colors h-8">
+                  <td className="p-1 border-l border-slate-200 text-center font-bold text-sky-800 bg-slate-50 text-[11px] select-none sticky right-0 z-10">
                     {row.hourLabel}
                   </td>
-                  <td className="p-0 border-l border-border-custom h-9 text-center bg-panel-alt/25 text-brand-cyan font-black text-xs">
+                  <td className="p-0 border-l border-slate-200 h-8 text-center bg-sky-50/40 text-sky-800 font-bold text-[11px]">
                     <div className="w-full h-full flex items-center justify-center">
                       {getBoosterRowTotalFlow(row)}
                     </div>
                   </td>
-                  <td className="p-0 border-l border-border-custom h-9">
-                    <EditableCell value={row.voltage} onChange={(val) => handleBoosterCellChange(rowIndex, 'voltage', val)} placeholder="-" />
+                  <td className="p-0 border-l border-slate-200 h-8">
+                    <EditableCell readOnly={!canEditSheets} value={row.voltage} onChange={(val) => handleBoosterCellChange(rowIndex, 'voltage', val)} placeholder="-" />
                   </td>
-                  <td className="p-0 border-l border-border-custom h-9 text-center bg-panel-alt/10 text-brand-amber font-black text-xs">
+                  <td className="p-0 border-l border-slate-200 h-8 text-center bg-amber-50/40 text-amber-800 font-bold text-[11px]">
                     <div className="w-full h-full flex items-center justify-center">{getBoosterRowTotalAmps(row)}</div>
                   </td>
-                  <td className="p-0 border-l border-border-custom h-9 text-center bg-panel-alt/10 text-brand-amber font-black text-xs">
+                  <td className="p-0 border-l border-slate-200 h-8 text-center bg-amber-50/40 text-amber-800 font-bold text-[11px]">
                     <div className="w-full h-full flex items-center justify-center">{getBoosterRowTotalAmps(row)}</div>
                   </td>
-                  <td className="p-0 border-l border-border-custom h-9 text-center bg-panel-alt/10 text-brand-amber font-black text-xs">
+                  <td className="p-0 border-l border-slate-200 h-8 text-center bg-amber-50/40 text-amber-800 font-bold text-[11px]">
                     <div className="w-full h-full flex items-center justify-center">{getBoosterRowTotalAmps(row)}</div>
                   </td>
                   {boosterPumps.map((pump) => {
                     const { flow, amps, activeMins, wasRunning } = getBoosterPumpDisplayValues(row, pump);
-                    const cellBg = wasRunning ? 'bg-[#15bfeb]/[0.08] border-b-2 border-b-brand-cyan/30' : '';
+                    const cellBg = wasRunning ? 'bg-sky-50/70 border-b-2 border-b-sky-400' : '';
                     const cellTitle = wasRunning
-                      ? `⏱️ الطلمبة مسجل تشغيلها لمدة ${activeMins} دقيقة خلال هذه الساعة`
-                      : `⏱️ الطلمبة كانت متوقفة خلال هذه الساعة`;
+                      ? `الطلمبة مسجل تشغيلها لمدة ${activeMins} دقيقة خلال هذه الساعة`
+                      : `الطلمبة كانت متوقفة خلال هذه الساعة`;
                     return (
                       <Fragment key={pump.id}>
-                        <td className={`p-0 border-l border-border-custom h-9 relative transition-all duration-300 ${cellBg}`} title={cellTitle}>
-                          <EditableCell value={flow} onChange={(val) => handleBoosterPumpCellChange(rowIndex, pump.id, 'flow', val)} placeholder="-" />
-                          {wasRunning && <span className="absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-brand-cyan animate-pulse" title={`تشغيل: ${activeMins} دقيقة`} />}
+                        <td className={`p-0 border-l border-slate-200 h-8 relative ${cellBg}`} title={cellTitle}>
+                          <EditableCell readOnly={!canEditSheets} value={flow} onChange={(val) => handleBoosterPumpCellChange(rowIndex, pump.id, 'flow', val)} placeholder="-" />
+                          {wasRunning && <span className="absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-sky-600" title={`تشغيل: ${activeMins} دقيقة`} />}
                         </td>
-                        <td className={`p-0 border-l border-border-custom h-9 relative transition-all duration-300 ${cellBg}`} title={cellTitle}>
-                          <EditableCell value={amps} onChange={(val) => handleBoosterPumpCellChange(rowIndex, pump.id, 'amps', val)} placeholder="-" />
+                        <td className={`p-0 border-l border-slate-200 h-8 relative ${cellBg}`} title={cellTitle}>
+                          <EditableCell readOnly={!canEditSheets} value={amps} onChange={(val) => handleBoosterPumpCellChange(rowIndex, pump.id, 'amps', val)} placeholder="-" />
                         </td>
                       </Fragment>
                     );
                   })}
                   {boosterInjectors.map((inj) => {
                     const { dose, activeMins, wasRunning } = getBoosterInjectorDisplayValues(row, inj);
-                    const cellBg = wasRunning ? 'bg-[#2563eb]/[0.08] border-b-2 border-b-[#2563eb]/30' : '';
+                    const cellBg = wasRunning ? 'bg-blue-50/70 border-b-2 border-b-blue-500' : '';
                     const cellTitle = wasRunning
-                      ? `⏱️ جهاز الحقن مسجل تشغيله لمدة ${activeMins} دقيقة خلال هذه الساعة`
-                      : `⏱️ جهاز الحقن كان متوقفاً خلال هذه الساعة`;
+                      ? `جهاز الحقن مسجل تشغيله لمدة ${activeMins} دقيقة خلال هذه الساعة`
+                      : `جهاز الحقن كان متوقفاً خلال هذه الساعة`;
                     return (
-                      <td key={inj.id} className={`p-0 border-l border-border-custom h-9 relative transition-all duration-300 ${cellBg}`} title={cellTitle}>
-                        <EditableCell value={dose} onChange={(val) => handleBoosterInjectorCellChange(rowIndex, inj.id, val)} placeholder="-" />
-                        {wasRunning && <span className="absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-[#2563eb] animate-pulse" title={`تشغيل: ${activeMins} دقيقة`} />}
+                      <td key={inj.id} className={`p-0 border-l border-slate-200 h-8 relative ${cellBg}`} title={cellTitle}>
+                        <EditableCell readOnly={!canEditSheets} value={dose} onChange={(val) => handleBoosterInjectorCellChange(rowIndex, inj.id, val)} placeholder="-" />
+                        {wasRunning && <span className="absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-blue-600" title={`تشغيل: ${activeMins} دقيقة`} />}
                       </td>
                     );
                   })}
-                  <td className="p-0 h-9">
-                    <EditableCell value={row.notes} onChange={(val) => handleBoosterCellChange(rowIndex, 'notes', val)} placeholder="ملاحظات..." />
+                  <td className="p-0 h-8">
+                    <EditableCell readOnly={!canEditSheets} value={row.notes} onChange={(val) => handleBoosterCellChange(rowIndex, 'notes', val)} placeholder="ملاحظات..." />
                   </td>
                 </tr>
               ))}
@@ -1664,21 +1796,21 @@ export function BoosterChlorinePumpsTab({ operator, stationName, setErrorMessage
       </section>
 
       {/* Events Log List */}
-      <section className="bg-panel/40 border border-border-custom rounded-xl p-5 no-print" id="boosterEventsSection">
-        <div className="border-b border-border-custom/50 pb-4 mb-5">
-          <h2 className="text-base font-extrabold text-text-main flex items-center gap-2">
-            <Activity className="w-5 h-5 text-brand-cyan" />
+      <section className="bg-white border border-slate-200 rounded-xl p-3.5 shadow-2xs no-print" id="boosterEventsSection">
+        <div className="border-b border-slate-200 pb-2 mb-3">
+          <h2 className="text-sm font-extrabold text-slate-900 flex items-center gap-1.5">
+            <Activity className="w-4 h-4 text-sky-700" />
             سجل أحداث وتشغيل بوستر الكلور
           </h2>
         </div>
 
-        <div className="flex flex-wrap gap-4 items-center mb-4">
-          <div className="flex items-center gap-2">
-            <Filter className="w-4 h-4 text-brand-cyan" />
+        <div className="flex flex-wrap gap-2.5 items-center mb-3">
+          <div className="flex items-center gap-1.5">
+            <Filter className="w-3.5 h-3.5 text-sky-700" />
             <select
               value={boosterFilterPumpId}
               onChange={(e) => setBoosterFilterPumpId(e.target.value)}
-              className="bg-panel border border-border-custom text-text-main p-1.5 rounded-md text-xs font-bold outline-none cursor-pointer"
+              className="bg-white border border-slate-300 text-slate-900 px-2.5 py-1 rounded-lg text-xs font-bold outline-none cursor-pointer focus:border-sky-600"
             >
               <option value="all">كل المعدات والأجهزة</option>
               <optgroup label="طلمبات البوستر">
@@ -1694,69 +1826,71 @@ export function BoosterChlorinePumpsTab({ operator, stationName, setErrorMessage
             </select>
           </div>
 
-          <div className="relative flex-1">
-            <Search className="w-4 h-4 text-text-dim absolute left-3 top-2.5" />
+          <div className="relative flex-1 min-w-[200px]">
+            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2" />
             <input
               type="text"
               placeholder="البحث في الملاحظات أو المديرين..."
               value={boosterSearchQuery}
               onChange={(e) => setBoosterSearchQuery(e.target.value)}
-              className="bg-panel border border-border-custom text-text-main pl-9 pr-4 py-2 rounded-md text-xs outline-none w-full focus:ring-1 focus:ring-brand-blue"
+              className="bg-white border border-slate-300 text-slate-900 pl-8 pr-3 py-1 rounded-lg text-xs outline-none w-full focus:border-sky-600"
             />
           </div>
         </div>
 
-        <div className="overflow-x-auto rounded-lg border border-border-custom/80 bg-panel">
-          <table className="w-full text-xs text-right border-collapse">
+        <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
+          <table className="w-full text-xs text-right border-collapse tabular-nums">
             <thead>
-              <tr className="bg-panel-alt/50 border-b border-border-custom">
-                <th className="py-3 px-4 font-bold text-text-dim text-right">المعدة / الجهاز</th>
-                <th className="py-3 px-4 font-bold text-text-dim text-center">الحدث</th>
-                <th className="py-3 px-4 font-bold text-text-dim text-right">ساعة التشغيل</th>
-                <th className="py-3 px-4 font-bold text-text-dim text-right">ساعة التوقف</th>
-                <th className="py-3 px-4 font-bold text-text-dim text-right">إجمالي ساعات التشغيل</th>
-                <th className="py-3 px-4 font-bold text-text-dim text-right">مدير المحطة</th>
-                <th className="py-3 px-4 font-bold text-text-dim text-right">الملاحظات الفنية</th>
-                <th className="py-3 px-4 border-b border-border-custom w-12 text-center">حذف</th>
+              <tr className="bg-slate-50 border-b border-slate-200 text-slate-600">
+                <th className="py-2 px-3 font-bold text-right">المعدة / الجهاز</th>
+                <th className="py-2 px-3 font-bold text-center">الحدث</th>
+                <th className="py-2 px-3 font-bold text-right">ساعة التشغيل</th>
+                <th className="py-2 px-3 font-bold text-right">ساعة التوقف</th>
+                <th className="py-2 px-3 font-bold text-right">إجمالي ساعات التشغيل</th>
+                <th className="py-2 px-3 font-bold text-right">مدير المحطة</th>
+                <th className="py-2 px-3 font-bold text-right">الملاحظات الفنية</th>
+                {canDeleteLogs && <th className="py-2 px-3 w-12 text-center font-bold">حذف</th>}
               </tr>
             </thead>
-            <tbody>
+            <tbody className="divide-y divide-slate-100">
               {filteredBoosterEvents.map((e) => {
                 const details = getBoosterEventDetails(e);
                 return (
-                  <tr key={e.id} className="border-b border-border-custom/40 last:border-none hover:bg-white/[0.01] transition-colors">
-                    <td className="py-3 px-4 font-bold text-text-main">{e.pumpName}</td>
-                    <td className="py-3 px-4 text-center">
-                      <span className={`inline-block text-[10px] font-extrabold px-2.5 py-0.5 rounded-full ${
-                        e.type === 'start' 
-                          ? 'bg-brand-green/10 text-brand-green' 
-                          : e.type === 'stop' 
-                            ? 'bg-brand-red/10 text-brand-red' 
-                            : 'bg-brand-blue/10 text-brand-blue'
+                  <tr key={e.id} className="hover:bg-slate-50 transition-colors">
+                    <td className="py-2 px-3 font-bold text-slate-900">{e.pumpName}</td>
+                    <td className="py-2 px-3 text-center">
+                      <span className={`inline-block text-[10px] font-bold px-2 py-0.5 rounded border ${
+                        e.type === 'start'
+                          ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                          : e.type === 'stop'
+                            ? 'bg-red-50 text-red-700 border-red-200'
+                            : 'bg-sky-50 text-sky-700 border-sky-200'
                       }`}>
                         {e.type === 'start' ? 'تشغيل' : e.type === 'stop' ? 'إيقاف' : e.type === 'add' ? 'إضافة' : 'إزالة'}
                       </span>
                     </td>
-                    <td className="py-3 px-4 text-text-main font-semibold" style={{ direction: 'ltr' }}>{details.startTime}</td>
-                    <td className="py-3 px-4 text-text-main font-semibold" style={{ direction: 'ltr' }}>{details.stopTime}</td>
-                    <td className="py-3 px-4 text-brand-cyan font-bold font-mono">{details.duration}</td>
-                    <td className="py-3 px-4 text-text-main font-medium">{e.operator || '—'}</td>
-                    <td className="py-3 px-4 text-text-dim">{e.note || '—'}</td>
-                    <td className="py-3 px-4 text-center">
-                      <button
-                        onClick={() => handleDeleteBoosterEvent(e.id)}
-                        className="text-text-dim hover:text-brand-red font-bold text-sm transition-colors cursor-pointer"
-                        title="حذف الحدث من السجل"
-                      >
-                        ✕
-                      </button>
-                    </td>
+                    <td className="py-2 px-3 text-slate-800 font-semibold" style={{ direction: 'ltr' }}>{details.startTime}</td>
+                    <td className="py-2 px-3 text-slate-800 font-semibold" style={{ direction: 'ltr' }}>{details.stopTime}</td>
+                    <td className="py-2 px-3 text-sky-700 font-bold font-mono">{details.duration}</td>
+                    <td className="py-2 px-3 text-slate-800 font-medium">{e.operator || '—'}</td>
+                    <td className="py-2 px-3 text-slate-600">{e.note || '—'}</td>
+                    {canDeleteLogs && (
+                      <td className="py-2 px-3 text-center">
+                        <button
+                          onClick={() => handleDeleteBoosterEvent(e.id)}
+                          className="text-slate-400 hover:text-red-600 font-bold text-xs transition-colors cursor-pointer"
+                          title="حذف الحدث من السجل"
+                        >
+                          ✕
+                        </button>
+                      </td>
+                    )}
                   </tr>
                 );
               })}
               {filteredBoosterEvents.length === 0 && (
                 <tr>
-                  <td colSpan={8} className="py-8 text-center text-text-dim italic">
+                  <td colSpan={8} className="py-6 text-center text-slate-500 italic">
                     لا توجد أحداث مطابقة للبحث أو الفلترة.
                   </td>
                 </tr>
@@ -1768,26 +1902,26 @@ export function BoosterChlorinePumpsTab({ operator, stationName, setErrorMessage
 
       {/* Modals specific to Chlorine Booster Tab */}
       {boosterStopPumpModal && (
-        <div className="fixed inset-0 bg-black/75 flex items-center justify-center z-50 p-4" dir="rtl">
-          <div className="bg-panel border border-border-custom rounded-xl p-6 w-full max-w-sm shadow-2xl">
-            <h3 className="text-base font-extrabold text-text-main mb-2">إيقاف تشغيل طلمبة بوستر الكلور</h3>
-            <p className="text-text-dim text-xs mb-3">أنت على وشك تسجيل إيقاف "{boosterStopPumpModal.name}"</p>
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-[1px] flex items-center justify-center z-50 p-4" dir="rtl">
+          <div className="bg-white border border-slate-200 rounded-xl p-5 w-full max-w-sm shadow-xl text-slate-900">
+            <h3 className="text-sm font-extrabold text-slate-900 mb-1.5">إيقاف تشغيل طلمبة بوستر الكلور</h3>
+            <p className="text-slate-600 text-xs mb-3">أنت على وشك تسجيل إيقاف "{boosterStopPumpModal.name}"</p>
             <textarea
               placeholder="ملاحظات فنية (اختياري)..."
               value={boosterStopNote}
               onChange={(e) => setBoosterStopNote(e.target.value)}
-              className="w-full bg-panel-alt border border-border-custom text-text-main px-3 py-2 rounded-md text-sm outline-none min-h-[80px] focus:ring-1 focus:ring-brand-blue"
+              className="w-full bg-white border border-slate-300 text-slate-900 px-3 py-2 rounded-lg text-xs outline-none min-h-[76px] focus:border-sky-600"
             />
-            <div className="flex justify-end gap-2.5 mt-4">
+            <div className="flex justify-end gap-2 mt-4">
               <button
                 onClick={() => setBoosterStopPumpModal(null)}
-                className="btn bg-panel-alt border border-border-custom text-text-main px-4 py-2 rounded-md text-xs font-bold cursor-pointer"
+                className="bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-700 px-3.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer"
               >
                 إلغاء
               </button>
               <button
                 onClick={confirmStopBoosterPump}
-                className="btn bg-brand-red text-[#380a0a] px-4 py-2 rounded-md text-xs font-bold cursor-pointer"
+                className="bg-red-600 hover:bg-red-700 text-white px-3.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer"
               >
                 تأكيد الإيقاف
               </button>
@@ -1797,20 +1931,20 @@ export function BoosterChlorinePumpsTab({ operator, stationName, setErrorMessage
       )}
 
       {boosterDeletePumpModal && (
-        <div className="fixed inset-0 bg-black/75 flex items-center justify-center z-50 p-4" dir="rtl">
-          <div className="bg-panel border border-border-custom rounded-xl p-6 w-full max-w-sm shadow-2xl">
-            <h3 className="text-base font-extrabold text-text-main mb-2">حذف طلمبة الكلور</h3>
-            <p className="text-text-dim text-xs mb-4">هل أنت متأكد من رغبتك في حذف طلمبة بوستر الكلور "{boosterDeletePumpModal.name}"؟ سيتم الاحتفاظ بسجل العمليات.</p>
-            <div className="flex justify-end gap-2.5">
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-[1px] flex items-center justify-center z-50 p-4" dir="rtl">
+          <div className="bg-white border border-slate-200 rounded-xl p-5 w-full max-w-sm shadow-xl text-slate-900">
+            <h3 className="text-sm font-extrabold text-slate-900 mb-1.5">حذف طلمبة الكلور</h3>
+            <p className="text-slate-600 text-xs mb-4">هل أنت متأكد من رغبتك في حذف طلمبة بوستر الكلور "{boosterDeletePumpModal.name}"؟ سيتم الاحتفاظ بسجل العمليات.</p>
+            <div className="flex justify-end gap-2">
               <button
                 onClick={() => setBoosterDeletePumpModal(null)}
-                className="btn bg-panel-alt border border-border-custom text-text-main px-4 py-2 rounded-md text-xs font-bold cursor-pointer"
+                className="bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-700 px-3.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer"
               >
                 إلغاء
               </button>
               <button
                 onClick={confirmDeleteBoosterPump}
-                className="btn bg-brand-red text-white px-4 py-2 rounded-md text-xs font-bold cursor-pointer"
+                className="bg-red-600 hover:bg-red-700 text-white px-3.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer"
               >
                 تأكيد الحذف
               </button>
@@ -1820,20 +1954,20 @@ export function BoosterChlorinePumpsTab({ operator, stationName, setErrorMessage
       )}
 
       {boosterDeleteEventModal && (
-        <div className="fixed inset-0 bg-black/75 flex items-center justify-center z-50 p-4" dir="rtl">
-          <div className="bg-panel border border-border-custom rounded-xl p-6 w-full max-w-sm shadow-2xl">
-            <h3 className="text-base font-extrabold text-text-main mb-2">حذف حدث من السجل</h3>
-            <p className="text-text-dim text-xs mb-4">هل تريد حذف هذا الحدث من السجل نهائياً؟ لا يمكن التراجع عن هذا الإجراء.</p>
-            <div className="flex justify-end gap-2.5">
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-[1px] flex items-center justify-center z-50 p-4" dir="rtl">
+          <div className="bg-white border border-slate-200 rounded-xl p-5 w-full max-w-sm shadow-xl text-slate-900">
+            <h3 className="text-sm font-extrabold text-slate-900 mb-1.5">حذف حدث من السجل</h3>
+            <p className="text-slate-600 text-xs mb-4">هل تريد حذف هذا الحدث من السجل نهائياً؟ لا يمكن التراجع عن هذا الإجراء.</p>
+            <div className="flex justify-end gap-2">
               <button
                 onClick={() => setBoosterDeleteEventModal(null)}
-                className="btn bg-panel-alt border border-border-custom text-text-main px-4 py-2 rounded-md text-xs font-bold cursor-pointer"
+                className="bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-700 px-3.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer"
               >
                 إلغاء
               </button>
               <button
                 onClick={confirmDeleteBoosterEvent}
-                className="btn bg-brand-red text-white px-4 py-2 rounded-md text-xs font-bold cursor-pointer"
+                className="bg-red-600 hover:bg-red-700 text-white px-3.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer"
               >
                 تأكيد الحذف
               </button>
@@ -1843,67 +1977,67 @@ export function BoosterChlorinePumpsTab({ operator, stationName, setErrorMessage
       )}
 
       {showAddBoosterPumpModal && (
-        <div className="fixed inset-0 bg-black/75 flex items-center justify-center z-50 p-4" dir="rtl">
-          <div className="bg-panel border border-border-custom rounded-xl p-6 w-full max-w-sm shadow-2xl">
-            <h3 className="text-base font-extrabold text-text-main mb-2">إضافة طلمبة بوستر كلور جديدة</h3>
-            <div className="space-y-4 mb-5 text-xs">
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-[1px] flex items-center justify-center z-50 p-4" dir="rtl">
+          <div className="bg-white border border-slate-200 rounded-xl p-5 w-full max-w-sm shadow-xl text-slate-900">
+            <h3 className="text-sm font-extrabold text-slate-900 mb-3">إضافة طلمبة بوستر كلور جديدة</h3>
+            <div className="space-y-3 mb-4 text-xs">
               <div>
-                <label className="block text-text-dim mb-1 font-bold">اسم طلمبة البوستر:</label>
+                <label className="block text-slate-600 mb-1 font-bold">اسم طلمبة البوستر:</label>
                 <input
                   type="text"
                   placeholder="مثال: بوستر كلور 4"
                   value={newBoosterPumpName}
                   onChange={(e) => setNewBoosterPumpName(e.target.value)}
-                  className="w-full bg-panel-alt border border-border-custom text-text-main px-3 py-2 rounded-md text-sm outline-none focus:ring-1 focus:ring-brand-blue"
+                  className="w-full bg-white border border-slate-300 text-slate-900 px-3 py-1.5 rounded-lg text-xs outline-none focus:border-sky-600"
                 />
               </div>
               <div>
-                <label className="block text-text-dim mb-1 font-bold">تصرف طلمبة الكلور (لتر/ثانية):</label>
+                <label className="block text-slate-600 mb-1 font-bold">تصرف طلمبة الكلور (لتر/ثانية):</label>
                 <input
                   type="number"
                   step="any"
                   placeholder="اختياري..."
                   value={newBoosterPumpDischarge}
                   onChange={(e) => setNewBoosterPumpDischarge(e.target.value)}
-                  className="w-full bg-panel-alt border border-border-custom text-text-main px-3 py-2 rounded-md text-sm outline-none text-left focus:ring-1 focus:ring-brand-blue"
+                  className="w-full bg-white border border-slate-300 text-slate-900 px-3 py-1.5 rounded-lg text-xs outline-none text-left focus:border-sky-600 tabular-nums"
                   dir="ltr"
                 />
               </div>
               <div>
-                <label className="block text-text-dim mb-1 font-bold">ضغط دفع الكلور (بار):</label>
+                <label className="block text-slate-600 mb-1 font-bold">ضغط دفع الكلور (بار):</label>
                 <input
                   type="number"
                   step="any"
                   placeholder="اختياري..."
                   value={newBoosterPumpPressure}
                   onChange={(e) => setNewBoosterPumpPressure(e.target.value)}
-                  className="w-full bg-panel-alt border border-border-custom text-text-main px-3 py-2 rounded-md text-sm outline-none text-left focus:ring-1 focus:ring-brand-blue"
+                  className="w-full bg-white border border-slate-300 text-slate-900 px-3 py-1.5 rounded-lg text-xs outline-none text-left focus:border-sky-600 tabular-nums"
                   dir="ltr"
                 />
               </div>
               <div>
-                <label className="block text-text-dim mb-1 font-bold">أمبير طلمبة الكلور (أمبير):</label>
+                <label className="block text-slate-600 mb-1 font-bold">أمبير طلمبة الكلور (أمبير):</label>
                 <input
                   type="number"
                   step="any"
                   placeholder="اختياري..."
                   value={newBoosterPumpAmperage}
                   onChange={(e) => setNewBoosterPumpAmperage(e.target.value)}
-                  className="w-full bg-panel-alt border border-border-custom text-text-main px-3 py-2 rounded-md text-sm outline-none text-left focus:ring-1 focus:ring-brand-blue"
+                  className="w-full bg-white border border-slate-300 text-slate-900 px-3 py-1.5 rounded-lg text-xs outline-none text-left focus:border-sky-600 tabular-nums"
                   dir="ltr"
                 />
               </div>
             </div>
-            <div className="flex justify-end gap-2.5">
+            <div className="flex justify-end gap-2">
               <button
                 onClick={() => setShowAddBoosterPumpModal(false)}
-                className="btn bg-panel-alt border border-border-custom text-text-main px-4 py-2 rounded-md text-xs font-bold cursor-pointer"
+                className="bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-700 px-3.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer"
               >
                 إلغاء
               </button>
               <button
                 onClick={confirmAddBoosterPump}
-                className="btn bg-brand-cyan text-[#0d2530] px-4 py-2 rounded-md text-xs font-bold cursor-pointer"
+                className="bg-sky-700 hover:bg-sky-800 text-white px-3.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer"
               >
                 تأكيد الإضافة
               </button>
@@ -1913,26 +2047,26 @@ export function BoosterChlorinePumpsTab({ operator, stationName, setErrorMessage
       )}
 
       {boosterStopInjectorModal && (
-        <div className="fixed inset-0 bg-black/75 flex items-center justify-center z-50 p-4" dir="rtl">
-          <div className="bg-panel border border-border-custom rounded-xl p-6 w-full max-w-sm shadow-2xl">
-            <h3 className="text-base font-extrabold text-text-main mb-2">إيقاف تشغيل جهاز حقن الكلور</h3>
-            <p className="text-text-dim text-xs mb-3">أنت على وشك تسجيل إيقاف "{boosterStopInjectorModal.name}"</p>
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-[1px] flex items-center justify-center z-50 p-4" dir="rtl">
+          <div className="bg-white border border-slate-200 rounded-xl p-5 w-full max-w-sm shadow-xl text-slate-900">
+            <h3 className="text-sm font-extrabold text-slate-900 mb-1.5">إيقاف تشغيل جهاز حقن الكلور</h3>
+            <p className="text-slate-600 text-xs mb-3">أنت على وشك تسجيل إيقاف "{boosterStopInjectorModal.name}"</p>
             <textarea
               placeholder="ملاحظات فنية (اختياري)..."
               value={boosterStopInjectorNote}
               onChange={(e) => setBoosterStopInjectorNote(e.target.value)}
-              className="w-full bg-panel-alt border border-border-custom text-text-main px-3 py-2 rounded-md text-sm outline-none min-h-[80px] focus:ring-1 focus:ring-brand-blue"
+              className="w-full bg-white border border-slate-300 text-slate-900 px-3 py-2 rounded-lg text-xs outline-none min-h-[76px] focus:border-sky-600"
             />
-            <div className="flex justify-end gap-2.5 mt-4">
+            <div className="flex justify-end gap-2 mt-4">
               <button
                 onClick={() => setBoosterStopInjectorModal(null)}
-                className="btn bg-panel-alt border border-border-custom text-text-main px-4 py-2 rounded-md text-xs font-bold cursor-pointer"
+                className="bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-700 px-3.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer"
               >
                 إلغاء
               </button>
               <button
                 onClick={confirmStopBoosterInjector}
-                className="btn bg-brand-red text-[#380a0a] px-4 py-2 rounded-md text-xs font-bold cursor-pointer"
+                className="bg-red-600 hover:bg-red-700 text-white px-3.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer"
               >
                 تأكيد الإيقاف
               </button>
@@ -1942,20 +2076,20 @@ export function BoosterChlorinePumpsTab({ operator, stationName, setErrorMessage
       )}
 
       {boosterDeleteInjectorModal && (
-        <div className="fixed inset-0 bg-black/75 flex items-center justify-center z-50 p-4" dir="rtl">
-          <div className="bg-panel border border-border-custom rounded-xl p-6 w-full max-w-sm shadow-2xl">
-            <h3 className="text-base font-extrabold text-text-main mb-2">حذف جهاز حقن الكلور</h3>
-            <p className="text-text-dim text-xs mb-4">هل أنت متأكد من رغبتك في حذف جهاز حقن الكلور "{boosterDeleteInjectorModal.name}"؟ سيتم الاحتفاظ بسجل العمليات.</p>
-            <div className="flex justify-end gap-2.5">
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-[1px] flex items-center justify-center z-50 p-4" dir="rtl">
+          <div className="bg-white border border-slate-200 rounded-xl p-5 w-full max-w-sm shadow-xl text-slate-900">
+            <h3 className="text-sm font-extrabold text-slate-900 mb-1.5">حذف جهاز حقن الكلور</h3>
+            <p className="text-slate-600 text-xs mb-4">هل أنت متأكد من رغبتك في حذف جهاز حقن الكلور "{boosterDeleteInjectorModal.name}"؟ سيتم الاحتفاظ بسجل العمليات.</p>
+            <div className="flex justify-end gap-2">
               <button
                 onClick={() => setBoosterDeleteInjectorModal(null)}
-                className="btn bg-panel-alt border border-border-custom text-text-main px-4 py-2 rounded-md text-xs font-bold cursor-pointer"
+                className="bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-700 px-3.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer"
               >
                 إلغاء
               </button>
               <button
                 onClick={confirmDeleteBoosterInjector}
-                className="btn bg-brand-red text-white px-4 py-2 rounded-md text-xs font-bold cursor-pointer"
+                className="bg-red-600 hover:bg-red-700 text-white px-3.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer"
               >
                 تأكيد الحذف
               </button>
@@ -1965,43 +2099,43 @@ export function BoosterChlorinePumpsTab({ operator, stationName, setErrorMessage
       )}
 
       {showAddBoosterInjectorModal && (
-        <div className="fixed inset-0 bg-black/75 flex items-center justify-center z-50 p-4" dir="rtl">
-          <div className="bg-panel border border-border-custom rounded-xl p-6 w-full max-w-sm shadow-2xl">
-            <h3 className="text-base font-extrabold text-text-main mb-2">إضافة جهاز حقن كلور جديد</h3>
-            <div className="space-y-4 mb-5 text-xs">
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-[1px] flex items-center justify-center z-50 p-4" dir="rtl">
+          <div className="bg-white border border-slate-200 rounded-xl p-5 w-full max-w-sm shadow-xl text-slate-900">
+            <h3 className="text-sm font-extrabold text-slate-900 mb-3">إضافة جهاز حقن كلور جديد</h3>
+            <div className="space-y-3 mb-4 text-xs">
               <div>
-                <label className="block text-text-dim mb-1 font-bold">اسم جهاز حقن الكلور:</label>
+                <label className="block text-slate-600 mb-1 font-bold">اسم جهاز حقن الكلور:</label>
                 <input
                   type="text"
                   placeholder="مثال: جهاز حقن كلور 3"
                   value={newBoosterInjectorName}
                   onChange={(e) => setNewBoosterInjectorName(e.target.value)}
-                  className="w-full bg-panel-alt border border-border-custom text-text-main px-3 py-2 rounded-md text-sm outline-none focus:ring-1 focus:ring-brand-blue"
+                  className="w-full bg-white border border-slate-300 text-slate-900 px-3 py-1.5 rounded-lg text-xs outline-none focus:border-sky-600"
                 />
               </div>
               <div>
-                <label className="block text-text-dim mb-1 font-bold">معدل الجرعة الافتراضية (كجم/ساعة):</label>
+                <label className="block text-slate-600 mb-1 font-bold">معدل الجرعة الافتراضية (كجم/ساعة):</label>
                 <input
                   type="number"
                   step="any"
                   placeholder="مثال: 0.85 (اختياري)..."
                   value={newBoosterInjectorDose}
                   onChange={(e) => setNewBoosterInjectorDose(e.target.value)}
-                  className="w-full bg-panel-alt border border-border-custom text-text-main px-3 py-2 rounded-md text-sm outline-none text-left focus:ring-1 focus:ring-brand-blue"
+                  className="w-full bg-white border border-slate-300 text-slate-900 px-3 py-1.5 rounded-lg text-xs outline-none text-left focus:border-sky-600 tabular-nums"
                   dir="ltr"
                 />
               </div>
             </div>
-            <div className="flex justify-end gap-2.5">
+            <div className="flex justify-end gap-2">
               <button
                 onClick={() => setShowAddBoosterInjectorModal(false)}
-                className="btn bg-panel-alt border border-border-custom text-text-main px-4 py-2 rounded-md text-xs font-bold cursor-pointer"
+                className="bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-700 px-3.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer"
               >
                 إلغاء
               </button>
               <button
                 onClick={confirmAddBoosterInjector}
-                className="btn bg-brand-cyan text-[#0d2530] px-4 py-2 rounded-md text-xs font-bold cursor-pointer"
+                className="bg-sky-700 hover:bg-sky-800 text-white px-3.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer"
               >
                 تأكيد الإضافة
               </button>
@@ -2009,65 +2143,66 @@ export function BoosterChlorinePumpsTab({ operator, stationName, setErrorMessage
           </div>
         </div>
       )}
+
       {/* Add Chlorine Cylinder Modal */}
       {showAddCylinderModal && (
-        <div className="fixed inset-0 bg-black/75 flex items-center justify-center z-50 p-4" dir="rtl">
-          <div className="bg-panel border border-border-custom rounded-xl p-6 w-full max-w-sm shadow-2xl">
-            <h3 className="text-base font-extrabold text-amber-400 mb-3 flex items-center gap-2">
-              <Flame className="w-5 h-5 text-amber-400" />
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-[1px] flex items-center justify-center z-50 p-4" dir="rtl">
+          <div className="bg-white border border-slate-200 rounded-xl p-5 w-full max-w-sm shadow-xl text-slate-900">
+            <h3 className="text-sm font-extrabold text-amber-800 mb-3 flex items-center gap-1.5">
+              <Flame className="w-4 h-4 text-amber-600" />
               إضافة اسطوانة / برميل كلور جديد
             </h3>
-            <div className="space-y-3 mb-5 text-xs">
+            <div className="space-y-3 mb-4 text-xs">
               <div>
-                <label className="block text-text-dim mb-1 font-bold">رقم / كود اسطوانة الكلور:</label>
+                <label className="block text-slate-600 mb-1 font-bold">رقم / كود اسطوانة الكلور:</label>
                 <input
                   type="text"
                   placeholder="مثال: اسطوانة كلور رقم (4)"
                   value={newCylinderCode}
                   onChange={(e) => setNewCylinderCode(e.target.value)}
-                  className="w-full bg-panel-alt border border-border-custom text-text-main px-3 py-2 rounded-md text-sm outline-none focus:ring-1 focus:ring-amber-400 font-bold"
+                  className="w-full bg-white border border-slate-300 text-slate-900 px-3 py-1.5 rounded-lg text-xs outline-none focus:border-amber-600 font-bold"
                 />
               </div>
 
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label className="block text-text-dim mb-1 font-bold">السعة الكلية (كجم):</label>
+                  <label className="block text-slate-600 mb-1 font-bold">السعة الكلية (كجم):</label>
                   <input
                     type="number"
                     value={newCylinderCapacity}
                     onChange={(e) => setNewCylinderCapacity(e.target.value)}
-                    className="w-full bg-panel-alt border border-border-custom text-text-main px-3 py-2 rounded-md text-sm outline-none focus:ring-1 focus:ring-amber-400 font-mono font-bold"
+                    className="w-full bg-white border border-slate-300 text-slate-900 px-3 py-1.5 rounded-lg text-xs outline-none focus:border-amber-600 font-mono font-bold tabular-nums"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-text-dim mb-1 font-bold">غاز الكلور المتبقي (كجم):</label>
+                  <label className="block text-slate-600 mb-1 font-bold">غاز الكلور المتبقي (كجم):</label>
                   <input
                     type="number"
                     value={newCylinderGasWeight}
                     onChange={(e) => setNewCylinderGasWeight(e.target.value)}
-                    className="w-full bg-panel-alt border border-border-custom text-text-main px-3 py-2 rounded-md text-sm outline-none focus:ring-1 focus:ring-amber-400 font-mono font-bold"
+                    className="w-full bg-white border border-slate-300 text-slate-900 px-3 py-1.5 rounded-lg text-xs outline-none focus:border-amber-600 font-mono font-bold tabular-nums"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-text-dim mb-1 font-bold">الموقف / رقم القاعدة:</label>
+                <label className="block text-slate-600 mb-1 font-bold">الموقف / رقم القاعدة:</label>
                 <input
                   type="text"
                   placeholder="مثال: قاعدة 4 - حارة A"
                   value={newCylinderPosition}
                   onChange={(e) => setNewCylinderPosition(e.target.value)}
-                  className="w-full bg-panel-alt border border-border-custom text-text-main px-3 py-2 rounded-md text-sm outline-none focus:ring-1 focus:ring-amber-400"
+                  className="w-full bg-white border border-slate-300 text-slate-900 px-3 py-1.5 rounded-lg text-xs outline-none focus:border-amber-600"
                 />
               </div>
 
               <div>
-                <label className="block text-text-dim mb-1 font-bold">الحالة التشغيلية:</label>
+                <label className="block text-slate-600 mb-1 font-bold">الحالة التشغيلية:</label>
                 <select
                   value={newCylinderStatus}
                   onChange={(e) => setNewCylinderStatus(e.target.value as any)}
-                  className="w-full bg-panel-alt border border-border-custom text-text-main px-3 py-2 rounded-md text-sm outline-none font-bold"
+                  className="w-full bg-white border border-slate-300 text-slate-900 px-3 py-1.5 rounded-lg text-xs outline-none font-bold focus:border-amber-600"
                 >
                   <option value="in_service">في الخدمة</option>
                   <option value="full">ممتلئة</option>
@@ -2078,16 +2213,16 @@ export function BoosterChlorinePumpsTab({ operator, stationName, setErrorMessage
               </div>
             </div>
 
-            <div className="flex justify-end gap-2.5">
+            <div className="flex justify-end gap-2">
               <button
                 onClick={() => setShowAddCylinderModal(false)}
-                className="btn bg-panel-alt border border-border-custom text-text-main px-4 py-2 rounded-md text-xs font-bold cursor-pointer"
+                className="bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-700 px-3.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer"
               >
                 إلغاء
               </button>
               <button
                 onClick={handleConfirmAddCylinder}
-                className="btn bg-amber-500 hover:bg-amber-400 text-slate-950 font-black px-4 py-2 rounded-md text-xs cursor-pointer"
+                className="bg-amber-600 hover:bg-amber-700 text-white font-bold px-3.5 py-1.5 rounded-lg text-xs cursor-pointer"
               >
                 تأكيد الإضافة
               </button>
@@ -2098,20 +2233,20 @@ export function BoosterChlorinePumpsTab({ operator, stationName, setErrorMessage
 
       {/* Delete Cylinder Modal */}
       {deleteCylinderModal && (
-        <div className="fixed inset-0 bg-black/75 flex items-center justify-center z-50 p-4" dir="rtl">
-          <div className="bg-panel border border-border-custom rounded-xl p-6 w-full max-w-sm shadow-2xl">
-            <h3 className="text-base font-extrabold text-rose-400 mb-2">تأكيد حذف اسطوانة الكلور</h3>
-            <p className="text-text-dim text-xs mb-4">هل أنت متأكد من رغبتك في حذف "{deleteCylinderModal.code}"؟</p>
-            <div className="flex justify-end gap-2.5">
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-[1px] flex items-center justify-center z-50 p-4" dir="rtl">
+          <div className="bg-white border border-slate-200 rounded-xl p-5 w-full max-w-sm shadow-xl text-slate-900">
+            <h3 className="text-sm font-extrabold text-red-700 mb-1.5">تأكيد حذف اسطوانة الكلور</h3>
+            <p className="text-slate-600 text-xs mb-4">هل أنت متأكد من رغبتك في حذف "{deleteCylinderModal.code}"؟</p>
+            <div className="flex justify-end gap-2">
               <button
                 onClick={() => setDeleteCylinderModal(null)}
-                className="btn bg-panel-alt border border-border-custom text-text-main px-4 py-2 rounded-md text-xs font-bold cursor-pointer"
+                className="bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-700 px-3.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer"
               >
                 إلغاء
               </button>
               <button
                 onClick={confirmDeleteCylinder}
-                className="btn bg-rose-500 text-white px-4 py-2 rounded-md text-xs font-bold cursor-pointer"
+                className="bg-red-600 hover:bg-red-700 text-white px-3.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer"
               >
                 تأكيد الحذف
               </button>
@@ -2119,6 +2254,6 @@ export function BoosterChlorinePumpsTab({ operator, stationName, setErrorMessage
           </div>
         </div>
       )}
-    </>
+    </div>
   );
 }

@@ -36,7 +36,12 @@ import {
   Flame,
   Edit3,
   RefreshCw,
-  Waves
+  Waves,
+  Menu,
+  X,
+  ShieldCheck,
+  PanelRightClose,
+  PanelRightOpen
 } from 'lucide-react';
 import { 
   collection, 
@@ -63,6 +68,7 @@ import { AlumHouseTab } from './components/AlumHouseTab';
 import { FilteredPumpsTab } from './components/FilteredPumpsTab';
 import { TreatmentUnitsTab } from './components/TreatmentUnitsTab';
 import { UsersTab } from './components/UsersTab';
+import { PermissionsTab } from './components/PermissionsTab';
 import { LogsTab } from './components/LogsTab';
 import { AdminReportTab } from './components/AdminReportTab';
 import { BackupRestoreTab } from './components/BackupRestoreTab';
@@ -70,6 +76,7 @@ import { LoginScreen } from './components/LoginScreen';
 import { processBackwashAutomationForStation } from './lib/backwashAutomation';
 import { processDailyPumpRotation, rotatePumpsForType } from './lib/pumpRotation';
 import { isMahallaAbuAliStation, isExcludedFromPumpRotation } from './lib/stationUtils';
+import { resolveUserPermissions } from './lib/permissions';
 
 const logoUrl = new URL('./assets/images/hcww_logo_icon_1783489841266.jpg', import.meta.url).href;
 
@@ -125,7 +132,11 @@ export default function App() {
   const [selectedDate, setSelectedDate] = useState<string>(getTodayStr());
   
   // UI states
-  const [activeTab, setActiveTab] = useState<'report' | 'shifts' | 'control' | 'filtered' | 'wash' | 'booster' | 'alum' | 'treatment' | 'users' | 'logs' | 'admin_report' | 'backup'>('report');
+  const [activeTab, setActiveTab] = useState<'report' | 'shifts' | 'control' | 'filtered' | 'wash' | 'booster' | 'alum' | 'treatment' | 'users' | 'permissions' | 'logs' | 'admin_report' | 'backup'>('report');
+  const [selectedPermissionUserId, setSelectedPermissionUserId] = useState<string | null>(null);
+  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState<boolean>(() => {
+    return localStorage.getItem('sidebarCollapsed') === 'true';
+  });
   const [filterPumpId, setFilterPumpId] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [stopPumpModal, setStopPumpModal] = useState<Pump | null>(null);
@@ -179,6 +190,7 @@ export default function App() {
   const [editStationName, setEditStationName] = useState<string>('');
   const [editStationOperator, setEditStationOperator] = useState<string>('');
   const [isStationSelectorOpen, setIsStationSelectorOpen] = useState<boolean>(false);
+  const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState<boolean>(false);
 
   useEffect(() => {
     const timer = setInterval(() => {
@@ -365,8 +377,12 @@ export default function App() {
   useEffect(() => {
     let unsubscribe: () => void;
 
-    if (currentUser?.role === 'admin') {
-      // Admin sees ALL users from all stations across the system
+    const userPerms = resolveUserPermissions(currentUser);
+    const canManageAllUsers =
+      currentUser?.role === 'admin' || userPerms.tabs.users || userPerms.tabs.permissions;
+
+    if (canManageAllUsers) {
+      // Admin or user with users/permissions management sees ALL users from all stations across the system
       unsubscribe = onSnapshot(collectionGroup(db, 'users'), (snapshot) => {
         const list: AppUser[] = [];
         snapshot.forEach((d) => {
@@ -415,6 +431,28 @@ export default function App() {
         }
 
         setUsers(uniqueList);
+
+        // Live sync currentUser's permissions & profile when updated in Firestore
+        if (currentUser) {
+          const matchedSelf = uniqueList.find(u => u.id === currentUser.id);
+          if (matchedSelf) {
+            const nextPermsStr = JSON.stringify(matchedSelf.permissions || null);
+            const currPermsStr = JSON.stringify(currentUser.permissions || null);
+            if (nextPermsStr !== currPermsStr || matchedSelf.name !== currentUser.name) {
+              setCurrentUser(prev =>
+                prev
+                  ? {
+                      ...prev,
+                      permissions: matchedSelf.permissions,
+                      name: matchedSelf.name,
+                      stationId: matchedSelf.stationId || prev.stationId,
+                      stationName: matchedSelf.stationName || prev.stationName,
+                    }
+                  : null
+              );
+            }
+          }
+        }
 
         // Auto-correct default admin properties to 'مدير عام المنطقة' in Firestore
         const defaultAdmin = list.find(u => u.id === 'default-admin' && (u.stationId === 'main-station' || !u.stationId));
@@ -529,6 +567,28 @@ export default function App() {
         }
 
         setUsers(uniqueList);
+
+        // Live sync currentUser's permissions when updated in Firestore
+        if (currentUser) {
+          const matchedSelf = uniqueList.find(u => u.id === currentUser.id);
+          if (matchedSelf) {
+            const nextPermsStr = JSON.stringify(matchedSelf.permissions || null);
+            const currPermsStr = JSON.stringify(currentUser.permissions || null);
+            if (nextPermsStr !== currPermsStr || matchedSelf.name !== currentUser.name) {
+              setCurrentUser(prev =>
+                prev
+                  ? {
+                      ...prev,
+                      permissions: matchedSelf.permissions,
+                      name: matchedSelf.name,
+                      stationId: matchedSelf.stationId || prev.stationId,
+                      stationName: matchedSelf.stationName || prev.stationName,
+                    }
+                  : null
+              );
+            }
+          }
+        }
 
         // Auto-correct default admin properties to 'مدير عام المنطقة' in Firestore
         const defaultAdmin = list.find(u => u.id === 'default-admin' && (u.stationId === 'main-station' || !u.stationId));
@@ -738,16 +798,49 @@ export default function App() {
     }
   }, [currentUser]);
 
-  // Security enforcement: Force non-admin users to stay on their assigned station
+  const userPermissions = resolveUserPermissions(currentUser);
+
+  // Persist sidebar collapsed state
   useEffect(() => {
-    if (currentUser && currentUser.role !== 'admin') {
+    localStorage.setItem('sidebarCollapsed', String(isSidebarCollapsed));
+  }, [isSidebarCollapsed]);
+
+  // Security enforcement: Force users without switchStations permission to stay on their assigned station
+  useEffect(() => {
+    if (currentUser && !userPermissions.actions.switchStations) {
       const userStationId = currentUser.stationId;
       if (userStationId && selectedStationId !== userStationId) {
         setSelectedStationId(userStationId);
         localStorage.setItem('selectedStationId', userStationId);
       }
     }
-  }, [currentUser, selectedStationId]);
+  }, [currentUser, selectedStationId, userPermissions.actions.switchStations]);
+
+  // Tab access enforcement: switch to first allowed tab if current activeTab is disabled
+  useEffect(() => {
+    if (!currentUser) return;
+    if (!userPermissions.tabs[activeTab]) {
+      const fallbackOrder: Array<typeof activeTab> = [
+        'report',
+        'control',
+        'filtered',
+        'wash',
+        'booster',
+        'alum',
+        'treatment',
+        'shifts',
+        'logs',
+        'admin_report',
+        'users',
+        'permissions',
+        'backup',
+      ];
+      const allowed = fallbackOrder.find(t => userPermissions.tabs[t]);
+      if (allowed) {
+        setActiveTab(allowed);
+      }
+    }
+  }, [currentUser, activeTab, userPermissions]);
 
   // Real-time listener for the 24-hour Daily Sheet log
   useEffect(() => {
@@ -792,6 +885,10 @@ export default function App() {
   };
 
   const handleTogglePump = async (pumpId: string) => {
+    if (!userPermissions.actions.togglePumps) {
+      setErrorMessage('عذراً، غير مصرح لك بتشغيل أو إيقاف الطلمبات.');
+      return;
+    }
     const pump = pumps.find(p => p.id === pumpId);
     if (!pump) return;
 
@@ -857,6 +954,10 @@ export default function App() {
   };
 
   const handleAddPump = (category: 'main' | 'nile_intake' = 'main') => {
+    if (!userPermissions.actions.addDeleteEquipment) {
+      setErrorMessage('عذراً، غير مصرح لك بإضافة طلمبات جديدة.');
+      return;
+    }
     setNewPumpCategory(category);
     if (category === 'nile_intake') {
       const nileCount = pumps.filter(p => p.category === 'nile_intake' || p.isNileIntake || p.name.includes('مأخذ النيل') || p.name.includes('نيل')).length + 1;
@@ -921,6 +1022,10 @@ export default function App() {
   };
 
   const handleDeletePump = (pumpId: string, name: string) => {
+    if (!userPermissions.actions.addDeleteEquipment) {
+      setErrorMessage('عذراً، غير مصرح لك بحذف الطلمبات.');
+      return;
+    }
     setDeletePumpModal({ id: pumpId, name });
   };
 
@@ -937,6 +1042,10 @@ export default function App() {
   };
 
   const handleDeleteEvent = (eventId: string) => {
+    if (!userPermissions.actions.deleteLogs) {
+      setErrorMessage('عذراً، غير مصرح لك بحذف سجلات الأحداث.');
+      return;
+    }
     setDeleteEventModal(eventId);
   };
 
@@ -1502,13 +1611,13 @@ export default function App() {
     const hours = seconds / 3600;
     const [intPart, decPart] = hours.toFixed(1).split('.');
     return (
-      <div className={`flex items-center gap-[1.5px] bg-[#0c0f12] border border-[#040608] rounded-lg shadow-inner w-fit font-mono ${compact ? 'p-1 text-xs' : 'p-1.5 text-base'}`} style={{ direction: 'ltr' }}>
+      <div className={`flex items-center gap-[1.5px] bg-slate-900 border border-slate-700 rounded-md shadow-inner w-fit font-mono tabular-nums ${compact ? 'px-1.5 py-0.5 text-[11px]' : 'p-1 text-sm'}`} style={{ direction: 'ltr' }}>
         {intPart.padStart(5, '0').split('').map((char, idx) => (
-          <span key={idx} className={`bg-[#181c20] text-[#d7f5e2] text-center font-extrabold rounded-sm border-r border-black/30 ${compact ? 'w-[13px] text-[11px]' : 'w-[16px] text-[14px]'}`}>{char}</span>
+          <span key={idx} className={`bg-slate-800 text-emerald-300 text-center font-bold rounded-[2px] border-r border-slate-950/60 ${compact ? 'w-[12px] text-[10px]' : 'w-[15px] text-[13px]'}`}>{char}</span>
         ))}
-        <span className="text-gray-500 font-bold self-end pb-0.5 px-0.5">.</span>
-        <span className={`bg-[#181c20] text-brand-red text-center font-extrabold rounded-sm ${compact ? 'w-[13px] text-[11px]' : 'w-[16px] text-[14px]'}`}>{decPart}</span>
-        <span className={`text-text-dim font-sans self-center pl-1.5 pr-0.5 select-none ${compact ? 'text-[9px]' : 'text-[11px]'}`}>ساعة</span>
+        <span className="text-slate-400 font-bold self-end pb-0.5 px-0.5">.</span>
+        <span className={`bg-slate-800 text-rose-400 text-center font-bold rounded-[2px] ${compact ? 'w-[12px] text-[10px]' : 'w-[15px] text-[13px]'}`}>{decPart}</span>
+        <span className={`text-slate-300 font-sans self-center pl-1 pr-0.5 select-none ${compact ? 'text-[9px]' : 'text-[10px]'}`}>س</span>
       </div>
     );
   };
@@ -1517,9 +1626,9 @@ export default function App() {
     return (
       <>
         {errorMessage && (
-          <div className="fixed top-4 left-4 right-4 bg-red-950/90 border border-red-500/40 text-red-200 px-4 py-3 rounded-md z-50 flex justify-between items-center text-sm shadow-2xl max-w-md mx-auto no-print">
+          <div className="fixed top-3 left-3 right-3 bg-red-50 border border-red-300 text-red-800 px-3 py-2 rounded-lg z-50 flex justify-between items-center text-xs shadow-md max-w-md mx-auto no-print">
             <span>{errorMessage}</span>
-            <button onClick={() => setErrorMessage('')} className="text-red-400 font-bold px-2 py-1 text-xs bg-red-950/60 rounded cursor-pointer">إغلاق</button>
+            <button onClick={() => setErrorMessage('')} className="text-red-700 font-bold px-2 py-0.5 text-[11px] bg-red-100 rounded cursor-pointer">إغلاق</button>
           </div>
         )}
         <LoginScreen
@@ -1535,103 +1644,103 @@ export default function App() {
     );
   }
 
+  const rawNavGroups = [
+    {
+      title: 'التقارير والمناوبات',
+      items: [
+        { id: 'report' as const, label: 'التقرير اليومي', icon: Activity },
+        { id: 'admin_report' as const, label: 'التقرير التحليلي الشامل', icon: Building2 },
+        { id: 'shifts' as const, label: 'جدول الورديات', icon: Calendar },
+      ]
+    },
+    {
+      title: 'منظومات التشغيل والمحطة',
+      items: [
+        { id: 'control' as const, label: 'الطلمبات العكرة', icon: Droplet },
+        { id: 'filtered' as const, label: 'الطلمبات المرشحة', icon: Filter },
+        { id: 'wash' as const, label: 'طلمبات الغسيل', icon: Waves },
+        { id: 'booster' as const, label: 'عنبر الكلور', icon: Flame },
+        { id: 'alum' as const, label: 'عنبر الشبة', icon: FlaskConical },
+        { id: 'treatment' as const, label: 'الفلاتر والمعالجة', icon: Layers },
+      ]
+    },
+    {
+      title: 'الإدارة والنظام',
+      items: [
+        { id: 'users' as const, label: 'المستخدمين', icon: User },
+        { id: 'permissions' as const, label: 'الصلاحيات', icon: ShieldCheck },
+        { id: 'logs' as const, label: 'سجل النشاطات', icon: Sliders },
+        { id: 'backup' as const, label: 'النسخ والاسترجاع', icon: Database },
+      ]
+    }
+  ];
+
+  const navGroups = rawNavGroups
+    .map(group => ({
+      ...group,
+      items: group.items.filter(item => userPermissions.tabs[item.id]),
+    }))
+    .filter(group => group.items.length > 0);
+
+  const activeTabLabel =
+    navGroups.flatMap(g => g.items).find(i => i.id === activeTab)?.label || 'لوحة التشغيل';
+
   return (
-    <div className="max-w-7xl mx-auto px-4 py-8" id="appRoot">
-      {/* Unified Premium Dashboard Header */}
-      <header className="bg-gradient-to-b from-[#131922] to-[#1a212c] border border-border-custom shadow-2xl rounded-2xl p-6 mb-8 relative overflow-visible no-print" id="mainHeader" dir="rtl">
-        {/* Subtle Decorative Grid Glow clipped inside a helper div */}
-        <div className="absolute inset-0 rounded-2xl overflow-hidden pointer-events-none z-0">
-          <div className="absolute top-0 right-0 w-96 h-96 bg-brand-cyan/5 rounded-full blur-3xl -mr-20 -mt-20"></div>
-          <div className="absolute bottom-0 left-0 w-80 h-80 bg-brand-amber/5 rounded-full blur-3xl -ml-20 -mb-20"></div>
-        </div>
-        
-        {/* Header Top Section: Logo, Title & Current Station Display Card */}
-        <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-6 pb-6 border-b border-border-custom/50 relative z-10">
-          <div className="flex items-center gap-4">
-            <div className="w-16 h-16 rounded-full overflow-hidden bg-panel/40 border-2 border-brand-cyan/60 p-0.5 flex items-center justify-center shadow-[0_0_20px_rgba(6,182,212,0.15)] shrink-0">
-              <img src={logoUrl} alt="Logo" className="w-full h-full object-cover rounded-full" referrerPolicy="no-referrer" />
+    <div className="min-h-screen bg-bg text-text-main flex flex-col" id="appRoot" dir="rtl">
+      {/* Compact Institutional Top Bar */}
+      <header className="bg-white border-b border-slate-200 sticky top-0 z-40 no-print" id="mainHeader">
+        <div className="max-w-[1640px] mx-auto px-3 sm:px-4 h-14 flex items-center justify-between gap-3">
+          {/* Zone 1: Menu toggle + Logo + Title */}
+          <div className="flex items-center gap-2.5 min-w-0">
+            <button
+              type="button"
+              onClick={() => setIsMobileSidebarOpen(!isMobileSidebarOpen)}
+              className="lg:hidden p-1.5 rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-100 cursor-pointer shrink-0"
+              aria-label="القائمة"
+            >
+              {isMobileSidebarOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
+            </button>
+            <div className="w-9 h-9 rounded-full overflow-hidden border border-slate-300 bg-slate-50 p-0.5 shrink-0">
+              <img src={logoUrl} alt="الشعار" className="w-full h-full object-cover rounded-full" referrerPolicy="no-referrer" />
             </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h1 className="text-2xl sm:text-3xl font-black text-text-main tracking-wide">معدلات ومؤشرات التشغيل</h1>
-                <span className="bg-brand-cyan/10 text-brand-cyan border border-brand-cyan/30 text-[9px] font-black px-2 py-0.5 rounded-full uppercase tracking-wider animate-pulse">v2.4 Live</span>
-              </div>
-              <p className="text-text-dim text-xs sm:text-sm mt-1">منظومة المتابعة الرقمية وإدارة الأحداث اليومية لمحطات مياه الشرب والصرف الصحفي</p>
-            </div>
-          </div>
-          
-          {/* Station Status Highlight Card */}
-          <div className="w-full lg:w-auto min-w-[280px] bg-[#1d2633] border border-brand-cyan/20 rounded-xl p-4 shadow-lg flex flex-col justify-between relative overflow-hidden">
-            <div className="absolute top-3 left-3 flex items-center gap-1">
-              <span className="w-2 h-2 rounded-full bg-brand-green animate-ping"></span>
-              <span className="w-2 h-2 rounded-full bg-brand-green"></span>
-              <span className="text-[10px] text-brand-green font-bold">متصل ونشط</span>
-            </div>
-            
-            <div className="space-y-1">
-              <span className="text-[10px] text-text-dim font-bold tracking-widest block">المحطة المحددة حالياً:</span>
-              <span className="text-lg font-black text-text-main flex items-center gap-1.5 text-brand-cyan drop-shadow-[0_0_10px_rgba(6,182,212,0.2)]">
-                <MapPin className="w-5 h-5 shrink-0 text-brand-cyan" />
-                {stationName || 'المحطة الرئيسية'}
-              </span>
-              <div className="flex items-center gap-1.5 text-xs text-text-dim mt-1">
-                <span>👤 مدير المحطة:</span>
-                <span className="text-text-main font-bold">{operator || 'لم يحدد'}</span>
-              </div>
+            <div className="min-w-0">
+              <h1 className="text-sm sm:text-base font-extrabold text-slate-900 truncate leading-tight">
+                معدلات ومؤشرات التشغيل
+              </h1>
+              <p className="text-[10px] text-slate-500 hidden sm:block truncate">
+                منظومة المتابعة الرقمية لمحطات مياه الشرب · {activeTabLabel}
+              </p>
             </div>
           </div>
-        </div>
-        
-        {/* Header Bottom Section: Session Information & Settings Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mt-6 relative z-10">
-          {/* Tile 1: Current Session User */}
-          <div className="bg-[#10151d] border border-border-custom/80 hover:border-border-custom rounded-xl p-4 transition-colors flex flex-col justify-between">
-            <div className="flex justify-between items-start mb-2">
-              <span className="text-[10px] uppercase font-black tracking-widest text-text-dim">المستخدم الحالي</span>
-              <Shield className={`w-4 h-4 ${currentUser?.role === 'admin' ? 'text-brand-amber' : 'text-brand-cyan'}`} />
-            </div>
-            <div>
-              <div className="text-sm font-black text-text-main truncate">{currentUser?.name}</div>
-              <div className="mt-1.5">
-                <span className={`text-[9px] font-black px-2 py-0.5 rounded-full ${
-                  currentUser?.role === 'admin' 
-                    ? 'bg-brand-amber/15 text-brand-amber border border-brand-amber/20' 
-                    : 'bg-brand-cyan/15 text-brand-cyan border border-brand-cyan/20'
-                }`}>
-                  {currentUser?.role === 'admin' ? '🔑 مدير المحطة (الأدمن)' : '⚙️ مسؤول الوردية (المناوب)'}
-                </span>
-              </div>
-            </div>
-          </div>
-          
-          {/* Tile 2: Station Selection / Locked Status */}
-          <div className={`bg-[#10151d] border border-border-custom/80 hover:border-border-custom rounded-xl p-4 transition-colors relative flex flex-col justify-between ${isStationSelectorOpen ? 'z-30' : 'z-10'}`}>
-            <span className="text-[10px] uppercase font-black tracking-widest text-text-dim mb-2 block">المحطة الحالية</span>
-            
-            {currentUser?.role === 'admin' ? (
+
+          {/* Zone 2: Green Station Highlight Bar & Selector */}
+          <div className="relative flex items-center gap-2 shrink-0">
+            {userPermissions.actions.switchStations ? (
               <div className="relative">
-                <button 
+                <button
                   type="button"
                   onClick={() => setIsStationSelectorOpen(!isStationSelectorOpen)}
-                  className="w-full bg-panel border border-border-custom text-text-main px-3 py-2 rounded-lg text-xs outline-none flex items-center justify-between font-black cursor-pointer hover:border-brand-cyan/60 transition-colors"
+                  className="bg-emerald-600 hover:bg-emerald-700 text-white border border-emerald-700 px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-2 cursor-pointer transition-colors shadow-xs whitespace-nowrap"
                 >
-                  <span className="flex items-center gap-1.5 truncate">
-                    <span className="text-brand-cyan text-xs">📍</span>
-                    {stationName || 'المحطة الرئيسية'}
-                  </span>
-                  <ChevronDown className={`w-3.5 h-3.5 text-text-dim transition-transform duration-200 ${isStationSelectorOpen ? 'rotate-180' : ''}`} />
+                  <MapPin className="w-3.5 h-3.5 text-emerald-100 shrink-0" />
+                  <span className="max-w-[140px] sm:max-w-[220px] truncate">{stationName || 'المحطة الرئيسية'}</span>
+                  <ChevronDown className={`w-3.5 h-3.5 text-emerald-100 transition-transform duration-150 shrink-0 ${isStationSelectorOpen ? 'rotate-180' : ''}`} />
                 </button>
 
                 {isStationSelectorOpen && (
-                  <div className="absolute right-0 left-0 top-full mt-1.5 bg-[#171e28] border border-border-custom rounded-xl shadow-2xl z-50 overflow-hidden py-1" style={{ minWidth: '220px' }}>
-                    <div className="max-h-[200px] overflow-y-auto">
+                  <div className="absolute left-0 top-full mt-1.5 bg-white border border-emerald-200 rounded-xl shadow-xl z-50 overflow-hidden py-1 w-64">
+                    <div className="px-3 py-1.5 bg-emerald-50 border-b border-emerald-100 text-[10px] font-bold text-emerald-800 flex justify-between items-center">
+                      <span>اختر المحطة</span>
+                      <span>مدير المحطة: {operator || '—'}</span>
+                    </div>
+                    <div className="max-h-[220px] overflow-y-auto">
                       {stations.map(st => (
-                        <div 
+                        <div
                           key={st.id}
-                          className={`w-full px-3 py-2.5 text-right flex items-center justify-between text-xs transition-colors cursor-pointer ${
-                            selectedStationId === st.id 
-                              ? 'bg-brand-cyan/10 text-brand-cyan font-bold' 
-                              : 'text-text-main hover:bg-[#202732]'
+                          className={`w-full px-3 py-2 text-right flex items-center justify-between text-xs transition-colors cursor-pointer ${
+                            selectedStationId === st.id
+                              ? 'bg-emerald-50 text-emerald-800 font-bold'
+                              : 'text-slate-700 hover:bg-slate-50'
                           }`}
                           onClick={() => {
                             setSelectedStationId(st.id);
@@ -1639,14 +1748,13 @@ export default function App() {
                             setIsStationSelectorOpen(false);
                           }}
                         >
-                          <div className="flex flex-col gap-0.5 min-w-0 pr-1">
+                          <div className="flex flex-col min-w-0 pr-1">
                             <span className="font-bold truncate">{st.name}</span>
-                            <span className="text-[10px] text-text-dim truncate">مدير المحطة: {st.operator || '—'}</span>
+                            <span className="text-[10px] text-slate-500 truncate">المدير: {st.operator || '—'}</span>
                           </div>
-                          
-                          <div className="flex items-center gap-1 shrink-0">
-                            {currentUser?.role === 'admin' && (
-                              <button 
+                          {userPermissions.actions.editStationInfo && (
+                            <div className="flex items-center gap-1 shrink-0">
+                              <button
                                 type="button"
                                 onClick={(e) => {
                                   e.stopPropagation();
@@ -1654,785 +1762,819 @@ export default function App() {
                                   setEditStationName(st.name);
                                   setEditStationOperator(st.operator || '');
                                 }}
-                                className="text-text-dim hover:text-brand-cyan p-1 transition-colors rounded hover:bg-black/20"
-                                title="تعديل اسم المحطة والمدير"
+                                className="text-slate-500 hover:text-sky-700 p-1 rounded hover:bg-slate-100 cursor-pointer"
+                                title="تعديل بيانات المحطة"
                               >
                                 <Edit3 className="w-3.5 h-3.5" />
                               </button>
-                            )}
-                            {stations.length > 1 && currentUser?.role === 'admin' && (
-                              <button 
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  setShowDeleteStationModal(st);
-                                }}
-                                className="text-text-dim hover:text-brand-red p-1 transition-colors rounded hover:bg-black/20"
-                                title="حذف المحطة"
-                              >
-                                ✕
-                              </button>
-                            )}
-                          </div>
+                              {stations.length > 1 && (
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setShowDeleteStationModal(st);
+                                  }}
+                                  className="text-slate-400 hover:text-red-600 p-1 rounded hover:bg-red-50 cursor-pointer"
+                                  title="حذف المحطة"
+                                >
+                                  ✕
+                                </button>
+                              )}
+                            </div>
+                          )}
                         </div>
                       ))}
                     </div>
-                    
-                    <div className="border-t border-border-custom/35 mt-1 pt-1 px-1">
-                      <button 
-                        type="button"
-                        onClick={() => setShowAddStationModal(true)}
-                        className="w-full bg-brand-cyan/10 hover:bg-brand-cyan/20 text-brand-cyan text-xs font-bold py-2 px-3 rounded-lg flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
-                      >
-                        <Plus className="w-3.5 h-3.5" />
-                        إضافة محطة جديدة
-                      </button>
-                    </div>
+                    {userPermissions.actions.editStationInfo && (
+                      <div className="border-t border-slate-100 mt-1 pt-1 px-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setShowAddStationModal(true)}
+                          className="w-full bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-bold py-1.5 px-2.5 rounded-lg flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                          إضافة محطة جديدة
+                        </button>
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
             ) : (
-              <div className="w-full bg-panel/30 border border-border-custom/40 text-text-dim px-3 py-2 rounded-lg text-xs flex items-center justify-between font-bold select-none cursor-not-allowed opacity-80">
-                <span className="flex items-center gap-1.5 truncate">
-                  <span className="text-brand-cyan/60">🔒</span>
-                  {stationName || 'المحطة الرئيسية'}
-                </span>
-                <span className="bg-brand-cyan/15 text-brand-cyan px-2 py-0.5 rounded-full text-[9px] font-bold">مخصصة</span>
+              <div className="bg-emerald-600 text-white border border-emerald-700 px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 shadow-xs whitespace-nowrap">
+                <MapPin className="w-3.5 h-3.5 text-emerald-100 shrink-0" />
+                <span className="max-w-[160px] truncate">{stationName || 'المحطة الرئيسية'}</span>
               </div>
             )}
           </div>
-          
-          {/* Tile 3: Station Settings Quick Edit */}
-          <div className="bg-[#10151d] border border-border-custom/80 hover:border-border-custom rounded-xl p-4 transition-colors flex flex-col justify-between">
-            <span className="text-[10px] uppercase font-black tracking-widest text-text-dim mb-2 block">تعديل بيانات المحطة (للمدير)</span>
-            
-            <div className="flex gap-2">
-              <div className="flex-1 min-w-0">
-                <input 
-                  id="stationInput" 
-                  type="text" 
-                  value={stationName} 
-                  placeholder="اسم المحطة"
-                  disabled={currentUser?.role !== 'admin'}
-                  onChange={(e) => { 
-                    setStationName(e.target.value); 
-                    updateDoc(doc(db, 'stations', selectedStationId), { name: e.target.value }); 
-                  }} 
-                  title="تعديل اسم المحطة"
-                  className={`w-full bg-panel border border-border-custom text-text-main px-2.5 py-1.5 rounded-lg text-xs font-bold outline-none ${
-                    currentUser?.role === 'admin' ? 'focus:border-brand-cyan/60' : 'opacity-60 cursor-not-allowed'
-                  }`}
-                />
-              </div>
-              <div className="flex-1 min-w-0">
-                <input 
-                  id="operatorInput" 
-                  type="text" 
-                  value={operator} 
-                  placeholder="مدير المحطة"
-                  disabled={currentUser?.role !== 'admin'}
-                  onChange={(e) => { 
-                    setOperator(e.target.value); 
-                    updateDoc(doc(db, 'stations', selectedStationId), { operator: e.target.value }); 
-                  }} 
-                  title="تعديل اسم المدير"
-                  className={`w-full bg-panel border border-border-custom text-text-main px-2.5 py-1.5 rounded-lg text-xs font-bold outline-none ${
-                    currentUser?.role === 'admin' ? 'focus:border-brand-cyan/60' : 'opacity-60 cursor-not-allowed'
-                  }`}
-                />
-              </div>
+
+          {/* Zone 3: Quick Info & Primary Actions */}
+          <div className="flex items-center gap-2 shrink-0">
+            <div className="hidden xl:flex items-center gap-2 text-[11px] text-slate-600 bg-slate-50 border border-slate-200 px-2.5 py-1 rounded-lg">
+              <User className="w-3.5 h-3.5 text-sky-700" />
+              <span className="font-bold text-slate-900">{currentUser?.name}</span>
+              <span className="text-slate-300">|</span>
+              <Clock className="w-3.5 h-3.5 text-slate-500" />
+              <span className="font-mono font-semibold tabular-nums">{new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' })}</span>
             </div>
-          </div>
-          
-          {/* Tile 4: Session Clock & Signout */}
-          <div className="bg-[#10151d] border border-border-custom/80 hover:border-border-custom rounded-xl p-4 transition-colors flex justify-between items-center gap-4">
-            <div className="space-y-1">
-              <span className="text-[10px] uppercase font-black tracking-widest text-text-dim block">توقيت المنظومة</span>
-              <div className="text-xs text-text-main font-mono font-bold flex items-center gap-1">
-                <Clock className="w-3.5 h-3.5 text-brand-cyan" />
-                <span>{new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' })}</span>
-                <span className="text-[9px] text-text-dim bg-panel border border-border-custom/30 px-1.5 py-0.5 rounded font-sans">محلي</span>
-              </div>
-            </div>
-            
+
+            {userPermissions.actions.emergencyShutdown && (
+              <button
+                type="button"
+                onClick={() => {
+                  setShutdownSuccessMessage(null);
+                  setShutdownReason('');
+                  setShowShutdownModal(true);
+                }}
+                className="px-2.5 py-1.5 bg-red-600 hover:bg-red-700 text-white font-bold text-xs rounded-lg cursor-pointer flex items-center gap-1.5 transition-colors whitespace-nowrap"
+                title="إيقاف طارئ للمحطة بالكامل"
+              >
+                <Power className="w-3.5 h-3.5" />
+                <span className="hidden md:inline">إيقاف طارئ</span>
+              </button>
+            )}
+
             <button
+              type="button"
               onClick={handleLogout}
-              className="text-brand-red font-black hover:text-red-300 bg-red-950/10 hover:bg-red-950/30 px-4 py-2.5 rounded-xl border border-red-500/25 cursor-pointer flex items-center gap-2 transition-all text-xs"
+              className="text-slate-700 hover:text-red-700 bg-slate-100 hover:bg-red-50 px-2.5 py-1.5 rounded-lg border border-slate-200 cursor-pointer flex items-center gap-1.5 transition-colors text-xs font-bold whitespace-nowrap"
+              title="تسجيل خروج"
             >
               <LogOut className="w-3.5 h-3.5" />
-              تسجيل خروج
+              <span className="hidden sm:inline">خروج</span>
             </button>
+          </div>
+        </div>
+
+        {/* Compact Institutional Station Green Ribbon (Sub-header bar with station name, operator & inline admin edit) */}
+        <div className="bg-emerald-50/90 border-t border-emerald-200/80 px-3 sm:px-4 py-1.5">
+          <div className="max-w-[1640px] mx-auto flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-emerald-950">
+              <span className="font-bold flex items-center gap-1.5">
+                <span className="w-2 h-2 rounded-full bg-emerald-600 shrink-0"></span>
+                المحطة الحالية:
+                <strong className="text-emerald-800 font-extrabold">{stationName || 'المحطة الرئيسية'}</strong>
+              </span>
+              <span className="text-emerald-300 hidden sm:inline">·</span>
+              <span className="text-emerald-900 font-semibold">
+                مدير المحطة: <strong>{operator || 'لم يحدد'}</strong>
+              </span>
+              <span className="text-emerald-300 hidden md:inline">·</span>
+              <span className="text-emerald-800 text-[11px] hidden md:inline">
+                المستخدم: <strong>{currentUser?.name}</strong> ({currentUser?.role === 'admin' ? 'مدير النظام' : 'مشغل وردية'})
+              </span>
+            </div>
+
+            {userPermissions.actions.editStationInfo && (
+              <div className="flex items-center gap-1.5">
+                <input
+                  id="stationInput"
+                  type="text"
+                  value={stationName}
+                  placeholder="اسم المحطة"
+                  onChange={(e) => {
+                    setStationName(e.target.value);
+                    updateDoc(doc(db, 'stations', selectedStationId), { name: e.target.value });
+                  }}
+                  title="تعديل سريع لاسم المحطة"
+                  className="bg-white border border-emerald-300 text-slate-900 px-2 py-0.5 rounded text-[11px] font-bold outline-none focus:border-emerald-600 w-36 sm:w-44"
+                />
+                <input
+                  id="operatorInput"
+                  type="text"
+                  value={operator}
+                  placeholder="مدير المحطة"
+                  onChange={(e) => {
+                    setOperator(e.target.value);
+                    updateDoc(doc(db, 'stations', selectedStationId), { operator: e.target.value });
+                  }}
+                  title="تعديل سريع لاسم المدير"
+                  className="bg-white border border-emerald-300 text-slate-900 px-2 py-0.5 rounded text-[11px] font-bold outline-none focus:border-emerald-600 w-28 sm:w-36"
+                />
+              </div>
+            )}
           </div>
         </div>
       </header>
 
-      {errorMessage && (
-        <div className="bg-red-950/40 border border-red-500/40 text-red-200 px-4 py-3 rounded-xl mb-6 flex justify-between items-center text-sm no-print">
-          <span>{errorMessage}</span>
-          <button onClick={() => setErrorMessage('')} className="text-red-400 font-bold px-2 py-1 text-xs bg-red-950/60 rounded cursor-pointer">إغلاق</button>
-        </div>
-      )}
+      {/* Main Workspace: Institutional Sidebar + Main Viewport */}
+      <div className="flex-1 max-w-[1640px] w-full mx-auto flex relative">
+        {/* Mobile Backdrop */}
+        {isMobileSidebarOpen && (
+          <div
+            className="fixed inset-0 bg-slate-900/40 z-30 lg:hidden no-print"
+            onClick={() => setIsMobileSidebarOpen(false)}
+          />
+        )}
 
-      {shutdownSuccessMessage && (
-        <div className="bg-emerald-950/40 border border-emerald-500/40 text-emerald-200 px-4 py-3.5 rounded-xl mb-6 flex justify-between items-start text-sm no-print animate-pulse" dir="rtl">
-          <div>
-            <h4 className="font-bold mb-1 text-emerald-400 flex items-center gap-1.5">
-              <Check className="w-4 h-4 text-emerald-400" />
-              تم إيقاف المحطة بالكامل بنجاح
-            </h4>
-            <p className="text-xs text-emerald-300/90">{shutdownSuccessMessage}</p>
-          </div>
-          <button onClick={() => setShutdownSuccessMessage(null)} className="text-emerald-400 font-bold px-2 py-1 text-xs bg-emerald-950/60 rounded cursor-pointer shrink-0">إغلاق</button>
-        </div>
-      )}
-
-      {/* Emergency Station Shutdown Control Banner */}
-      <div className="bg-gradient-to-r from-red-950/45 to-[#120a0d] border border-red-500/30 p-4 rounded-2xl mb-8 flex flex-col md:flex-row items-center justify-between gap-4 shadow-xl no-print" dir="rtl">
-        <div className="flex items-center gap-3 text-right">
-          <div className="p-2.5 rounded-xl bg-red-500/10 border border-red-500/20 text-red-400 shrink-0">
-            <AlertTriangle className="w-5 h-5 animate-pulse" />
-          </div>
-          <div>
-            <h3 className="text-sm font-black text-red-300">التحكم الطارئ: إيقاف المحطة بالكامل</h3>
-            <p className="text-[11px] text-text-dim mt-0.5 leading-relaxed">إيقاف فوري وتلقائي لجميع الطلمبات والمعدات وأجهزة حقن الكلور قيد التشغيل حالياً دفعة واحدة لظروف طارئة (مثل انقطاع الكهرباء، تطهير الترعة، أعمال الصيانة).</p>
-          </div>
-        </div>
-        <button
-          type="button"
-          onClick={() => {
-            setShutdownSuccessMessage(null);
-            setShutdownReason('');
-            setShowShutdownModal(true);
-          }}
-          className="px-5 py-2.5 bg-red-600 hover:bg-red-500 text-white font-black text-xs rounded-xl shadow-lg hover:shadow-red-900/30 cursor-pointer flex items-center gap-2 transition-all shrink-0 border border-red-500/20"
+        {/* Institutional Navigation Sidebar */}
+        <aside
+          id="mainSidebar"
+          className={`fixed lg:sticky top-0 lg:top-[89px] right-0 h-screen lg:h-[calc(100vh-89px)] bg-white border-l border-slate-200 z-40 lg:z-20 shrink-0 overflow-y-auto transition-all duration-200 no-print ${
+            isSidebarCollapsed ? 'w-56 lg:w-16' : 'w-56'
+          } ${
+            isMobileSidebarOpen ? 'translate-x-0 shadow-xl' : 'translate-x-full lg:translate-x-0'
+          }`}
         >
-          <Power className="w-3.5 h-3.5" />
-          إيقاف المحطة بالكامل تلقائياً
-        </button>
-      </div>
-
-      {/* Professional Segmented Navigation Tabs */}
-      <div className="bg-[#0e131b] border border-border-custom/80 p-1.5 rounded-2xl flex flex-wrap gap-1.5 justify-stretch shadow-2xl mb-8 no-print" dir="rtl">
-        {(currentUser?.role === 'admin' 
-          ? ['report', 'admin_report', 'shifts', 'control', 'filtered', 'wash', 'booster', 'alum', 'treatment', 'users', 'logs', 'backup'] as const
-          : ['report', 'shifts', 'control', 'filtered', 'wash', 'booster', 'alum', 'treatment', 'logs'] as const
-        ).map((tab) => {
-          const isActive = activeTab === tab;
-          
-          // Custom color accent classes depending on active tab category
-          const activeStyles: Record<string, string> = {
-            report: 'border-brand-cyan text-brand-cyan bg-brand-cyan/10 shadow-[0_0_15px_rgba(6,182,212,0.15)]',
-            admin_report: 'border-rose-500 text-rose-400 bg-rose-500/10 shadow-[0_0_15px_rgba(244,63,94,0.15)]',
-            shifts: 'border-brand-amber text-brand-amber bg-brand-amber/10 shadow-[0_0_15px_rgba(245,158,11,0.15)]',
-            control: 'border-blue-500 text-blue-400 bg-blue-500/10 shadow-[0_0_15px_rgba(59,130,246,0.15)]',
-            filtered: 'border-emerald-500 text-emerald-400 bg-emerald-500/10 shadow-[0_0_15px_rgba(16,185,129,0.15)]',
-            wash: 'border-teal-500 text-teal-400 bg-teal-500/10 shadow-[0_0_15px_rgba(20,184,166,0.15)]',
-            booster: 'border-amber-500 text-amber-400 bg-amber-500/10 shadow-[0_0_15px_rgba(245,158,11,0.15)]',
-            alum: 'border-purple-500 text-purple-400 bg-purple-500/10 shadow-[0_0_15px_rgba(168,85,247,0.15)]',
-            treatment: 'border-cyan-400 text-cyan-300 bg-cyan-400/10 shadow-[0_0_15px_rgba(34,211,238,0.15)]',
-            users: 'border-brand-amber text-brand-amber bg-brand-amber/10 shadow-[0_0_15px_rgba(245,158,11,0.15)]',
-            logs: 'border-brand-cyan text-brand-cyan bg-brand-cyan/10 shadow-[0_0_15px_rgba(6,182,212,0.15)]',
-            backup: 'border-brand-amber text-brand-amber bg-brand-amber/10 shadow-[0_0_15px_rgba(245,158,11,0.15)]'
-          };
-
-          return (
+          {/* Desktop Sidebar Collapse Toggle Bar */}
+          <div
+            className={`hidden lg:flex items-center border-b border-slate-100 px-2.5 py-2 ${
+              isSidebarCollapsed ? 'justify-center' : 'justify-between'
+            }`}
+          >
+            {!isSidebarCollapsed && (
+              <span className="text-[11px] font-extrabold text-slate-600 truncate">
+                الأقسام والشاشات
+              </span>
+            )}
             <button
-              key={tab}
-              onClick={() => setActiveTab(tab)}
-              className={`flex items-center justify-center gap-2 px-3.5 py-3 rounded-xl font-bold text-[11px] sm:text-xs xl:text-[13px] border transition-all cursor-pointer text-center whitespace-nowrap flex-1 min-w-[130px] md:flex-initial relative overflow-hidden group ${
-                isActive 
-                  ? `${activeStyles[tab]} border-t-2 font-black z-10` 
-                  : 'border-transparent bg-transparent text-text-dim hover:text-text-main hover:bg-[#151b24]'
-              }`}
+              type="button"
+              onClick={() => setIsSidebarCollapsed(prev => !prev)}
+              className="p-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-sky-50 hover:border-sky-200 text-slate-600 hover:text-sky-700 transition-colors cursor-pointer shrink-0 whitespace-nowrap"
+              title={isSidebarCollapsed ? 'توسيع القائمة الجانبية' : 'طي القائمة الجانبية'}
+              aria-label={isSidebarCollapsed ? 'توسيع القائمة الجانبية' : 'طي القائمة الجانبية'}
+              aria-expanded={!isSidebarCollapsed}
             >
-              {/* Subtle hover line on inactive tabs */}
-              {!isActive && (
-                <span className="absolute bottom-0 right-0 left-0 h-[2px] bg-border-custom/30 scale-x-0 group-hover:scale-x-100 transition-transform origin-center duration-200"></span>
-              )}
-
-              {tab === 'report' && (
-                <>
-                  <Activity className={`w-4 h-4 flex-shrink-0 transition-transform group-hover:scale-110 ${isActive ? 'text-brand-cyan' : 'text-text-dim'}`} />
-                  <span>التقرير اليومي</span>
-                  {isActive && <span className="w-1.5 h-1.5 rounded-full bg-brand-cyan inline-block animate-pulse shrink-0"></span>}
-                </>
-              )}
-              {tab === 'admin_report' && (
-                <>
-                  <Building2 className={`w-4 h-4 flex-shrink-0 transition-transform group-hover:scale-110 ${isActive ? 'text-rose-400' : 'text-text-dim'}`} />
-                  <span>التقرير التحليلي الشامل</span>
-                  {isActive && <span className="w-1.5 h-1.5 rounded-full bg-rose-500 inline-block animate-pulse shrink-0"></span>}
-                </>
-              )}
-              {tab === 'shifts' && (
-                <>
-                  <Calendar className={`w-4 h-4 flex-shrink-0 transition-transform group-hover:scale-110 ${isActive ? 'text-brand-amber' : 'text-text-dim'}`} />
-                  <span>جدول الورديات</span>
-                  {isActive && <span className="w-1.5 h-1.5 rounded-full bg-brand-amber inline-block animate-pulse shrink-0"></span>}
-                </>
-              )}
-              {tab === 'control' && (
-                <>
-                  <Droplet className={`w-4 h-4 flex-shrink-0 transition-transform group-hover:scale-110 ${isActive ? 'text-blue-400' : 'text-text-dim'}`} />
-                  <span>الطلمبات العكرة</span>
-                </>
-              )}
-              {tab === 'filtered' && (
-                <>
-                  <Filter className={`w-4 h-4 flex-shrink-0 transition-transform group-hover:scale-110 ${isActive ? 'text-emerald-400' : 'text-text-dim'}`} />
-                  <span>الطلمبات المرشحة</span>
-                </>
-              )}
-              {tab === 'wash' && (
-                <>
-                  <Layers className={`w-4 h-4 flex-shrink-0 transition-transform group-hover:scale-110 ${isActive ? 'text-teal-400' : 'text-text-dim'}`} />
-                  <span>طلمبات الغسيل</span>
-                </>
-              )}
-              {tab === 'booster' && (
-                <>
-                  <Flame className={`w-4 h-4 flex-shrink-0 transition-transform group-hover:scale-110 ${isActive ? 'text-amber-400' : 'text-text-dim'}`} />
-                  <span>عنبر الكلور</span>
-                </>
-              )}
-              {tab === 'alum' && (
-                <>
-                  <FlaskConical className={`w-4 h-4 flex-shrink-0 transition-transform group-hover:scale-110 ${isActive ? 'text-purple-400' : 'text-text-dim'}`} />
-                  <span>عنبر الشبة</span>
-                </>
-              )}
-              {tab === 'treatment' && (
-                <>
-                  <Layers className={`w-4 h-4 flex-shrink-0 transition-transform group-hover:scale-110 ${isActive ? 'text-cyan-400' : 'text-text-dim'}`} />
-                  <span>الفلاتر والمعالجة</span>
-                </>
-              )}
-              {tab === 'users' && (
-                <>
-                  <User className={`w-4 h-4 flex-shrink-0 transition-transform group-hover:scale-110 ${isActive ? 'text-brand-amber' : 'text-text-dim'}`} />
-                  <span>المستخدمين</span>
-                </>
-              )}
-              {tab === 'logs' && (
-                <>
-                  <Database className={`w-4 h-4 flex-shrink-0 transition-transform group-hover:scale-110 ${isActive ? 'text-brand-cyan' : 'text-text-dim'}`} />
-                  <span>سجل النشاطات</span>
-                </>
-              )}
-              {tab === 'backup' && (
-                <>
-                  <Database className={`w-4 h-4 flex-shrink-0 transition-transform group-hover:scale-110 ${isActive ? 'text-brand-amber' : 'text-text-dim'}`} />
-                  <span>النسخ والاسترجاع</span>
-                </>
+              {isSidebarCollapsed ? (
+                <PanelRightOpen className="w-4 h-4" />
+              ) : (
+                <PanelRightClose className="w-4 h-4" />
               )}
             </button>
-          );
-        })}
-      </div>
+          </div>
 
-      {activeTab === 'control' && (
-        <>
-          {/* 24-Hour Raw Pump Rotation Banner */}
-          {!isExcludedFromPumpRotation(stationName) && (() => {
-            const activeRawPump = pumps.find(p => p.status === 'running');
-            const validRawPumps = pumps.filter(p => p.status !== 'maintenance' && p.status !== 'out_of_service');
-            const nextRawPump = activeRawPump && validRawPumps.length > 1
-              ? validRawPumps[(validRawPumps.findIndex(p => p.id === activeRawPump.id) + 1) % validRawPumps.length]
-              : validRawPumps[0];
-
-            return (
-              <div className="bg-panel-alt border border-brand-cyan/40 rounded-xl p-3.5 mb-5 flex flex-wrap items-center justify-between gap-3 shadow-md no-print">
-                <div className="flex items-center gap-3">
-                  <div className="bg-brand-cyan/20 text-brand-cyan p-2.5 rounded-xl border border-brand-cyan/30">
-                    <RefreshCw className="w-5 h-5" />
-                  </div>
-                  <div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-xs font-black text-white">🔄 نظام التناوب اليومي للطلمبات العكرة (24 ساعة)</span>
-                      <span className="text-[10px] font-bold bg-brand-cyan/15 text-brand-cyan px-2 py-0.5 rounded border border-brand-cyan/30">
-                        تبديل آلي يومياً الساعة 08:00 صباحاً 🕒
-                      </span>
-                    </div>
-                    <p className="text-xs text-text-dim mt-1">
-                      الطلمبة العكرة العاملة حالياً: <strong className="text-brand-green">{activeRawPump ? activeRawPump.name : 'لا توجد طلمبة تعمل'}</strong>
-                      {validRawPumps.length > 1 && nextRawPump && (
-                        <span className="mr-3">| الطلمبة التالية في التناوب: <strong className="text-brand-cyan underline">{nextRawPump.name}</strong></span>
-                      )}
-                    </p>
-                  </div>
-                </div>
-
-                <button
-                  onClick={async () => {
-                    const res = await rotatePumpsForType(selectedStationId, 'raw');
-                    if (res.success) {
-                      logUserActivity('update', 'تشغيل الطلمبات العكرة', `تبديل يدوياً بالتناوب إلى: ${res.nextPumpName}`);
-                    } else {
-                      alert(res.message);
-                    }
-                  }}
-                  className="btn bg-brand-cyan/20 hover:bg-brand-cyan/30 text-brand-cyan border border-brand-cyan/40 flex items-center gap-2 text-xs font-bold px-3.5 py-2 rounded-lg cursor-pointer transition-all"
+          <div className={`space-y-3 ${isSidebarCollapsed ? 'p-2.5 lg:p-2' : 'p-2.5'}`}>
+            {navGroups.map((group) => (
+              <div key={group.title}>
+                <div
+                  className={`px-2.5 pb-1 text-[10px] font-extrabold text-slate-400 tracking-wide ${
+                    isSidebarCollapsed ? 'lg:hidden' : ''
+                  }`}
                 >
-                  <RefreshCw className="w-3.5 h-3.5" />
-                  تبديل الطلمبة العكرة الآن بالتناوب
-                </button>
+                  {group.title}
+                </div>
+                <nav className="space-y-0.5">
+                  {group.items.map((item) => {
+                    const Icon = item.icon;
+                    const isActive = activeTab === item.id;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        title={item.label}
+                        onClick={() => {
+                          setActiveTab(item.id);
+                          setIsMobileSidebarOpen(false);
+                        }}
+                        className={`w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
+                          isSidebarCollapsed ? 'lg:justify-center lg:px-0 lg:py-2' : ''
+                        } ${
+                          isActive
+                            ? 'bg-sky-50 text-sky-800 border border-sky-200 shadow-2xs'
+                            : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900 border border-transparent'
+                        }`}
+                      >
+                        <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-sky-700' : 'text-slate-400'}`} />
+                        <span className={`truncate ${isSidebarCollapsed ? 'lg:hidden' : ''}`}>{item.label}</span>
+                      </button>
+                    );
+                  })}
+                </nav>
               </div>
-            );
-          })()}
+            ))}
+          </div>
+        </aside>
 
-          {/* Section 1 & 2: Dedicated Raw Water Pumps Sections (Nile Intake & Main) */}
-          {(() => {
-            const isNilePump = (p: Pump) => p.category === 'nile_intake' || p.isNileIntake || p.name.includes('مأخذ النيل') || p.name.includes('مأخذ نيل') || p.name.includes('نيل');
-            const nilePumps = pumps.filter(isNilePump);
-            const mainPumps = pumps.filter(p => !isNilePump(p));
-
-            const renderPumpCard = (pump: Pump, isNileSection: boolean) => {
-              const isRunning = pump.status === 'running';
-              const lastEvent = events.filter(e => e.pumpId === pump.id)[0];
+        {/* Main Content Viewport */}
+        <main className="flex-1 min-w-0 p-3 sm:p-4 space-y-3">
+          {/* Mobile Quick Horizontal Tab Bar (Visible on <lg when sidebar closed) */}
+          <div className="lg:hidden flex items-center gap-1.5 overflow-x-auto pb-1 no-print">
+            {navGroups.flatMap(g => g.items).map((item) => {
+              const Icon = item.icon;
+              const isActive = activeTab === item.id;
               return (
-                <div key={pump.id} id={`pump-card-${pump.id}`} className="card bg-gradient-to-b from-panel to-panel-alt border border-border-custom rounded-xl p-3.5 relative shadow-lg overflow-hidden flex flex-col justify-between">
-                  <div>
-                    <div className="flex items-center justify-between mb-3">
-                      <div className="flex items-center gap-2">
-                        <span className={`w-2.5 h-2.5 rounded-full ${isRunning ? 'bg-brand-green shadow-[0_0_8px_1px_rgba(82,193,122,0.6)]' : 'bg-gray-500'}`}></span>
-                        <input type="text" value={pump.name} onChange={(e) => handleRenamePump(pump.id, e.target.value)} className="pump-name bg-transparent font-black text-text-main text-sm outline-none w-28" />
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setActiveTab(item.id)}
+                  className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-bold border whitespace-nowrap shrink-0 cursor-pointer ${
+                    isActive
+                      ? 'bg-sky-700 text-white border-sky-700'
+                      : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+                  }`}
+                >
+                  <Icon className="w-3.5 h-3.5 shrink-0" />
+                  <span>{item.label}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          {errorMessage && (
+            <div id="errorBanner" className="bg-red-50 border border-red-300 text-red-800 px-3 py-2 rounded-lg flex justify-between items-center text-xs no-print">
+              <span className="font-semibold">{errorMessage}</span>
+              <button onClick={() => setErrorMessage('')} className="text-red-700 font-bold px-2 py-0.5 text-[11px] bg-red-100 rounded cursor-pointer">إغلاق</button>
+            </div>
+          )}
+
+          {shutdownSuccessMessage && (
+            <div className="bg-emerald-50 border border-emerald-300 text-emerald-900 px-3 py-2.5 rounded-lg flex justify-between items-start text-xs no-print" dir="rtl">
+              <div>
+                <h4 className="font-bold mb-0.5 text-emerald-800 flex items-center gap-1.5">
+                  <Check className="w-3.5 h-3.5 text-emerald-600" />
+                  تم إيقاف المحطة بالكامل بنجاح
+                </h4>
+                <p className="text-[11px] text-emerald-700">{shutdownSuccessMessage}</p>
+              </div>
+              <button onClick={() => setShutdownSuccessMessage(null)} className="text-emerald-800 font-bold px-2 py-0.5 text-[11px] bg-emerald-100 rounded cursor-pointer shrink-0">إغلاق</button>
+            </div>
+          )}
+
+          {activeTab === 'control' && (
+            <>
+              {/* 24-Hour Raw Pump Rotation Banner */}
+              {!isExcludedFromPumpRotation(stationName) && (() => {
+                const activeRawPump = pumps.find(p => p.status === 'running');
+                const validRawPumps = pumps.filter(p => p.status !== 'maintenance' && p.status !== 'out_of_service');
+                const nextRawPump = activeRawPump && validRawPumps.length > 1
+                  ? validRawPumps[(validRawPumps.findIndex(p => p.id === activeRawPump.id) + 1) % validRawPumps.length]
+                  : validRawPumps[0];
+
+                return (
+                  <div className="bg-gradient-to-l from-sky-50 via-white to-white border border-sky-200 border-t-[3px] border-t-sky-600 rounded-xl p-3 flex flex-wrap items-center justify-between gap-3 shadow-2xs no-print">
+                    <div className="flex items-center gap-2.5">
+                      <div className="bg-sky-600 text-white p-2 rounded-lg shadow-2xs shrink-0">
+                        <RefreshCw className="w-4 h-4" />
                       </div>
-                      <div className="flex items-center gap-1">
-                        <span className={`text-[9px] font-black px-1.5 py-0.5 rounded ${isRunning ? 'bg-brand-green/10 text-brand-green' : 'bg-text-dim/10 text-text-dim'}`}>
-                          {isRunning ? 'تعمل' : 'متوقفة'}
-                        </span>
+                      <div>
+                        <div className="flex flex-wrap items-center gap-2 text-xs">
+                          <span className="font-extrabold text-slate-900">نظام التناوب اليومي للطلمبات العكرة (24 ساعة)</span>
+                          <span className="text-[11px] bg-sky-100/80 text-sky-800 border border-sky-200 px-2 py-0.5 rounded font-bold">تبديل آلي يومياً الساعة 08:00 ص</span>
+                        </div>
+                        <p className="text-[11px] text-slate-600 mt-0.5">
+                          الطلمبة العاملة حالياً: <strong className="text-emerald-700">{activeRawPump ? activeRawPump.name : 'لا توجد طلمبة تعمل'}</strong>
+                          {validRawPumps.length > 1 && nextRawPump && (
+                            <span className="mr-2 text-slate-500">| التالية: <strong className="text-sky-700">{nextRawPump.name}</strong></span>
+                          )}
+                        </p>
                       </div>
                     </div>
 
-                    <div className="mb-3 bg-panel-alt/50 p-2 rounded-lg border border-border-custom/30">
-                      <div className="text-[9px] text-text-dim font-bold tracking-wider mb-1">عداد التشغيل:</div>
-                      {renderOdometer(getPumpLiveSeconds(pump), true)}
-                    </div>
-
-                    <div className="grid grid-cols-3 gap-1 text-[11px] text-center mb-1">
-                      <div className="p-1 bg-panel/30 border border-border-custom/20 rounded-lg flex flex-col justify-between">
-                        <span className="text-[8px] text-text-dim block">التصرف</span>
-                        <div className="flex items-center justify-center gap-0.5 mt-0.5">
-                          <input
-                            type="number"
-                            step="any"
-                            value={pump.discharge ?? ''}
-                            placeholder="-"
-                            title="انقر لتعديل التصرف"
-                            onChange={async (e) => {
-                              const val = e.target.value === '' ? null : parseFloat(e.target.value);
-                              await updateDoc(doc(db, 'stations', selectedStationId, 'pumps', pump.id), { discharge: val });
-                              logUserActivity('edit', 'تغيير مواصفات طلمبة عكرة', `تعديل تصرف الطلمبة العكرة (${pump.name}) إلى: ${val !== null ? `${val} ل/ث` : 'فارغ'}`);
-                            }}
-                            className="w-10 bg-transparent text-text-main text-center text-[11px] font-black outline-none border-b border-border-custom/30 focus:border-brand-blue"
-                          />
-                          <span className="text-text-dim text-[8px] block">ل/ث</span>
-                        </div>
-                      </div>
-
-                      <div className="p-1 bg-panel/30 border border-border-custom/20 rounded-lg flex flex-col justify-between">
-                        <span className="text-[8px] text-text-dim block">الضغط</span>
-                        <div className="flex items-center justify-center gap-0.5 mt-0.5">
-                          <input
-                            type="number"
-                            step="any"
-                            value={pump.pressure ?? ''}
-                            placeholder="-"
-                            title="انقر لتعديل الضغط"
-                            onChange={async (e) => {
-                              const val = e.target.value === '' ? null : parseFloat(e.target.value);
-                              await updateDoc(doc(db, 'stations', selectedStationId, 'pumps', pump.id), { pressure: val });
-                              logUserActivity('edit', 'تغيير مواصفات طلمبة عكرة', `تعديل ضغط الطلمبة العكرة (${pump.name}) إلى: ${val !== null ? `${val} بار` : 'فارغ'}`);
-                            }}
-                            className="w-10 bg-transparent text-text-main text-center text-[11px] font-black outline-none border-b border-border-custom/30 focus:border-brand-blue"
-                          />
-                          <span className="text-text-dim text-[8px] block">بار</span>
-                        </div>
-                      </div>
-
-                      <div className="p-1 bg-panel/30 border border-border-custom/20 rounded-lg flex flex-col justify-between">
-                        <span className="text-[8px] text-text-dim block">الأمبير</span>
-                        <div className="flex items-center justify-center gap-0.5 mt-0.5">
-                          <input
-                            type="number"
-                            step="any"
-                            value={pump.amperage ?? ''}
-                            placeholder="-"
-                            title="انقر لتعديل الأمبير"
-                            onChange={async (e) => {
-                              const val = e.target.value === '' ? null : parseFloat(e.target.value);
-                              await updateDoc(doc(db, 'stations', selectedStationId, 'pumps', pump.id), { amperage: val });
-                              logUserActivity('edit', 'تغيير مواصفات طلمبة عكرة', `تعديل أمبير الطلمبة العكرة (${pump.name}) إلى: ${val !== null ? `${val} أمبير` : 'فارغ'}`);
-                            }}
-                            className="w-10 bg-transparent text-text-main text-center text-[11px] font-black outline-none border-b border-border-custom/30 focus:border-brand-blue"
-                          />
-                          <span className="text-text-dim text-[8px] block">أمبير</span>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="flex flex-col gap-2 mt-3 border-t border-border-custom/20 pt-2.5">
-                    <div className="flex justify-between items-center gap-2">
+                    {userPermissions.actions.rotatePumps && (
                       <button
                         onClick={async () => {
-                          const targetCat = isNileSection ? 'main' : 'nile_intake';
-                          await updateDoc(doc(db, 'stations', selectedStationId, 'pumps', pump.id), {
-                            category: targetCat,
-                            isNileIntake: targetCat === 'nile_intake'
-                          });
-                          logUserActivity('update', 'تغيير قسم طلمبة', `نقل الطلمبة ${pump.name} إلى ${targetCat === 'nile_intake' ? 'قسم مأخذ النيل' : 'القسم الرئيسي'}`);
+                          const res = await rotatePumpsForType(selectedStationId, 'raw');
+                          if (res.success) {
+                            logUserActivity('update', 'تشغيل الطلمبات العكرة', `تبديل يدوياً بالتناوب إلى: ${res.nextPumpName}`);
+                          } else {
+                            alert(res.message);
+                          }
                         }}
-                        className="text-[9px] font-bold text-brand-cyan hover:underline bg-brand-cyan/10 px-2 py-0.5 rounded cursor-pointer"
-                        title="تغيير القسم"
+                        className="btn bg-sky-700 hover:bg-sky-800 text-white flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-lg cursor-pointer transition-colors shadow-2xs whitespace-nowrap shrink-0"
                       >
-                        {isNileSection ? 'نقل للقسم الرئيسي ←' : 'نقل لمأخذ النيل ←'}
+                        <RefreshCw className="w-3.5 h-3.5" />
+                        تبديل الطلمبة الآن
                       </button>
-                      <div className="flex gap-1 shrink-0">
-                        <button onClick={() => handleTogglePump(pump.id)} className={`btn px-2.5 py-1 text-[10px] font-black rounded-md flex items-center gap-1 cursor-pointer ${isRunning ? 'bg-brand-red text-[#380a0a]' : 'bg-brand-green text-[#08301a]'}`}>{isRunning ? 'إيقاف' : 'تشغيل'}</button>
-                        <button onClick={() => handleDeletePump(pump.id, pump.name)} className="p-1 text-text-dim hover:text-brand-red cursor-pointer"><Trash2 className="w-3.5 h-3.5" /></button>
+                    )}
+                  </div>
+                );
+              })()}
+
+              {/* Section 1 & 2: Dedicated Raw Water Pumps Sections (Nile Intake & Main) */}
+              {(() => {
+                const isNilePump = (p: Pump) => p.category === 'nile_intake' || p.isNileIntake || p.name.includes('مأخذ النيل') || p.name.includes('مأخذ نيل') || p.name.includes('نيل');
+                const nilePumps = pumps.filter(isNilePump);
+                const mainPumps = pumps.filter(p => !isNilePump(p));
+
+                const renderPumpCard = (pump: Pump, isNileSection: boolean) => {
+                  const isRunning = pump.status === 'running';
+                  const lastEvent = events.filter(e => e.pumpId === pump.id)[0];
+                  return (
+                    <div
+                      key={pump.id}
+                      id={`pump-card-${pump.id}`}
+                      className={`border rounded-xl p-3 flex flex-col justify-between transition-all ${
+                        isRunning
+                          ? 'bg-gradient-to-b from-emerald-50/90 via-white to-white border-emerald-300 border-t-[3px] border-t-emerald-600 shadow-xs'
+                          : 'bg-gradient-to-b from-slate-100/75 via-white to-white border-slate-200 border-t-[3px] border-t-slate-400 hover:border-slate-300 shadow-2xs'
+                      }`}
+                    >
+                      <div>
+                        <div className="flex items-center justify-between mb-2">
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <span className={`w-2 h-2 rounded-full shrink-0 ${isRunning ? 'bg-emerald-600' : 'bg-slate-400'}`}></span>
+                            <input type="text" readOnly={!userPermissions.actions.editEquipmentSpecs} value={pump.name} onChange={(e) => handleRenamePump(pump.id, e.target.value)} className="pump-name bg-transparent font-extrabold text-slate-900 text-xs outline-none w-28 truncate focus:border-b focus:border-sky-600" />
+                          </div>
+                          <span className={`text-[10px] font-bold px-2 py-0.5 rounded border ${
+                            isRunning
+                              ? 'bg-emerald-600 text-white border-emerald-700'
+                              : 'bg-slate-200/80 text-slate-700 border-slate-300/70'
+                          }`}>
+                            {isRunning ? 'تعمل' : 'متوقفة'}
+                          </span>
+                        </div>
+
+                        <div className={`mb-2 p-1.5 rounded-lg border flex items-center justify-between gap-2 ${
+                          isRunning ? 'bg-white border-emerald-200/80' : 'bg-white border-slate-200'
+                        }`}>
+                          <span className="text-[10px] text-slate-600 font-bold">التشغيل:</span>
+                          {renderOdometer(getPumpLiveSeconds(pump), true)}
+                        </div>
+
+                        <div className="grid grid-cols-3 gap-1 text-[11px] text-center mb-1">
+                          <div className={`p-1 bg-white border rounded flex flex-col justify-between ${isRunning ? 'border-emerald-200/80' : 'border-slate-200'}`}>
+                            <span className="text-[9px] text-slate-500 font-semibold block">التصرف</span>
+                            <div className="flex items-center justify-center gap-0.5">
+                              <input
+                                type="number"
+                                step="any"
+                                readOnly={!userPermissions.actions.editEquipmentSpecs}
+                                value={pump.discharge ?? ''}
+                                placeholder="-"
+                                title={userPermissions.actions.editEquipmentSpecs ? "انقر لتعديل التصرف" : "عرض فقط"}
+                                onChange={async (e) => {
+                                  if (!userPermissions.actions.editEquipmentSpecs) return;
+                                  const val = e.target.value === '' ? null : parseFloat(e.target.value);
+                                  await updateDoc(doc(db, 'stations', selectedStationId, 'pumps', pump.id), { discharge: val });
+                                  logUserActivity('edit', 'تغيير مواصفات طلمبة عكرة', `تعديل تصرف الطلمبة العكرة (${pump.name}) إلى: ${val !== null ? `${val} ل/ث` : 'فارغ'}`);
+                                }}
+                                className="w-9 bg-transparent text-slate-900 text-center text-[11px] font-bold outline-none border-b border-slate-300 focus:border-sky-600"
+                              />
+                              <span className="text-slate-500 text-[9px]">ل/ث</span>
+                            </div>
+                          </div>
+
+                          <div className={`p-1 bg-white border rounded flex flex-col justify-between ${isRunning ? 'border-emerald-200/80' : 'border-slate-200'}`}>
+                            <span className="text-[9px] text-slate-500 font-semibold block">الضغط</span>
+                            <div className="flex items-center justify-center gap-0.5">
+                              <input
+                                type="number"
+                                step="any"
+                                readOnly={!userPermissions.actions.editEquipmentSpecs}
+                                value={pump.pressure ?? ''}
+                                placeholder="-"
+                                title={userPermissions.actions.editEquipmentSpecs ? "انقر لتعديل الضغط" : "عرض فقط"}
+                                onChange={async (e) => {
+                                  if (!userPermissions.actions.editEquipmentSpecs) return;
+                                  const val = e.target.value === '' ? null : parseFloat(e.target.value);
+                                  await updateDoc(doc(db, 'stations', selectedStationId, 'pumps', pump.id), { pressure: val });
+                                  logUserActivity('edit', 'تغيير مواصفات طلمبة عكرة', `تعديل ضغط الطلمبة العكرة (${pump.name}) إلى: ${val !== null ? `${val} بار` : 'فارغ'}`);
+                                }}
+                                className="w-9 bg-transparent text-slate-900 text-center text-[11px] font-bold outline-none border-b border-slate-300 focus:border-sky-600"
+                              />
+                              <span className="text-slate-500 text-[9px]">بار</span>
+                            </div>
+                          </div>
+
+                          <div className={`p-1 bg-white border rounded flex flex-col justify-between ${isRunning ? 'border-emerald-200/80' : 'border-slate-200'}`}>
+                            <span className="text-[9px] text-slate-500 font-semibold block">الأمبير</span>
+                            <div className="flex items-center justify-center gap-0.5">
+                              <input
+                                type="number"
+                                step="any"
+                                readOnly={!userPermissions.actions.editEquipmentSpecs}
+                                value={pump.amperage ?? ''}
+                                placeholder="-"
+                                title={userPermissions.actions.editEquipmentSpecs ? "انقر لتعديل الأمبير" : "عرض فقط"}
+                                onChange={async (e) => {
+                                  if (!userPermissions.actions.editEquipmentSpecs) return;
+                                  const val = e.target.value === '' ? null : parseFloat(e.target.value);
+                                  await updateDoc(doc(db, 'stations', selectedStationId, 'pumps', pump.id), { amperage: val });
+                                  logUserActivity('edit', 'تغيير مواصفات طلمبة عكرة', `تعديل أمبير الطلمبة العكرة (${pump.name}) إلى: ${val !== null ? `${val} أمبير` : 'فارغ'}`);
+                                }}
+                                className="w-9 bg-transparent text-slate-900 text-center text-[11px] font-bold outline-none border-b border-slate-300 focus:border-sky-600"
+                              />
+                              <span className="text-slate-500 text-[9px]">أ</span>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className={`flex flex-col gap-1.5 mt-2 border-t pt-2 ${isRunning ? 'border-emerald-200/60' : 'border-slate-200/70'}`}>
+                        <div className="flex justify-between items-center gap-1.5">
+                          {userPermissions.actions.editEquipmentSpecs ? (
+                            <button
+                              onClick={async () => {
+                                const targetCat = isNileSection ? 'main' : 'nile_intake';
+                                await updateDoc(doc(db, 'stations', selectedStationId, 'pumps', pump.id), {
+                                  category: targetCat,
+                                  isNileIntake: targetCat === 'nile_intake'
+                                });
+                                logUserActivity('update', 'تغيير قسم طلمبة', `نقل الطلمبة ${pump.name} إلى ${targetCat === 'nile_intake' ? 'قسم مأخذ النيل' : 'القسم الرئيسي'}`);
+                              }}
+                              className="text-[10px] font-bold text-sky-800 hover:bg-sky-100 bg-sky-50 border border-sky-200 px-1.5 py-0.5 rounded cursor-pointer transition-colors"
+                              title="تغيير القسم"
+                            >
+                              {isNileSection ? 'نقل للرئيسي' : 'نقل لمأخذ النيل'}
+                            </button>
+                          ) : <span />}
+                          <div className="flex gap-1 shrink-0">
+                            {userPermissions.actions.togglePumps && (
+                              <button onClick={() => handleTogglePump(pump.id)} className={`px-2.5 py-1 text-[10px] font-bold rounded flex items-center gap-1 cursor-pointer transition-colors ${isRunning ? 'bg-red-600 hover:bg-red-700 text-white' : 'bg-emerald-600 hover:bg-emerald-700 text-white'}`}>{isRunning ? 'إيقاف' : 'تشغيل'}</button>
+                            )}
+                            {userPermissions.actions.addDeleteEquipment && (
+                              <button onClick={() => handleDeletePump(pump.id, pump.name)} className="p-1 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded cursor-pointer transition-colors"><Trash2 className="w-3.5 h-3.5" /></button>
+                            )}
+                          </div>
+                        </div>
+                        <div className="text-[9px] text-slate-500 truncate">
+                          {lastEvent ? `${lastEvent.type === 'start' ? 'بدأ: ' : 'إيقاف: '} ${formatDateTime(lastEvent.timestamp)}` : 'لا أحداث'}
+                        </div>
                       </div>
                     </div>
-                    <div className="text-[9px] text-text-dim truncate leading-tight">
-                      {lastEvent ? `${lastEvent.type === 'start' ? 'بدأ: ' : 'إيقاف: '} ${formatDateTime(lastEvent.timestamp)}` : 'لا أحداث'}
-                    </div>
+                  );
+                };
+
+                return (
+                  <div className="space-y-3 no-print" id="pumpsGridSection">
+                    {/* SECTION 1: NILE INTAKE RAW WATER PUMPS */}
+                    <section className="bg-gradient-to-b from-sky-50/50 via-white to-white border border-sky-200 rounded-xl p-3.5 shadow-2xs">
+                      <div className="flex flex-wrap items-center justify-between gap-3 mb-3 pb-2.5 border-b border-sky-100">
+                        <div className="flex items-center gap-2.5">
+                          <div className="p-2 bg-sky-600 text-white rounded-lg shadow-2xs">
+                            <Waves className="w-4 h-4" />
+                          </div>
+                          <div>
+                            <div className="flex items-center gap-2">
+                              <h2 className="text-sm font-extrabold text-slate-900">قسم طلمبات عكرة مأخذ النيل</h2>
+                              <span className="text-[10px] bg-sky-100 text-sky-800 border border-sky-200 px-1.5 py-0.5 rounded font-bold tabular-nums">{nilePumps.length} طلمبة</span>
+                            </div>
+                            <p className="text-[11px] text-slate-500">إدارة طلمبات سحب المياه العكرة الخاصة بمأخذ النيل</p>
+                          </div>
+                        </div>
+
+                        {userPermissions.actions.addDeleteEquipment && (
+                          <button
+                            onClick={() => handleAddPump('nile_intake')}
+                            className="btn bg-sky-700 hover:bg-sky-800 text-white flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-lg cursor-pointer transition-colors"
+                          >
+                            <Plus className="w-3.5 h-3.5" /> إضافة طلمبة مأخذ النيل
+                          </button>
+                        )}
+                      </div>
+
+                      {nilePumps.length > 0 ? (
+                        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-2.5">
+                          {nilePumps.map(p => renderPumpCard(p, true))}
+                        </div>
+                      ) : (
+                        <div className="text-center py-4 bg-slate-50 border border-dashed border-slate-300 rounded-lg">
+                          <p className="text-slate-500 text-xs mb-2">لا توجد طلمبات عكرة مضافة في قسم مأخذ النيل حالياً</p>
+                          {userPermissions.actions.addDeleteEquipment && (
+                            <button
+                              onClick={() => handleAddPump('nile_intake')}
+                              className="btn bg-white hover:bg-sky-50 text-sky-700 border border-sky-300 text-xs font-bold px-3 py-1 rounded-lg cursor-pointer inline-flex items-center gap-1.5"
+                            >
+                              <Plus className="w-3.5 h-3.5" /> إضافة أول طلمبة مأخذ النيل
+                            </button>
+                          )}
+                        </div>
+                      )}
+                    </section>
+
+                    {/* SECTION 2: MAIN RAW WATER PUMPS */}
+                    <section className="bg-gradient-to-b from-indigo-50/40 via-white to-white border border-slate-200 rounded-xl p-3.5 shadow-2xs">
+                      <div className="flex flex-wrap items-center justify-between gap-3 mb-3 pb-2.5 border-b border-slate-200/70">
+                        <div className="flex items-center gap-2.5">
+                          <div className="p-2 bg-blue-600 text-white rounded-lg shadow-2xs">
+                            <Droplet className="w-4 h-4" />
+                          </div>
+                          <div>
+                            <div className="flex items-center gap-2">
+                              <h2 className="text-sm font-extrabold text-slate-900">قسم الطلمبات العكرة الرئيسية</h2>
+                              <span className="text-[10px] bg-blue-100 text-blue-800 border border-blue-200 px-1.5 py-0.5 rounded font-bold tabular-nums">{mainPumps.length} طلمبة</span>
+                            </div>
+                            <p className="text-[11px] text-slate-500">متابعة وتشغيل الطلمبات العكرة المباشرة للمحطة</p>
+                          </div>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2">
+                          {userPermissions.actions.addDeleteEquipment && (
+                            <button
+                              onClick={() => handleAddPump('main')}
+                              className="btn bg-sky-700 hover:bg-sky-800 text-white flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-lg cursor-pointer transition-colors"
+                            >
+                              <Plus className="w-3.5 h-3.5" /> إضافة طلمبة رئيسية
+                            </button>
+                          )}
+                          {userPermissions.actions.exportAndPrint && (
+                            <>
+                              <button onClick={handleExportDailySheetCsv} className="btn bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-300 flex items-center gap-1.5 text-xs font-bold px-2.5 py-1.5 rounded-lg cursor-pointer"><Download className="w-3.5 h-3.5" /> مخطط اليوم (CSV)</button>
+                              <button onClick={handleExportCsv} className="btn bg-slate-50 hover:bg-slate-100 border border-slate-300 text-slate-700 flex items-center gap-1.5 text-xs font-bold px-2.5 py-1.5 rounded-lg cursor-pointer"><Download className="w-3.5 h-3.5 text-amber-600" /> الأحداث (CSV)</button>
+                            </>
+                          )}
+                        </div>
+                      </div>
+
+                      {mainPumps.length > 0 ? (
+                        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-2.5">
+                          {mainPumps.map(p => renderPumpCard(p, false))}
+                        </div>
+                      ) : (
+                        <div className="text-center py-4 bg-slate-50 border border-dashed border-slate-300 rounded-lg">
+                          <p className="text-slate-500 text-xs mb-2">لا توجد طلمبات عكرة مضافة في القسم الرئيسي حالياً</p>
+                          {userPermissions.actions.addDeleteEquipment && (
+                            <button
+                              onClick={() => handleAddPump('main')}
+                              className="btn bg-white border border-slate-300 text-slate-700 text-xs font-bold px-3 py-1 rounded-lg cursor-pointer inline-flex items-center gap-1.5"
+                            >
+                              <Plus className="w-3.5 h-3.5" /> إضافة طلمبة رئيسية
+                            </button>
+                          )}
+                        </div>
+                      )}
+                    </section>
+                  </div>
+                );
+              })()}
+
+              <AnalyticsDashboard pumps={pumps} events={events} dailySheet={dailySheet} selectedDate={selectedDate} getPumpActiveMinutesInInterval={getPumpActiveMinutesInInterval} getPumpDisplayValues={getPumpDisplayValues} getRowTotalFlow={getRowTotalFlow} getRowTotalAmps={getRowTotalAmps} />
+
+              {/* 24-Hour Table Grid */}
+              <section className="bg-white border border-slate-200 rounded-xl p-3.5 shadow-2xs" id="hourlySection">
+                <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-2 border-b border-slate-100 pb-2.5 mb-3 no-print">
+                  <div>
+                    <h2 className="text-sm font-extrabold text-slate-900 flex items-center gap-1.5">
+                      <Calendar className="w-4 h-4 text-sky-700" />
+                      مخطط التشغيل اليومي للطلمبات العكرة (٢٤ ساعة)
+                    </h2>
+                    <p className="text-slate-500 text-[11px]">جدول التشغيل التفصيلي للأحمال والتدفقات ساعة بساعة</p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {userPermissions.actions.editHourlySheets && (
+                      <button onClick={handleAutoFillFromEvents} className="btn bg-sky-50 hover:bg-sky-100 border border-sky-200 text-sky-800 text-[11px] font-bold px-2.5 py-1 rounded-md cursor-pointer">تعبئة الساعات المتوقفة</button>
+                    )}
+                    {userPermissions.actions.exportAndPrint && (
+                      <button onClick={handleExportPDF} className="btn bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 text-[11px] font-bold px-2.5 py-1 rounded-md cursor-pointer">تصدير PDF</button>
+                    )}
+                    <input type="date" value={selectedDate} onChange={(e) => setSelectedDate(e.target.value || getTodayStr())} className="bg-slate-50 border border-slate-300 text-slate-900 px-2.5 py-1 rounded-md text-[11px] font-bold outline-none focus:border-sky-600" />
                   </div>
                 </div>
-              );
-            };
 
-            return (
-              <div className="space-y-8 mb-10 no-print">
-                {/* 🌊 SECTION 1: NILE INTAKE RAW WATER PUMPS */}
-                <section className="bg-gradient-to-b from-blue-950/40 via-panel-alt/60 to-panel border-2 border-brand-cyan/40 rounded-2xl p-5 shadow-xl">
-                  <div className="flex flex-wrap items-center justify-between gap-4 mb-5 pb-3 border-b border-brand-cyan/20">
-                    <div className="flex items-center gap-3">
-                      <div className="p-3 bg-brand-cyan/20 text-brand-cyan rounded-xl border border-brand-cyan/40 shadow-inner">
-                        <Waves className="w-6 h-6" />
-                      </div>
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <h2 className="text-base sm:text-lg font-black text-white tracking-wide">
-                            🌊 قسم طلمبات عكرة مأخذ النيل
-                          </h2>
-                          <span className="text-[10px] font-black bg-brand-cyan/20 text-brand-cyan border border-brand-cyan/40 px-3 py-0.5 rounded-full">
-                            مأخذ النيل الرئيسي
-                          </span>
-                        </div>
-                        <p className="text-xs text-text-dim mt-0.5">
-                          إدارة وطلمبات سحب المياه العكرة الخاصة بمأخذ النيل
-                        </p>
-                      </div>
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-3">
-                      <button 
-                        onClick={() => handleAddPump('nile_intake')} 
-                        className="btn bg-brand-cyan text-[#0d2530] flex items-center gap-2 text-xs font-bold px-4 py-2 rounded-lg shadow cursor-pointer transition-all hover:brightness-110"
-                      >
-                        <Plus className="w-4 h-4" /> إضافة طلمبة عكرة لمأخذ النيل
-                      </button>
-                      <div className="bg-panel/80 px-3.5 py-1.5 rounded-xl border border-border-custom text-xs font-bold text-brand-cyan">
-                        عدد الطلمبات: {nilePumps.length}
-                      </div>
-                    </div>
-                  </div>
-
-                  {nilePumps.length > 0 ? (
-                    <main className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4">
-                      {nilePumps.map(p => renderPumpCard(p, true))}
-                    </main>
-                  ) : (
-                    <div className="text-center py-8 bg-panel/30 border border-dashed border-brand-cyan/30 rounded-xl p-6">
-                      <p className="text-text-dim text-xs font-bold mb-3">لا توجد طلمبات عكرة مضافة في قسم مأخذ النيل حالياً</p>
-                      <button 
-                        onClick={() => handleAddPump('nile_intake')} 
-                        className="btn bg-brand-cyan/20 hover:bg-brand-cyan/30 text-brand-cyan border border-brand-cyan/40 text-xs font-bold px-4 py-2 rounded-lg cursor-pointer transition-all inline-flex items-center gap-2"
-                      >
-                        <Plus className="w-4 h-4" /> إضافة أول طلمبة عكرة لمأخذ النيل
-                      </button>
-                    </div>
-                  )}
-                </section>
-
-                {/* 💧 SECTION 2: MAIN RAW WATER PUMPS */}
-                <section className="bg-panel/40 border border-border-custom rounded-2xl p-5 shadow-lg">
-                  <div className="flex flex-wrap items-center justify-between gap-4 mb-5 pb-3 border-b border-border-custom/40">
-                    <div className="flex items-center gap-3">
-                      <div className="p-3 bg-brand-blue/20 text-brand-blue rounded-xl border border-brand-blue/40 shadow-inner">
-                        <Droplet className="w-6 h-6" />
-                      </div>
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <h2 className="text-base sm:text-lg font-black text-white tracking-wide">
-                            💧 قسم الطلمبات العكرة الرئيسية
-                          </h2>
-                          <span className="text-[10px] font-black bg-brand-blue/20 text-brand-blue border border-brand-blue/40 px-3 py-0.5 rounded-full">
-                            القسم الرئيسي
-                          </span>
-                        </div>
-                        <p className="text-xs text-text-dim mt-0.5">
-                          متابعة وتشغيل الطلمبات العكرة المباشرة للمحطة
-                        </p>
-                      </div>
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-2.5">
-                      <button 
-                        onClick={() => handleAddPump('main')} 
-                        className="btn bg-brand-cyan text-[#0d2530] flex items-center gap-2 text-xs font-bold px-4 py-2 rounded-lg shadow cursor-pointer transition-all hover:brightness-110"
-                      >
-                        <Plus className="w-4 h-4" /> إضافة طلمبة عكرة رئيسية
-                      </button>
-                      <button onClick={handleExportDailySheetCsv} className="btn bg-brand-green/20 text-brand-green border border-brand-green/40 flex items-center gap-1.5 text-xs font-bold px-3 py-2 rounded-lg cursor-pointer"><Download className="w-3.5 h-3.5" /> مخطط اليوم (CSV)</button>
-                      <button onClick={handleExportCsv} className="btn bg-panel-alt border border-border-custom text-text-main flex items-center gap-1.5 text-xs font-bold px-3 py-2 rounded-lg cursor-pointer"><Download className="w-3.5 h-3.5 text-brand-amber" /> الأحداث (CSV)</button>
-                    </div>
-                  </div>
-
-                  {mainPumps.length > 0 ? (
-                    <main className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4">
-                      {mainPumps.map(p => renderPumpCard(p, false))}
-                    </main>
-                  ) : (
-                    <div className="text-center py-8 bg-panel/30 border border-dashed border-border-custom rounded-xl p-6">
-                      <p className="text-text-dim text-xs font-bold mb-3">لا توجد طلمبات عكرة مضافة في القسم الرئيسي حالياً</p>
-                      <button 
-                        onClick={() => handleAddPump('main')} 
-                        className="btn bg-panel-alt border border-border-custom text-text-main text-xs font-bold px-4 py-2 rounded-lg cursor-pointer transition-all inline-flex items-center gap-2"
-                      >
-                        <Plus className="w-4 h-4" /> إضافة طلمبة عكرة رئيسية
-                      </button>
-                    </div>
-                  )}
-                </section>
-              </div>
-            );
-          })()}
-
-          <AnalyticsDashboard pumps={pumps} events={events} dailySheet={dailySheet} selectedDate={selectedDate} getPumpActiveMinutesInInterval={getPumpActiveMinutesInInterval} getPumpDisplayValues={getPumpDisplayValues} getRowTotalFlow={getRowTotalFlow} getRowTotalAmps={getRowTotalAmps} />
-
-          {/* 24-Hour Table Grid */}
-          <section className="bg-panel/40 border border-border-custom rounded-xl p-5 mb-8" id="hourlySection">
-            <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-4 border-b border-border-custom/50 pb-4 mb-5 no-print">
-              <div>
-                <h2 className="text-base font-extrabold text-text-main flex items-center gap-2">
-                  <Calendar className="w-5 h-5 text-brand-cyan" />
-                  مخطط وبيان التشغيل اليومي للطلمبات العكرة (٢٤ ساعة)
-                </h2>
-                <p className="text-text-dim text-xs mt-0.5">جدول التشغيل التفصيلي لتسجيل الأحمال والتدفقات والملاحظات ساعة بساعة</p>
-              </div>
-              <div className="flex items-center gap-3">
-                <button onClick={handleAutoFillFromEvents} className="btn bg-brand-cyan/15 border border-brand-cyan/30 text-brand-cyan text-xs font-bold px-3 py-1.5 rounded-md">تعبئة الساعات المتوقفة</button>
-                <button onClick={handleExportPDF} className="btn bg-brand-green/15 border border-brand-green/30 text-brand-green text-xs font-bold px-3 py-1.5 rounded-md">تصدير PDF</button>
-                <input type="date" value={selectedDate} onChange={(e) => setSelectedDate(e.target.value || getTodayStr())} className="bg-panel-alt border border-border-custom text-text-main px-3 py-1.5 rounded-md text-xs outline-none focus:ring-1 focus:ring-brand-blue" />
-              </div>
-            </div>
-
-            <div className="overflow-x-auto rounded-lg border border-border-custom" dir="rtl">
-              <table className="w-full text-xs text-center border-collapse">
-                <thead className="bg-[#dbe8fb] text-[#0a1c3d] border-b-2 border-black font-sans select-none">
-                  <tr className="border-b border-black">
-                    <th rowSpan={3} className="p-2 border-l border-black text-center align-middle font-black text-xs min-w-[80px] sticky right-0 bg-[#dbe8fb] z-20">
-                      الساعة
-                    </th>
-                    <th rowSpan={3} className="p-2 border-l border-black text-center align-middle font-black text-xs min-w-[120px]">
-                      التصرف الكلي (ل/ث)
-                    </th>
-                    <th colSpan={4} className="p-2 border-l border-black text-center align-middle font-black text-xs">
-                      اللوحة الكهربية
-                    </th>
-                    {pumps.map((pump) => (
-                      <th key={pump.id} colSpan={2} className="p-2 border-l border-black text-center align-middle font-black text-xs min-w-[150px]">
-                        <div className="flex items-center gap-1 font-black justify-center">
-                          <span>{pump.name}</span>
-                        </div>
-                        <div className="flex flex-wrap justify-center items-center gap-x-1.5 text-[9.5px] text-[#233a5e] font-extrabold mt-0.5">
-                          {pump.discharge !== undefined && pump.discharge !== null && <span>({pump.discharge} لتر/ث)</span>}
-                          {pump.pressure !== undefined && pump.pressure !== null && <span>({pump.pressure} بار)</span>}
-                          {pump.amperage !== undefined && pump.amperage !== null && <span>({pump.amperage} أ)</span>}
-                        </div>
-                      </th>
-                    ))}
-                    {pumps.length === 0 && (
-                      <th colSpan={2} className="p-2 border-l border-black text-center align-middle font-black text-xs min-w-[150px] italic text-[#7f1d1d]">
-                        لا توجد طلمبات عكرة مضافة بعد
-                      </th>
-                    )}
-                    <th rowSpan={3} className="p-2 text-center align-middle font-black text-xs min-w-[220px]">
-                      ملاحظات التشغيل
-                    </th>
-                  </tr>
-                  <tr className="border-b border-black">
-                    <th rowSpan={2} className="p-1 border-l border-black text-center align-middle font-black text-[10px] min-w-[70px]">فولت (V)</th>
-                    <th colSpan={3} className="p-1 border-l border-black text-center align-middle font-black text-[10px]">الامبيـــــر</th>
-                    {pumps.map((pump) => (
-                      <Fragment key={pump.id}>
-                        <th rowSpan={2} className="p-1 border-l border-black text-center align-middle font-black text-[10px] min-w-[75px]">تصرف (ل/ث)</th>
-                        <th rowSpan={2} className="p-1 border-l border-black text-center align-middle font-black text-[10px] min-w-[75px]">أمبير (A)</th>
-                      </Fragment>
-                    ))}
-                    {pumps.length === 0 && (
-                      <>
-                        <th rowSpan={2} className="p-1 border-l border-black text-center align-middle font-black text-[10px] min-w-[75px] opacity-50">-</th>
-                        <th rowSpan={2} className="p-1 border-l border-black text-center align-middle font-black text-[10px] min-w-[75px] opacity-50">-</th>
-                      </>
-                    )}
-                  </tr>
-                  <tr className="border-b border-black">
-                    <th className="p-1 border-l border-black text-center align-middle font-black text-[9px] min-w-[50px]">وجه (1)</th>
-                    <th className="p-1 border-l border-black text-center align-middle font-black text-[9px] min-w-[50px]">وجه (2)</th>
-                    <th className="p-1 border-l border-black text-center align-middle font-black text-[9px] min-w-[50px]">وجه (3)</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border-custom/50">
-                  {dailySheet?.rows.map((row, rowIndex) => {
-                    return (
-                      <tr key={rowIndex} className="hover:bg-white/[0.02] transition-colors h-9">
-                        <td className="p-1.5 border-l border-border-custom text-center font-bold text-brand-blue bg-panel-alt/90 text-[11px] select-none sticky right-0 z-10">
-                          {row.hourLabel}
-                        </td>
-                        <td className="p-0 border-l border-border-custom h-9 text-center bg-panel-alt/25 text-brand-blue font-black text-xs">
-                          <div className="w-full h-full flex items-center justify-center">
-                            {getRowTotalFlow(row)}
-                          </div>
-                        </td>
-                        <td className="p-0 border-l border-border-custom h-9">
-                          <EditableCell value={row.voltage} onChange={(val) => handleCellChange(rowIndex, 'voltage', val)} placeholder="-" />
-                        </td>
-                        <td className="p-0 border-l border-border-custom h-9 text-center bg-panel-alt/10 text-brand-amber font-black text-xs">
-                          <div className="w-full h-full flex items-center justify-center">{getRowTotalAmps(row)}</div>
-                        </td>
-                        <td className="p-0 border-l border-border-custom h-9 text-center bg-panel-alt/10 text-brand-amber font-black text-xs">
-                          <div className="w-full h-full flex items-center justify-center">{getRowTotalAmps(row)}</div>
-                        </td>
-                        <td className="p-0 border-l border-border-custom h-9 text-center bg-panel-alt/10 text-brand-amber font-black text-xs">
-                          <div className="w-full h-full flex items-center justify-center">{getRowTotalAmps(row)}</div>
-                        </td>
-                        {pumps.map((pump) => {
-                          const { flow, amps, activeMins, wasRunning } = getPumpDisplayValues(row, pump);
-                          const cellBg = wasRunning ? 'bg-[#5b8def]/[0.08] border-b-2 border-b-brand-blue/30' : '';
-                          const cellTitle = wasRunning
-                            ? `⏱️ الطلمبة مسجل تشغيلها لمدة ${activeMins} دقيقة خلال هذه الساعة`
-                            : `⏱️ الطلمبة كانت متوقفة خلال هذه الساعة`;
-                          return (
-                            <Fragment key={pump.id}>
-                              <td className={`p-0 border-l border-border-custom h-9 relative transition-all duration-300 ${cellBg}`} title={cellTitle}>
-                                <EditableCell value={flow} onChange={(val) => handlePumpCellChange(rowIndex, pump.id, 'flow', val)} placeholder="-" />
-                                {wasRunning && <span className="absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-brand-blue animate-pulse" title={`تشغيل: ${activeMins} دقيقة`} />}
-                              </td>
-                              <td className={`p-0 border-l border-border-custom h-9 relative transition-all duration-300 ${cellBg}`} title={cellTitle}>
-                                <EditableCell value={amps} onChange={(val) => handlePumpCellChange(rowIndex, pump.id, 'amps', val)} placeholder="-" />
-                                {wasRunning && <span className="absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-brand-blue animate-pulse" title={`تشغيل: ${activeMins} دقيقة`} />}
-                              </td>
-                            </Fragment>
-                          );
-                        })}
+                <div className="overflow-x-auto rounded-lg border border-slate-300" dir="rtl">
+                  <table className="w-full text-[11px] text-center border-collapse">
+                    <thead className="bg-sky-50 text-slate-900 border-b border-slate-300 select-none">
+                      <tr className="border-b border-slate-300">
+                        <th rowSpan={3} className="p-1.5 border-l border-slate-300 text-center align-middle font-bold text-[11px] min-w-[72px] sticky right-0 bg-sky-50 z-20">
+                          الساعة
+                        </th>
+                        <th rowSpan={3} className="p-1.5 border-l border-slate-300 text-center align-middle font-bold text-[11px] min-w-[100px]">
+                          التصرف الكلي (ل/ث)
+                        </th>
+                        <th colSpan={4} className="p-1.5 border-l border-slate-300 text-center align-middle font-bold text-[11px]">
+                          اللوحة الكهربية
+                        </th>
+                        {pumps.map((pump) => (
+                          <th key={pump.id} colSpan={2} className="p-1.5 border-l border-slate-300 text-center align-middle font-bold text-[11px] min-w-[130px]">
+                            <div className="font-extrabold">{pump.name}</div>
+                            <div className="flex flex-wrap justify-center items-center gap-x-1 text-[9px] text-slate-600 font-semibold">
+                              {pump.discharge !== undefined && pump.discharge !== null && <span>({pump.discharge} ل/ث)</span>}
+                              {pump.pressure !== undefined && pump.pressure !== null && <span>({pump.pressure} بار)</span>}
+                              {pump.amperage !== undefined && pump.amperage !== null && <span>({pump.amperage} أ)</span>}
+                            </div>
+                          </th>
+                        ))}
+                        {pumps.length === 0 && (
+                          <th colSpan={2} className="p-1.5 border-l border-slate-300 text-center align-middle font-bold text-[11px] min-w-[130px] italic text-red-700">
+                            لا توجد طلمبات عكرة مضافة بعد
+                          </th>
+                        )}
+                        <th rowSpan={3} className="p-1.5 text-center align-middle font-bold text-[11px] min-w-[180px]">
+                          ملاحظات التشغيل
+                        </th>
+                      </tr>
+                      <tr className="border-b border-slate-300">
+                        <th rowSpan={2} className="p-1 border-l border-slate-300 text-center align-middle font-bold text-[10px] min-w-[60px]">فولت (V)</th>
+                        <th colSpan={3} className="p-1 border-l border-slate-300 text-center align-middle font-bold text-[10px]">الأمبير</th>
+                        {pumps.map((pump) => (
+                          <Fragment key={pump.id}>
+                            <th rowSpan={2} className="p-1 border-l border-slate-300 text-center align-middle font-bold text-[10px] min-w-[65px]">تصرف</th>
+                            <th rowSpan={2} className="p-1 border-l border-slate-300 text-center align-middle font-bold text-[10px] min-w-[65px]">أمبير</th>
+                          </Fragment>
+                        ))}
                         {pumps.length === 0 && (
                           <>
-                            <td className="p-0 border-l border-border-custom h-9 bg-panel/20 text-text-dim text-center">-</td>
-                            <td className="p-0 border-l border-border-custom h-9 bg-panel/20 text-text-dim text-center">-</td>
+                            <th rowSpan={2} className="p-1 border-l border-slate-300 text-center align-middle font-bold text-[10px] min-w-[65px] opacity-50">-</th>
+                            <th rowSpan={2} className="p-1 border-l border-slate-300 text-center align-middle font-bold text-[10px] min-w-[65px] opacity-50">-</th>
                           </>
                         )}
-                        <td className="p-0 h-9">
-                          <EditableCell value={row.notes} onChange={(val) => handleCellChange(rowIndex, 'notes', val)} placeholder="أضف ملاحظات..." className="text-right px-2" />
-                        </td>
                       </tr>
-                    );
-                  })}
-                  {(!dailySheet || dailySheet.rows.length === 0) && (
-                    <tr>
-                      <td colSpan={7 + (pumps.length > 0 ? pumps.length * 2 : 2)} className="py-8 text-center text-text-dim text-xs">جاري تحميل مخطط التشغيل اليومي...</td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </section>
-
-          {/* Events Log List */}
-          <section className="bg-panel/40 border border-border-custom rounded-xl p-5 no-print" id="eventsSection">
-            <div className="border-b border-border-custom/50 pb-4 mb-5">
-              <h2 className="text-base font-extrabold text-text-main flex items-center gap-2"><Activity className="w-5 h-5 text-brand-cyan" /> سجل الأحداث والعمليات</h2>
-            </div>
-            <div className="flex flex-wrap gap-4 items-center mb-4">
-              <select value={filterPumpId} onChange={(e) => setFilterPumpId(e.target.value)} className="bg-panel border border-border-custom text-text-main p-1.5 rounded-md text-xs font-bold outline-none"><option value="all">كل الطلمبات العكرة</option>{pumps.map(p => (<option key={p.id} value={p.id}>{p.name}</option>))}</select>
-              <input type="text" placeholder="البحث في الملاحظات أو المديرين..." value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} className="bg-panel border border-border-custom text-text-main px-3 py-1.5 rounded-md text-xs outline-none flex-1" />
-            </div>
-            <div className="overflow-x-auto rounded-lg border border-border-custom/80 bg-panel">
-              <table className="w-full text-xs text-right border-collapse">
-                <thead>
-                  <tr className="bg-panel-alt"><th className="py-3 px-4 font-bold text-text-dim">الطلمبة العكرة</th><th className="py-3 px-4 font-bold text-text-dim text-center">الحدث</th><th className="py-3 px-4 font-bold text-text-dim">ساعة التشغيل</th><th className="py-3 px-4 font-bold text-text-dim">ساعة التوقف</th><th className="py-3 px-4 font-bold text-text-dim">اجمالي ساعات التشغيل</th><th className="py-3 px-4 font-bold text-text-dim">مدير المحطة</th><th className="py-3 px-4 font-bold text-text-dim">ملاحظات فنية</th><th className="py-3 px-4 border-b border-border-custom w-12"></th></tr>
-                </thead>
-                <tbody>
-                  {filteredEvents.map((e) => {
-                    const details = getEventDetails(e);
-                    return (
-                      <tr key={e.id} className="border-b border-border-custom/40 last:border-none">
-                        <td className="py-3 px-4 font-bold text-text-main">{e.pumpName}</td>
-                        <td className="py-3 px-4 text-center"><span className="inline-block text-[10px] font-extrabold px-2.5 py-0.5 rounded-full">{e.type === 'start' ? 'تشغيل' : 'إيقاف'}</span></td>
-                        <td className="py-3 px-4 text-text-main font-semibold">{details.startTime}</td>
-                        <td className="py-3 px-4 text-text-main font-semibold">{details.stopTime}</td>
-                        <td className="py-3 px-4 text-brand-cyan font-bold font-mono">{details.duration}</td>
-                        <td className="py-3 px-4 text-text-main font-medium">{e.operator || '—'}</td>
-                        <td className="py-3 px-4 text-text-dim">{e.note || '—'}</td>
-                        <td className="py-3 px-4 text-left"><button onClick={() => handleDeleteEvent(e.id)} className="text-text-dim hover:text-brand-red">✕</button></td>
+                      <tr className="border-b border-slate-300">
+                        <th className="p-0.5 border-l border-slate-300 text-center align-middle font-bold text-[9px] min-w-[45px]">وجه ١</th>
+                        <th className="p-0.5 border-l border-slate-300 text-center align-middle font-bold text-[9px] min-w-[45px]">وجه ٢</th>
+                        <th className="p-0.5 border-l border-slate-300 text-center align-middle font-bold text-[9px] min-w-[45px]">وجه ٣</th>
                       </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          </section>
-        </>
+                    </thead>
+                    <tbody className="divide-y divide-slate-200">
+                      {dailySheet?.rows.map((row, rowIndex) => {
+                        return (
+                          <tr key={rowIndex} className="hover:bg-slate-50 transition-colors h-8">
+                            <td className="p-1 border-l border-slate-200 text-center font-bold text-sky-800 bg-slate-50 text-[11px] select-none sticky right-0 z-10">
+                              {row.hourLabel}
+                            </td>
+                            <td className="p-0 border-l border-slate-200 h-8 text-center bg-sky-50/40 text-sky-800 font-bold text-[11px]">
+                              <div className="w-full h-full flex items-center justify-center">{getRowTotalFlow(row)}</div>
+                            </td>
+                            <td className="p-0 border-l border-slate-200 h-8">
+                              <EditableCell readOnly={!userPermissions.actions.editHourlySheets} value={row.voltage} onChange={(val) => handleCellChange(rowIndex, 'voltage', val)} placeholder="-" />
+                            </td>
+                            <td className="p-0 border-l border-slate-200 h-8 text-center bg-amber-50/40 text-amber-800 font-bold text-[11px]">
+                              <div className="w-full h-full flex items-center justify-center">{getRowTotalAmps(row)}</div>
+                            </td>
+                            <td className="p-0 border-l border-slate-200 h-8 text-center bg-amber-50/40 text-amber-800 font-bold text-[11px]">
+                              <div className="w-full h-full flex items-center justify-center">{getRowTotalAmps(row)}</div>
+                            </td>
+                            <td className="p-0 border-l border-slate-200 h-8 text-center bg-amber-50/40 text-amber-800 font-bold text-[11px]">
+                              <div className="w-full h-full flex items-center justify-center">{getRowTotalAmps(row)}</div>
+                            </td>
+                            {pumps.map((pump) => {
+                              const { flow, amps, activeMins, wasRunning } = getPumpDisplayValues(row, pump);
+                              const cellBg = wasRunning ? 'bg-sky-50/70' : '';
+                              const cellTitle = wasRunning
+                                ? `الطلمبة مسجل تشغيلها لمدة ${activeMins} دقيقة خلال هذه الساعة`
+                                : `الطلمبة كانت متوقفة خلال هذه الساعة`;
+                              return (
+                                <Fragment key={pump.id}>
+                                  <td className={`p-0 border-l border-slate-200 h-8 relative ${cellBg}`} title={cellTitle}>
+                                    <EditableCell readOnly={!userPermissions.actions.editHourlySheets} value={flow} onChange={(val) => handlePumpCellChange(rowIndex, pump.id, 'flow', val)} placeholder="-" />
+                                  </td>
+                                  <td className={`p-0 border-l border-slate-200 h-8 relative ${cellBg}`} title={cellTitle}>
+                                    <EditableCell readOnly={!userPermissions.actions.editHourlySheets} value={amps} onChange={(val) => handlePumpCellChange(rowIndex, pump.id, 'amps', val)} placeholder="-" />
+                                  </td>
+                                </Fragment>
+                              );
+                            })}
+                            {pumps.length === 0 && (
+                              <>
+                                <td className="p-0 border-l border-slate-200 h-8 bg-slate-50 text-slate-400 text-center">-</td>
+                                <td className="p-0 border-l border-slate-200 h-8 bg-slate-50 text-slate-400 text-center">-</td>
+                              </>
+                            )}
+                            <td className="p-0 h-8">
+                              <EditableCell readOnly={!userPermissions.actions.editHourlySheets} value={row.notes} onChange={(val) => handleCellChange(rowIndex, 'notes', val)} placeholder="أضف ملاحظات..." className="text-right px-2" />
+                            </td>
+                          </tr>
+                        );
+                      })}
+                      {(!dailySheet || dailySheet.rows.length === 0) && (
+                        <tr>
+                          <td colSpan={7 + (pumps.length > 0 ? pumps.length * 2 : 2)} className="py-6 text-center text-slate-500 text-xs">جاري تحميل مخطط التشغيل اليومي...</td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </section>
+
+              {/* Events Log List */}
+              <section className="bg-white border border-slate-200 rounded-xl p-3.5 shadow-2xs no-print" id="eventLogSection">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2.5 mb-3">
+                  <h2 className="text-sm font-extrabold text-slate-900 flex items-center gap-1.5"><Activity className="w-4 h-4 text-sky-700" /> سجل الأحداث والعمليات</h2>
+                  <div className="flex flex-wrap gap-2 items-center">
+                    <select value={filterPumpId} onChange={(e) => setFilterPumpId(e.target.value)} className="bg-slate-50 border border-slate-300 text-slate-900 px-2 py-1 rounded-md text-xs font-bold outline-none"><option value="all">كل الطلمبات العكرة</option>{pumps.map(p => (<option key={p.id} value={p.id}>{p.name}</option>))}</select>
+                    <input type="text" placeholder="البحث في الملاحظات أو المديرين..." value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} className="bg-slate-50 border border-slate-300 text-slate-900 px-2.5 py-1 rounded-md text-xs outline-none w-52" />
+                  </div>
+                </div>
+                <div className="overflow-x-auto rounded-lg border border-slate-200">
+                  <table className="w-full text-xs text-right border-collapse">
+                    <thead>
+                      <tr className="bg-slate-50 border-b border-slate-200 text-slate-600"><th className="py-2 px-3 font-bold">الطلمبة العكرة</th><th className="py-2 px-3 font-bold text-center">الحدث</th><th className="py-2 px-3 font-bold">ساعة التشغيل</th><th className="py-2 px-3 font-bold">ساعة التوقف</th><th className="py-2 px-3 font-bold">إجمالي ساعات التشغيل</th><th className="py-2 px-3 font-bold">مدير المحطة</th><th className="py-2 px-3 font-bold">ملاحظات فنية</th><th className="py-2 px-3 w-10"></th></tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {filteredEvents.map((e) => {
+                        const details = getEventDetails(e);
+                        return (
+                          <tr key={e.id} className="hover:bg-slate-50">
+                            <td className="py-2 px-3 font-bold text-slate-900">{e.pumpName}</td>
+                            <td className="py-2 px-3 text-center"><span className={`inline-block text-[10px] font-bold px-2 py-0.5 rounded ${e.type === 'start' ? 'bg-emerald-50 text-emerald-700' : 'bg-red-50 text-red-700'}`}>{e.type === 'start' ? 'تشغيل' : 'إيقاف'}</span></td>
+                            <td className="py-2 px-3 text-slate-700 font-semibold">{details.startTime}</td>
+                            <td className="py-2 px-3 text-slate-700 font-semibold">{details.stopTime}</td>
+                            <td className="py-2 px-3 text-sky-700 font-bold font-mono">{details.duration}</td>
+                            <td className="py-2 px-3 text-slate-700">{e.operator || '—'}</td>
+                            <td className="py-2 px-3 text-slate-500">{e.note || '—'}</td>
+                            <td className="py-2 px-3 text-left">
+                              {userPermissions.actions.deleteLogs && (
+                                <button onClick={() => handleDeleteEvent(e.id)} className="text-slate-400 hover:text-red-600 cursor-pointer">✕</button>
+                              )}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </section>
+            </>
+          )}
+
+      {activeTab === 'report' && userPermissions.tabs.report && (
+        <DailyReportTab dailySheet={dailySheet} selectedDate={selectedDate} setSelectedDate={setSelectedDate} stationName={stationName} operator={operator} pumps={pumps} events={events} isEmbedded={isEmbedded} setErrorMessage={setErrorMessage} getPumpActiveMinutesInInterval={getPumpActiveMinutesInInterval} getPumpDisplayValues={getPumpDisplayValues} getRowTotalFlow={getRowTotalFlow} getRowTotalAmps={getRowTotalAmps} logoUrl={logoUrl} formatMinutesToArabic={formatMinutesToArabic} isTimestampOnSelectedDate={isTimestampOnSelectedDate} getEventDetails={getEventDetails} setActiveTab={setActiveTab} selectedStationId={selectedStationId} permissions={userPermissions} />
       )}
 
-      {activeTab === 'report' && (
-        <DailyReportTab dailySheet={dailySheet} selectedDate={selectedDate} setSelectedDate={setSelectedDate} stationName={stationName} operator={operator} pumps={pumps} events={events} isEmbedded={isEmbedded} setErrorMessage={setErrorMessage} getPumpActiveMinutesInInterval={getPumpActiveMinutesInInterval} getPumpDisplayValues={getPumpDisplayValues} getRowTotalFlow={getRowTotalFlow} getRowTotalAmps={getRowTotalAmps} logoUrl={logoUrl} formatMinutesToArabic={formatMinutesToArabic} isTimestampOnSelectedDate={isTimestampOnSelectedDate} getEventDetails={getEventDetails} setActiveTab={setActiveTab} selectedStationId={selectedStationId} />
+      {activeTab === 'shifts' && userPermissions.tabs.shifts && (
+        <ShiftsTab stationName={stationName} setErrorMessage={setErrorMessage} selectedMonth={selectedMonth} setSelectedMonth={setSelectedMonth} handleExportShiftsPDF={handleExportShiftsPDF} isExportingPdf={isExportingPdf} selectedStationId={selectedStationId} permissions={userPermissions} />
       )}
 
-      {activeTab === 'shifts' && (
-        <ShiftsTab stationName={stationName} setErrorMessage={setErrorMessage} selectedMonth={selectedMonth} setSelectedMonth={setSelectedMonth} handleExportShiftsPDF={handleExportShiftsPDF} isExportingPdf={isExportingPdf} selectedStationId={selectedStationId} />
+      {activeTab === 'wash' && userPermissions.tabs.wash && (
+        <WashPumpsTab operator={operator} stationName={stationName} setErrorMessage={setErrorMessage} selectedStationId={selectedStationId} permissions={userPermissions} />
       )}
 
-      {activeTab === 'wash' && (
-        <WashPumpsTab operator={operator} stationName={stationName} setErrorMessage={setErrorMessage} selectedStationId={selectedStationId} />
+      {activeTab === 'filtered' && userPermissions.tabs.filtered && (
+        <FilteredPumpsTab operator={operator} stationName={stationName} setErrorMessage={setErrorMessage} selectedStationId={selectedStationId} selectedDate={selectedDate} setSelectedDate={setSelectedDate} permissions={userPermissions} />
       )}
 
-      {activeTab === 'filtered' && (
-        <FilteredPumpsTab operator={operator} stationName={stationName} setErrorMessage={setErrorMessage} selectedStationId={selectedStationId} selectedDate={selectedDate} setSelectedDate={setSelectedDate} />
+      {activeTab === 'booster' && userPermissions.tabs.booster && (
+        <BoosterChlorinePumpsTab operator={operator} stationName={stationName} setErrorMessage={setErrorMessage} selectedStationId={selectedStationId} permissions={userPermissions} />
       )}
 
-      {activeTab === 'booster' && (
-        <BoosterChlorinePumpsTab operator={operator} stationName={stationName} setErrorMessage={setErrorMessage} selectedStationId={selectedStationId} />
+      {activeTab === 'alum' && userPermissions.tabs.alum && (
+        <AlumHouseTab operator={currentUser?.name || operator} stationName={stationName} setErrorMessage={setErrorMessage} selectedStationId={selectedStationId} permissions={userPermissions} />
       )}
 
-      {activeTab === 'alum' && (
-        <AlumHouseTab operator={currentUser?.name || operator} stationName={stationName} setErrorMessage={setErrorMessage} selectedStationId={selectedStationId} />
+      {activeTab === 'treatment' && userPermissions.tabs.treatment && (
+        <TreatmentUnitsTab stationName={stationName} setErrorMessage={setErrorMessage} selectedStationId={selectedStationId} permissions={userPermissions} />
       )}
 
-      {activeTab === 'treatment' && (
-        <TreatmentUnitsTab stationName={stationName} setErrorMessage={setErrorMessage} selectedStationId={selectedStationId} />
-      )}
-
-      {activeTab === 'users' && currentUser?.role === 'admin' && (
+      {activeTab === 'users' && userPermissions.tabs.users && (
         <UsersTab 
           selectedStationId={selectedStationId} 
           users={users} 
           currentUser={currentUser} 
           setErrorMessage={setErrorMessage} 
           stations={stations}
+          onOpenPermissions={userPermissions.tabs.permissions ? (userId) => {
+            setSelectedPermissionUserId(userId);
+            setActiveTab('permissions');
+          } : undefined}
         />
       )}
 
-      {activeTab === 'logs' && (
+      {activeTab === 'permissions' && userPermissions.tabs.permissions && (
+        <PermissionsTab
+          users={users}
+          stations={stations}
+          selectedStationId={selectedStationId}
+          currentUser={currentUser}
+          onUpdateCurrentUserPermissions={(userId, nextPerms) => {
+            if (currentUser && currentUser.id === userId) {
+              setCurrentUser(prev => prev ? { ...prev, permissions: nextPerms } : null);
+            }
+          }}
+          setErrorMessage={setErrorMessage}
+          initialSelectedUserId={selectedPermissionUserId}
+        />
+      )}
+
+      {activeTab === 'logs' && userPermissions.tabs.logs && (
         <LogsTab 
           selectedStationId={selectedStationId} 
           currentUser={currentUser} 
-          setErrorMessage={setErrorMessage} 
+          setErrorMessage={setErrorMessage}
+          permissions={userPermissions}
         />
       )}
 
-      {activeTab === 'admin_report' && currentUser?.role === 'admin' && (
+      {activeTab === 'admin_report' && userPermissions.tabs.admin_report && (
         <AdminReportTab 
           stations={stations}
           selectedDate={selectedDate}
@@ -2442,7 +2584,7 @@ export default function App() {
         />
       )}
 
-      {activeTab === 'backup' && currentUser?.role === 'admin' && (
+      {activeTab === 'backup' && userPermissions.tabs.backup && (
         <BackupRestoreTab 
           selectedStationId={selectedStationId} 
           stations={stations} 
@@ -2450,75 +2592,77 @@ export default function App() {
         />
       )}
 
-      {/* Footer corporate logo and labels */}
-      <footer className="w-full text-center text-[10px] text-text-dim mt-8 pt-6 border-t border-border-custom/50 z-10 leading-loose no-print" dir="rtl">
-        <p>© ٢٠٢٦ الشركة القابضة لمياه الشرب والصرف الصحي - قطاع تكنولوجيا المعلومات</p>
-        <p>التطوير التقني والتشغيلي الموحد للمحطات والشبكات الرقمية</p>
-        <p className="font-bold text-brand-cyan mt-1">برمجة وتطوير مهندس هاني البسيوني</p>
-      </footer>
+          {/* Footer */}
+          <footer id="mainFooter" className="w-full text-center text-[10px] text-slate-500 mt-4 pt-3 border-t border-slate-200 leading-relaxed no-print" dir="rtl">
+            <span>© ٢٠٢٦ الشركة القابضة لمياه الشرب والصرف الصحي - قطاع تكنولوجيا المعلومات</span>
+            <span className="mx-2 text-slate-300">·</span>
+            <span className="font-bold text-sky-700">برمجة وتطوير مهندس هاني البسيوني</span>
+          </footer>
+        </main>
+      </div>
 
       {/* Modals */}
       {stopPumpModal && (
-        <div className="fixed inset-0 bg-black/75 flex items-center justify-center z-50 p-4" id="stopPumpModal">
-          <div className="bg-panel border border-border-custom rounded-xl p-6 w-full max-w-sm shadow-2xl">
-            <h3 className="text-base font-extrabold text-text-main mb-2">إيقاف تشغيل "{stopPumpModal.name}"</h3>
-            <textarea placeholder="ملاحظات فنية (اختياري)..." value={stopNote} onChange={(e) => setStopNote(e.target.value)} className="w-full bg-panel-alt border border-border-custom text-text-main px-3 py-2 rounded-md text-sm outline-none min-h-[80px]" />
-            <div className="flex justify-end gap-2.5 mt-4">
-              <button onClick={() => setStopPumpModal(null)} className="btn bg-panel-alt border border-border-custom text-text-main px-4 py-2 rounded-md text-xs font-bold cursor-pointer">إلغاء</button>
-              <button onClick={confirmStopPump} className="btn bg-brand-red text-[#380a0a] px-4 py-2 rounded-md text-xs font-bold cursor-pointer">تأكيد الإيقاف</button>
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-[1px] flex items-center justify-center z-50 p-4" id="stopPumpModal">
+          <div className="bg-white border border-slate-200 rounded-xl p-4 w-full max-w-sm shadow-xl">
+            <h3 className="text-sm font-extrabold text-slate-900 mb-2">إيقاف تشغيل "{stopPumpModal.name}"</h3>
+            <textarea placeholder="ملاحظات فنية (اختياري)..." value={stopNote} onChange={(e) => setStopNote(e.target.value)} className="w-full bg-slate-50 border border-slate-300 text-slate-900 px-3 py-2 rounded-lg text-xs outline-none min-h-[70px] focus:border-sky-600" />
+            <div className="flex justify-end gap-2 mt-3">
+              <button onClick={() => setStopPumpModal(null)} className="btn bg-slate-100 border border-slate-300 text-slate-700 px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer">إلغاء</button>
+              <button onClick={confirmStopPump} className="btn bg-red-600 hover:bg-red-700 text-white px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer">تأكيد الإيقاف</button>
             </div>
           </div>
         </div>
       )}
 
       {deletePumpModal && (
-        <div className="fixed inset-0 bg-black/75 flex items-center justify-center z-50 p-4" dir="rtl">
-          <div className="bg-panel border border-border-custom rounded-xl p-6 w-full max-w-sm shadow-2xl">
-            <h3 className="text-base font-extrabold text-text-main mb-2">حذف طلمبة عكرة</h3>
-            <p className="text-text-dim text-xs mb-4">هل أنت متأكد من رغبتك في حذف "{deletePumpModal.name}"؟</p>
-            <div className="flex justify-end gap-2.5">
-              <button onClick={() => setDeletePumpModal(null)} className="btn bg-panel-alt border border-border-custom text-text-main px-4 py-2 rounded-md text-xs font-bold cursor-pointer">إلغاء</button>
-              <button onClick={confirmDeletePump} className="btn bg-brand-red text-white px-4 py-2 rounded-md text-xs font-bold cursor-pointer">تأكيد الحذف</button>
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-[1px] flex items-center justify-center z-50 p-4" dir="rtl">
+          <div className="bg-white border border-slate-200 rounded-xl p-4 w-full max-w-sm shadow-xl">
+            <h3 className="text-sm font-extrabold text-slate-900 mb-1.5">حذف طلمبة عكرة</h3>
+            <p className="text-slate-600 text-xs mb-4">هل أنت متأكد من رغبتك في حذف "{deletePumpModal.name}"؟</p>
+            <div className="flex justify-end gap-2">
+              <button onClick={() => setDeletePumpModal(null)} className="btn bg-slate-100 border border-slate-300 text-slate-700 px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer">إلغاء</button>
+              <button onClick={confirmDeletePump} className="btn bg-red-600 hover:bg-red-700 text-white px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer">تأكيد الحذف</button>
             </div>
           </div>
         </div>
       )}
 
       {deleteEventModal && (
-        <div className="fixed inset-0 bg-black/75 flex items-center justify-center z-50 p-4" dir="rtl">
-          <div className="bg-panel border border-border-custom rounded-xl p-6 w-full max-w-sm shadow-2xl">
-            <h3 className="text-base font-extrabold text-text-main mb-2">حذف حدث من السجل</h3>
-            <p className="text-text-dim text-xs mb-4">هل تريد حذف هذا الحدث من السجل نهائياً؟</p>
-            <div className="flex justify-end gap-2.5">
-              <button onClick={() => setDeleteEventModal(null)} className="btn bg-panel-alt border border-border-custom text-text-main px-4 py-2 rounded-md text-xs font-bold cursor-pointer">إلغاء</button>
-              <button onClick={confirmDeleteEvent} className="btn bg-brand-red text-white px-4 py-2 rounded-md text-xs font-bold cursor-pointer">تأكيد الحذف</button>
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-[1px] flex items-center justify-center z-50 p-4" dir="rtl">
+          <div className="bg-white border border-slate-200 rounded-xl p-4 w-full max-w-sm shadow-xl">
+            <h3 className="text-sm font-extrabold text-slate-900 mb-1.5">حذف حدث من السجل</h3>
+            <p className="text-slate-600 text-xs mb-4">هل تريد حذف هذا الحدث من السجل نهائياً؟</p>
+            <div className="flex justify-end gap-2">
+              <button onClick={() => setDeleteEventModal(null)} className="btn bg-slate-100 border border-slate-300 text-slate-700 px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer">إلغاء</button>
+              <button onClick={confirmDeleteEvent} className="btn bg-red-600 hover:bg-red-700 text-white px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer">تأكيد الحذف</button>
             </div>
           </div>
         </div>
       )}
 
       {showPdfModal && (
-        <div className="fixed inset-0 bg-black/75 flex items-center justify-center z-50 p-4" dir="rtl">
-          <div className="bg-panel border border-border-custom rounded-xl p-6 w-full max-w-md shadow-2xl">
-            <h3 className="text-base font-extrabold text-text-main mb-2">تصدير الجدول كـ PDF</h3>
-            <p className="text-text-dim text-xs mb-4">تمنع المتصفحات الطباعة من داخل إطارات المعاينة المدمجة. يرجى تفعيل علامة تبويب جديدة أو حفظ كـ PDF.</p>
-            <div className="flex justify-end gap-2.5">
-              <button onClick={() => setShowPdfModal(false)} className="btn bg-panel-alt border border-border-custom text-text-main px-4 py-2 rounded-md text-xs font-bold cursor-pointer">إلغاء</button>
-              <button onClick={() => { setShowPdfModal(false); window.print(); }} className="btn bg-brand-green text-[#052912] px-5 py-2 rounded-md text-xs font-extrabold cursor-pointer">طباعة وتصدير</button>
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-[1px] flex items-center justify-center z-50 p-4" dir="rtl">
+          <div className="bg-white border border-slate-200 rounded-xl p-4 w-full max-w-md shadow-xl">
+            <h3 className="text-sm font-extrabold text-slate-900 mb-1.5">تصدير الجدول كـ PDF</h3>
+            <p className="text-slate-600 text-xs mb-4">تمنع المتصفحات الطباعة من داخل إطارات المعاينة المدمجة. يرجى تفعيل علامة تبويب جديدة أو حفظ كـ PDF.</p>
+            <div className="flex justify-end gap-2">
+              <button onClick={() => setShowPdfModal(false)} className="btn bg-slate-100 border border-slate-300 text-slate-700 px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer">إلغاء</button>
+              <button onClick={() => { setShowPdfModal(false); window.print(); }} className="btn bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-1.5 rounded-lg text-xs font-bold cursor-pointer">طباعة وتصدير</button>
             </div>
           </div>
         </div>
       )}
 
       {showAddPumpModal && (
-        <div className="fixed inset-0 bg-black/75 flex items-center justify-center z-50 p-4" dir="rtl">
-          <div className="bg-panel border border-border-custom rounded-xl p-6 w-full max-w-sm shadow-2xl">
-            <h3 className="text-base font-extrabold text-text-main mb-2">إضافة طلمبة عكرة جديدة للمحطة</h3>
-            <div className="space-y-4 mb-5 text-xs">
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-[1px] flex items-center justify-center z-50 p-4" dir="rtl">
+          <div className="bg-white border border-slate-200 rounded-xl p-4 w-full max-w-sm shadow-xl">
+            <h3 className="text-sm font-extrabold text-slate-900 mb-3">إضافة طلمبة عكرة جديدة للمحطة</h3>
+            <div className="space-y-3 mb-4 text-xs">
               <div>
-                <label className="block text-text-dim mb-1 font-bold">تحديد قسم الطلمبة العكرة:</label>
-                <select 
-                  value={newPumpCategory} 
+                <label className="block text-slate-700 mb-1 font-bold">تحديد قسم الطلمبة العكرة:</label>
+                <select
+                  value={newPumpCategory}
                   onChange={(e) => {
                     const cat = e.target.value as 'main' | 'nile_intake';
                     setNewPumpCategory(cat);
@@ -2530,32 +2674,34 @@ export default function App() {
                       setNewPumpName(`طلمبة عكرة ${count}`);
                     }
                   }}
-                  className="w-full bg-panel-alt border border-brand-cyan/40 text-text-main px-3 py-2 rounded-md text-sm outline-none font-bold"
+                  className="w-full bg-slate-50 border border-slate-300 text-slate-900 px-2.5 py-1.5 rounded-lg text-xs outline-none font-bold"
                 >
                   <option value="main">القسم الرئيسي (طلمبة عكرة عادية / رئيسية)</option>
-                  <option value="nile_intake">🌊 قسم مأخذ النيل (طلمبة عكرة مأخذ النيل)</option>
+                  <option value="nile_intake">قسم مأخذ النيل (طلمبة عكرة مأخذ النيل)</option>
                 </select>
               </div>
               <div>
-                <label className="block text-text-dim mb-1 font-bold">اسم الطلمبة العكرة:</label>
-                <input type="text" placeholder="مثال: طلمبة عكرة ٣" value={newPumpName} onChange={(e) => setNewPumpName(e.target.value)} className="w-full bg-panel-alt border border-border-custom text-text-main px-3 py-2 rounded-md text-sm outline-none" />
+                <label className="block text-slate-700 mb-1 font-bold">اسم الطلمبة العكرة:</label>
+                <input type="text" placeholder="مثال: طلمبة عكرة ٣" value={newPumpName} onChange={(e) => setNewPumpName(e.target.value)} className="w-full bg-slate-50 border border-slate-300 text-slate-900 px-2.5 py-1.5 rounded-lg text-xs outline-none" />
               </div>
-              <div>
-                <label className="block text-text-dim mb-1 font-bold">تصرف الطلمبة العكرة (لتر/ثانية):</label>
-                <input type="number" step="any" placeholder="مثال: ٢٥" value={newPumpDischarge} onChange={(e) => setNewPumpDischarge(e.target.value)} className="w-full bg-panel-alt border border-border-custom text-text-main px-3 py-2 rounded-md text-sm outline-none text-left" dir="ltr" />
-              </div>
-              <div>
-                <label className="block text-text-dim mb-1 font-bold">ضغط الطلمبة العكرة (بار):</label>
-                <input type="number" step="any" placeholder="مثال: ٤" value={newPumpPressure} onChange={(e) => setNewPumpPressure(e.target.value)} className="w-full bg-panel-alt border border-border-custom text-text-main px-3 py-2 rounded-md text-sm outline-none text-left" dir="ltr" />
-              </div>
-              <div>
-                <label className="block text-text-dim mb-1 font-bold">أمبير الطلمبة العكرة (أمبير):</label>
-                <input type="number" step="any" placeholder="مثال: ٥٠" value={newPumpAmperage} onChange={(e) => setNewPumpAmperage(e.target.value)} className="w-full bg-panel-alt border border-border-custom text-text-main px-3 py-2 rounded-md text-sm outline-none text-left" dir="ltr" />
+              <div className="grid grid-cols-3 gap-2">
+                <div>
+                  <label className="block text-slate-700 mb-1 font-bold text-[11px]">التصرف (ل/ث):</label>
+                  <input type="number" step="any" placeholder="٢٥" value={newPumpDischarge} onChange={(e) => setNewPumpDischarge(e.target.value)} className="w-full bg-slate-50 border border-slate-300 text-slate-900 px-2 py-1.5 rounded-lg text-xs outline-none text-left" dir="ltr" />
+                </div>
+                <div>
+                  <label className="block text-slate-700 mb-1 font-bold text-[11px]">الضغط (بار):</label>
+                  <input type="number" step="any" placeholder="٤" value={newPumpPressure} onChange={(e) => setNewPumpPressure(e.target.value)} className="w-full bg-slate-50 border border-slate-300 text-slate-900 px-2 py-1.5 rounded-lg text-xs outline-none text-left" dir="ltr" />
+                </div>
+                <div>
+                  <label className="block text-slate-700 mb-1 font-bold text-[11px]">الأمبير (A):</label>
+                  <input type="number" step="any" placeholder="٥٠" value={newPumpAmperage} onChange={(e) => setNewPumpAmperage(e.target.value)} className="w-full bg-slate-50 border border-slate-300 text-slate-900 px-2 py-1.5 rounded-lg text-xs outline-none text-left" dir="ltr" />
+                </div>
               </div>
             </div>
-            <div className="flex justify-end gap-2.5">
-              <button onClick={() => setShowAddPumpModal(false)} className="btn bg-panel-alt border border-border-custom text-text-main px-4 py-2 rounded-md text-xs font-bold cursor-pointer">إلغاء</button>
-              <button onClick={confirmAddPump} className="btn bg-brand-cyan text-[#0d2530] px-4 py-2 rounded-md text-xs font-bold cursor-pointer">تأكيد الإضافة</button>
+            <div className="flex justify-end gap-2">
+              <button onClick={() => setShowAddPumpModal(false)} className="btn bg-slate-100 border border-slate-300 text-slate-700 px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer">إلغاء</button>
+              <button onClick={confirmAddPump} className="btn bg-sky-700 hover:bg-sky-800 text-white px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer">تأكيد الإضافة</button>
             </div>
           </div>
         </div>
@@ -2563,24 +2709,24 @@ export default function App() {
 
       {/* Add Station Modal */}
       {showAddStationModal && (
-        <div className="fixed inset-0 bg-black/75 flex items-center justify-center z-50 p-4" dir="rtl">
-          <div className="bg-panel border border-border-custom rounded-xl p-6 w-full max-w-sm shadow-2xl">
-            <h3 className="text-base font-extrabold text-text-main mb-2">إضافة محطة جديدة</h3>
-            <div className="space-y-4 mb-5 text-xs">
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-[1px] flex items-center justify-center z-50 p-4" dir="rtl">
+          <div className="bg-white border border-slate-200 rounded-xl p-4 w-full max-w-sm shadow-xl">
+            <h3 className="text-sm font-extrabold text-slate-900 mb-2">إضافة محطة جديدة</h3>
+            <div className="space-y-3 mb-4 text-xs">
               <div>
-                <label className="block text-text-dim mb-1 font-bold">اسم المحطة الجديدة:</label>
-                <input 
-                  type="text" 
-                  placeholder="مثال: محطة مياه أكتوبر" 
-                  value={newStationName} 
-                  onChange={(e) => setNewStationName(e.target.value)} 
-                  className="w-full bg-panel-alt border border-border-custom text-text-main px-3 py-2 rounded-md text-sm outline-none" 
+                <label className="block text-slate-700 mb-1 font-bold">اسم المحطة الجديدة:</label>
+                <input
+                  type="text"
+                  placeholder="مثال: محطة مياه أكتوبر"
+                  value={newStationName}
+                  onChange={(e) => setNewStationName(e.target.value)}
+                  className="w-full bg-slate-50 border border-slate-300 text-slate-900 px-2.5 py-1.5 rounded-lg text-xs outline-none"
                 />
               </div>
             </div>
-            <div className="flex justify-end gap-2.5">
-              <button onClick={() => setShowAddStationModal(false)} className="btn bg-panel-alt border border-border-custom text-text-main px-4 py-2 rounded-md text-xs font-bold cursor-pointer">إلغاء</button>
-              <button onClick={handleAddStation} className="btn bg-brand-cyan text-[#0d2530] px-4 py-2 rounded-md text-xs font-bold cursor-pointer">تأكيد الإضافة</button>
+            <div className="flex justify-end gap-2">
+              <button onClick={() => setShowAddStationModal(false)} className="btn bg-slate-100 border border-slate-300 text-slate-700 px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer">إلغاء</button>
+              <button onClick={handleAddStation} className="btn bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer">تأكيد الإضافة</button>
             </div>
           </div>
         </div>
@@ -2588,13 +2734,13 @@ export default function App() {
 
       {/* Delete Station Confirmation Modal */}
       {showDeleteStationModal && (
-        <div className="fixed inset-0 bg-black/75 flex items-center justify-center z-50 p-4" dir="rtl">
-          <div className="bg-panel border border-border-custom rounded-xl p-6 w-full max-w-sm shadow-2xl">
-            <h3 className="text-base font-extrabold text-text-main mb-2">حذف المحطة</h3>
-            <p className="text-text-dim text-xs mb-4">هل أنت متأكد من رغبتك في حذف محطة "{showDeleteStationModal.name}" بالكامل؟ سيؤدي ذلك إلى حذف كافة بيانات التشغيل الخاصة بها.</p>
-            <div className="flex justify-end gap-2.5">
-              <button onClick={() => setShowDeleteStationModal(null)} className="btn bg-[#242a32] border border-[#3a4149] text-text-main px-4 py-2 rounded-md text-xs font-bold cursor-pointer">إلغاء</button>
-              <button onClick={() => handleDeleteStation(showDeleteStationModal)} className="btn bg-brand-red text-white px-4 py-2 rounded-md text-xs font-bold cursor-pointer">تأكيد الحذف</button>
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-[1px] flex items-center justify-center z-50 p-4" dir="rtl">
+          <div className="bg-white border border-slate-200 rounded-xl p-4 w-full max-w-sm shadow-xl">
+            <h3 className="text-sm font-extrabold text-slate-900 mb-1.5">حذف المحطة</h3>
+            <p className="text-slate-600 text-xs mb-4">هل أنت متأكد من رغبتك في حذف محطة "{showDeleteStationModal.name}" بالكامل؟ سيؤدي ذلك إلى حذف كافة بيانات التشغيل الخاصة بها.</p>
+            <div className="flex justify-end gap-2">
+              <button onClick={() => setShowDeleteStationModal(null)} className="btn bg-slate-100 border border-slate-300 text-slate-700 px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer">إلغاء</button>
+              <button onClick={() => handleDeleteStation(showDeleteStationModal)} className="btn bg-red-600 hover:bg-red-700 text-white px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer">تأكيد الحذف</button>
             </div>
           </div>
         </div>
@@ -2602,38 +2748,38 @@ export default function App() {
 
       {/* Edit Station Modal */}
       {showEditStationModal && (
-        <div className="fixed inset-0 bg-black/75 flex items-center justify-center z-50 p-4" dir="rtl">
-          <div className="bg-panel border border-border-custom rounded-xl p-6 w-full max-w-sm shadow-2xl">
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-[1px] flex items-center justify-center z-50 p-4" dir="rtl">
+          <div className="bg-white border border-slate-200 rounded-xl p-4 w-full max-w-sm shadow-xl">
             <div className="flex items-center gap-2 mb-3">
-              <Edit3 className="w-5 h-5 text-brand-cyan" />
-              <h3 className="text-base font-extrabold text-text-main">تعديل بيانات المحطة</h3>
+              <Edit3 className="w-4 h-4 text-emerald-700" />
+              <h3 className="text-sm font-extrabold text-slate-900">تعديل بيانات المحطة</h3>
             </div>
-            <div className="space-y-4 mb-5 text-xs">
+            <div className="space-y-3 mb-4 text-xs">
               <div>
-                <label className="block text-text-dim mb-1 font-bold">اسم المحطة:</label>
-                <input 
-                  type="text" 
-                  placeholder="أدخل اسم المحطة الجديد..." 
-                  value={editStationName} 
-                  onChange={(e) => setEditStationName(e.target.value)} 
-                  className="w-full bg-panel-alt border border-border-custom text-text-main px-3 py-2 rounded-md text-sm outline-none focus:border-brand-cyan" 
+                <label className="block text-slate-700 mb-1 font-bold">اسم المحطة:</label>
+                <input
+                  type="text"
+                  placeholder="أدخل اسم المحطة الجديد..."
+                  value={editStationName}
+                  onChange={(e) => setEditStationName(e.target.value)}
+                  className="w-full bg-slate-50 border border-slate-300 text-slate-900 px-2.5 py-1.5 rounded-lg text-xs outline-none focus:border-emerald-600"
                 />
               </div>
               <div>
-                <label className="block text-text-dim mb-1 font-bold">اسم مدير المحطة:</label>
-                <input 
-                  type="text" 
-                  placeholder="أدخل اسم المدير..." 
-                  value={editStationOperator} 
-                  onChange={(e) => setEditStationOperator(e.target.value)} 
-                  className="w-full bg-panel-alt border border-border-custom text-text-main px-3 py-2 rounded-md text-sm outline-none focus:border-brand-cyan" 
+                <label className="block text-slate-700 mb-1 font-bold">اسم مدير المحطة:</label>
+                <input
+                  type="text"
+                  placeholder="أدخل اسم المدير..."
+                  value={editStationOperator}
+                  onChange={(e) => setEditStationOperator(e.target.value)}
+                  className="w-full bg-slate-50 border border-slate-300 text-slate-900 px-2.5 py-1.5 rounded-lg text-xs outline-none focus:border-emerald-600"
                 />
               </div>
             </div>
-            <div className="flex justify-end gap-2.5">
-              <button onClick={() => setShowEditStationModal(null)} className="btn bg-panel-alt border border-border-custom text-text-main px-4 py-2 rounded-md text-xs font-bold cursor-pointer">إلغاء</button>
-              <button onClick={handleSaveStationEdit} className="btn bg-brand-cyan text-[#0d2530] px-4 py-2 rounded-md text-xs font-bold cursor-pointer flex items-center gap-1.5">
-                <Check className="w-4 h-4" />
+            <div className="flex justify-end gap-2">
+              <button onClick={() => setShowEditStationModal(null)} className="btn bg-slate-100 border border-slate-300 text-slate-700 px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer">إلغاء</button>
+              <button onClick={handleSaveStationEdit} className="btn bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer flex items-center gap-1.5">
+                <Check className="w-3.5 h-3.5" />
                 حفظ التعديلات
               </button>
             </div>
@@ -2643,41 +2789,41 @@ export default function App() {
 
       {/* Emergency Station Shutdown Modal */}
       {showShutdownModal && (
-        <div className="fixed inset-0 bg-black/80 flex items-center justify-center z-50 p-4" dir="rtl">
-          <div className="bg-panel border border-red-500/35 rounded-2xl p-6 w-full max-w-md shadow-2xl animate-in fade-in zoom-in duration-200">
-            <div className="flex items-center gap-3 text-red-400 mb-4">
-              <AlertTriangle className="w-6 h-6 animate-pulse" />
-              <h3 className="text-base font-black text-text-main">تأكيد إيقاف المحطة بالكامل تلقائياً</h3>
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-[1px] flex items-center justify-center z-50 p-4" dir="rtl">
+          <div className="bg-white border border-red-200 rounded-xl p-5 w-full max-w-md shadow-xl">
+            <div className="flex items-center gap-2 text-red-700 mb-3">
+              <AlertTriangle className="w-5 h-5" />
+              <h3 className="text-sm font-extrabold text-slate-900">تأكيد إيقاف المحطة بالكامل تلقائياً</h3>
             </div>
-            
-            <p className="text-text-dim text-xs mb-4 leading-relaxed">
-              تنبيه: سيؤدي هذا الإجراء إلى إيقاف تشغيل <strong>جميع المعدات قيد العمل حالياً بالمحطة دفعة واحدة</strong>، بما في ذلك الطلمبات العكرة، طلمبات المرشحة، طلمبات الغسيل والبلاورات، طلمبات البوستر، وأجهزة حقن الكلور. سيتم حساب وتسجيل فترات التشغيل بدقة وتسجيل الأحداث بشكل تلقائي في السجل.
+
+            <p className="text-slate-600 text-xs mb-3 leading-relaxed">
+              تنبيه: سيؤدي هذا الإجراء إلى إيقاف تشغيل <strong>جميع المعدات قيد العمل حالياً بالمحطة دفعة واحدة</strong>، بما في ذلك الطلمبات العكرة، طلمبات المرشحة، طلمبات الغسيل والبلاورات، طلمبات البوستر، وأجهزة حقن الكلور.
             </p>
 
-            <div className="mb-5">
-              <label className="block text-xs font-bold text-text-main mb-2">يرجى تحديد سبب الإيقاف الكامل للمحطة:</label>
-              <div className="space-y-2">
+            <div className="mb-4">
+              <label className="block text-xs font-bold text-slate-800 mb-1.5">يرجى تحديد سبب الإيقاف الكامل للمحطة:</label>
+              <div className="space-y-1.5">
                 {[
                   { id: 'power_outage', label: 'انقطاع التيار الكهربائي' },
                   { id: 'canal_cleaning', label: 'التطهير في الترعة (المجرى المائي)' },
                   { id: 'network_maintenance', label: 'صيانة بالشبكات الخارجية' },
                   { id: 'internal_maintenance', label: 'صيانة داخلية بالمحطة' }
                 ].map((reason) => (
-                  <label 
-                    key={reason.id} 
-                    className={`flex items-center gap-3 p-3 rounded-xl border transition-all cursor-pointer ${
-                      shutdownReason === reason.id 
-                        ? 'bg-red-500/10 border-red-500/50 text-red-200 font-bold' 
-                        : 'bg-panel-alt border-border-custom hover:bg-[#1a2332] text-text-dim'
+                  <label
+                    key={reason.id}
+                    className={`flex items-center gap-2.5 p-2.5 rounded-lg border transition-colors cursor-pointer ${
+                      shutdownReason === reason.id
+                        ? 'bg-red-50 border-red-300 text-red-900 font-bold'
+                        : 'bg-slate-50 border-slate-200 hover:bg-slate-100 text-slate-700'
                     }`}
                   >
-                    <input 
-                      type="radio" 
-                      name="shutdown_reason" 
-                      value={reason.id} 
+                    <input
+                      type="radio"
+                      name="shutdown_reason"
+                      value={reason.id}
                       checked={shutdownReason === reason.id}
                       onChange={() => setShutdownReason(reason.id)}
-                      className="accent-red-500 cursor-pointer w-4 h-4"
+                      className="accent-red-600 cursor-pointer w-3.5 h-3.5"
                     />
                     <span className="text-xs">{reason.label}</span>
                   </label>
@@ -2685,26 +2831,26 @@ export default function App() {
               </div>
             </div>
 
-            <div className="flex justify-end gap-2.5">
-              <button 
+            <div className="flex justify-end gap-2">
+              <button
                 type="button"
-                onClick={() => setShowShutdownModal(false)} 
-                className="btn bg-panel-alt border border-border-custom text-text-main px-4 py-2.5 rounded-xl text-xs font-bold cursor-pointer"
+                onClick={() => setShowShutdownModal(false)}
+                className="btn bg-slate-100 border border-slate-300 text-slate-700 px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer"
               >
                 إلغاء وتراجع
               </button>
-              <button 
+              <button
                 type="button"
                 disabled={!shutdownReason}
-                onClick={() => handleShutdownEntireStation(shutdownReason)} 
-                className={`btn px-5 py-2.5 rounded-xl text-xs font-black flex items-center gap-1.5 transition-all ${
-                  shutdownReason 
-                    ? 'bg-red-600 hover:bg-red-500 text-white cursor-pointer shadow-lg hover:shadow-red-900/40' 
-                    : 'bg-red-950/20 text-red-500/40 border border-red-500/10 cursor-not-allowed'
+                onClick={() => handleShutdownEntireStation(shutdownReason)}
+                className={`btn px-4 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-colors ${
+                  shutdownReason
+                    ? 'bg-red-600 hover:bg-red-700 text-white cursor-pointer'
+                    : 'bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed'
                 }`}
               >
                 <Power className="w-3.5 h-3.5" />
-                تأكيد الإيقاف التلقائي الشامل
+                تأكيد الإيقاف الشامل
               </button>
             </div>
           </div>
@@ -2713,15 +2859,17 @@ export default function App() {
 
       {/* Shutdown Action Loading overlay */}
       {shutdownLoading && (
-        <div className="fixed inset-0 bg-black/85 flex flex-col items-center justify-center z-50 p-4" dir="rtl">
-          <div className="relative mb-6">
-            <div className="w-16 h-16 rounded-full border-4 border-red-500/20 border-t-red-600 animate-spin"></div>
-            <div className="absolute inset-0 flex items-center justify-center">
-              <Power className="w-6 h-6 text-red-500 animate-pulse" />
+        <div className="fixed inset-0 bg-slate-900/70 backdrop-blur-[1px] flex flex-col items-center justify-center z-50 p-4" dir="rtl">
+          <div className="bg-white border border-slate-200 rounded-xl p-6 max-w-xs w-full text-center shadow-xl">
+            <div className="relative mb-4 mx-auto w-12 h-12">
+              <div className="w-12 h-12 rounded-full border-4 border-red-100 border-t-red-600 animate-spin"></div>
+              <div className="absolute inset-0 flex items-center justify-center">
+                <Power className="w-5 h-5 text-red-600" />
+              </div>
             </div>
+            <h3 className="text-xs font-extrabold text-slate-900 leading-relaxed">{shutdownLoadingText}</h3>
+            <p className="text-[10px] text-slate-500 mt-1.5">يرجى الانتظار، يتم الآن مزامنة وتحديث حالة جميع معدات المحطة...</p>
           </div>
-          <h3 className="text-sm font-black text-text-main text-center max-w-xs leading-relaxed">{shutdownLoadingText}</h3>
-          <p className="text-[10px] text-text-dim mt-2 text-center">يرجى الانتظار، يتم الآن مزامنة وتحديث حالة جميع معدات المحطة بدقة وسرعة...</p>
         </div>
       )}
     </div>

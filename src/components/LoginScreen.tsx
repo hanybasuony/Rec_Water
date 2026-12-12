@@ -1,13 +1,11 @@
 import React, { useState, useEffect } from 'react';
-import { 
-  Shield, 
-  User, 
-  Key, 
-  MapPin, 
-  Settings, 
-  Lock, 
-  Check, 
-  ChevronDown 
+import {
+  Shield,
+  User,
+  MapPin,
+  Lock,
+  Check,
+  ChevronDown
 } from 'lucide-react';
 import { Station, AppUser } from '../types';
 
@@ -37,7 +35,6 @@ export function LoginScreen({
   const [selectedUser, setSelectedUser] = useState<AppUser | null>(null);
   const [manualMode, setManualMode] = useState<boolean>(false);
 
-  // Automatically select the default admin or first user when station or users update
   useEffect(() => {
     const defAdmin = users.find(u => u.id === 'default-admin');
     if (defAdmin) {
@@ -58,7 +55,7 @@ export function LoginScreen({
     setErrorMessage('');
 
     const cleanUsername = adminUsername.trim().toLowerCase();
-    const foundUser = users.find(u => 
+    const foundUser = users.find(u =>
       u.username.toLowerCase() === cleanUsername &&
       (u.role === 'admin' || u.stationId === selectedStationId)
     );
@@ -82,59 +79,51 @@ export function LoginScreen({
   const activeStation = stations.find(s => s.id === selectedStationId) || stations[0];
 
   return (
-    <div className="min-h-screen bg-[#0d1216] text-text-main flex flex-col justify-between p-4 md:p-8" dir="rtl">
-      {/* Decorative background gradients */}
-      <div className="fixed inset-0 overflow-hidden pointer-events-none select-none z-0">
-        <div className="absolute top-[-10%] left-[-10%] w-[50%] h-[50%] rounded-full bg-brand-cyan/5 blur-[120px]"></div>
-        <div className="absolute bottom-[-15%] right-[-10%] w-[60%] h-[60%] rounded-full bg-brand-amber/5 blur-[150px]"></div>
-      </div>
-
-      {/* Top logo & corporate header */}
-      <header className="w-full max-w-lg mx-auto flex items-center justify-between z-10 py-2">
+    <div className="min-h-screen bg-slate-100 text-slate-900 flex flex-col justify-between p-4 md:p-6" dir="rtl">
+      {/* Top corporate header */}
+      <header className="w-full max-w-md mx-auto flex items-center justify-center py-2">
         <div className="flex items-center gap-3">
-          <div className="w-[48px] h-[48px] rounded-full overflow-hidden bg-panel/30 border border-brand-cyan/30 p-0.5 flex items-center justify-center shadow-lg">
-            <img src={logoUrl} alt="Logo" className="w-full h-full object-cover rounded-full" referrerPolicy="no-referrer" />
+          <div className="w-11 h-11 rounded-full overflow-hidden bg-white border border-slate-300 p-0.5 flex items-center justify-center shadow-sm shrink-0">
+            <img src={logoUrl} alt="الشعار" className="w-full h-full object-cover rounded-full" referrerPolicy="no-referrer" />
           </div>
           <div className="text-right">
-            <span className="text-[10px] font-black text-brand-cyan tracking-wider block uppercase">الشركة القابضة لمياه الشرب والصرف الصحي</span>
-            <span className="text-[12px] font-extrabold text-text-dim block">منظومة المراقبة والتشغيل الرقمية</span>
+            <span className="text-[11px] font-bold text-sky-700 block leading-tight">الشركة القابضة لمياه الشرب والصرف الصحي</span>
+            <span className="text-xs font-semibold text-slate-600 block">منظومة المراقبة والتشغيل الرقمية</span>
           </div>
         </div>
       </header>
 
       {/* Main Login Card */}
-      <main className="w-full max-w-md mx-auto my-auto z-10 py-6">
-        <div className="bg-panel border border-border-custom rounded-2xl p-6 md:p-8 shadow-2xl relative overflow-hidden">
-          <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-brand-cyan via-indigo-500 to-brand-amber"></div>
-
-          <div className="text-center mb-6">
-            <h1 className="text-xl font-black text-text-main">بوابة تسجيل الدخول</h1>
-            <p className="text-text-dim text-xs mt-1.5 leading-relaxed">
+      <main className="w-full max-w-md mx-auto my-auto py-4">
+        <div className="bg-white border border-slate-200 rounded-xl p-5 md:p-6 shadow-sm relative overflow-hidden">
+          <div className="text-center mb-5 pb-3 border-b border-slate-100">
+            <h1 className="text-lg font-extrabold text-slate-900">بوابة تسجيل الدخول</h1>
+            <p className="text-slate-500 text-xs mt-1 leading-relaxed">
               يرجى اختيار المحطة ومستوى الصلاحية للولوج إلى لوحة التحكم والمؤشرات.
             </p>
           </div>
 
-          <form onSubmit={handleSubmit} className="space-y-5">
+          <form onSubmit={handleSubmit} className="space-y-3.5">
             {/* 1. Station Selector */}
-            <div className="space-y-1.5 relative">
-              <label className="text-xs font-bold text-text-dim flex items-center gap-1.5">
-                <MapPin className="w-3.5 h-3.5 text-brand-cyan" /> المحطة المستهدفة بالتشغيل
+            <div className="space-y-1 relative">
+              <label className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
+                <MapPin className="w-3.5 h-3.5 text-emerald-600" /> المحطة المستهدفة بالتشغيل
               </label>
-              
+
               <button
                 type="button"
                 onClick={() => setShowStationDropdown(!showStationDropdown)}
-                className="w-full bg-panel-alt border border-border-custom text-text-main px-4 py-3 rounded-xl text-sm outline-none flex items-center justify-between font-bold cursor-pointer hover:border-brand-cyan/60 transition-colors"
+                className="w-full bg-slate-50 border border-slate-300 text-slate-900 px-3 py-2 rounded-lg text-xs outline-none flex items-center justify-between font-bold cursor-pointer hover:border-emerald-500 transition-colors"
               >
-                <span className="flex items-center gap-2">
-                  <span className="text-brand-cyan">📍</span>
+                <span className="flex items-center gap-2 truncate">
+                  <span className="w-2 h-2 rounded-full bg-emerald-600 shrink-0"></span>
                   {activeStation?.name || 'جاري تحميل المحطة...'}
                 </span>
-                <ChevronDown className={`w-4 h-4 text-text-dim transition-transform duration-200 ${showStationDropdown ? 'rotate-180' : ''}`} />
+                <ChevronDown className={`w-4 h-4 text-slate-500 transition-transform duration-200 shrink-0 ${showStationDropdown ? 'rotate-180' : ''}`} />
               </button>
 
               {showStationDropdown && (
-                <div className="absolute left-0 right-0 top-full mt-1.5 bg-[#1a2027] border border-border-custom rounded-xl shadow-2xl z-50 overflow-hidden py-1 max-h-[180px] overflow-y-auto">
+                <div className="absolute left-0 right-0 top-full mt-1 bg-white border border-slate-200 rounded-lg shadow-lg z-50 overflow-hidden py-1 max-h-[180px] overflow-y-auto">
                   {stations.map(st => (
                     <button
                       key={st.id}
@@ -144,14 +133,14 @@ export function LoginScreen({
                         localStorage.setItem('selectedStationId', st.id);
                         setShowStationDropdown(false);
                       }}
-                      className={`w-full px-4 py-3 text-right flex items-center justify-between text-xs transition-colors cursor-pointer ${
-                        selectedStationId === st.id 
-                          ? 'bg-brand-cyan/10 text-brand-cyan font-bold' 
-                          : 'text-text-main hover:bg-[#232a33]'
+                      className={`w-full px-3 py-2 text-right flex items-center justify-between text-xs transition-colors cursor-pointer ${
+                        selectedStationId === st.id
+                          ? 'bg-emerald-50 text-emerald-800 font-bold'
+                          : 'text-slate-700 hover:bg-slate-50'
                       }`}
                     >
-                      <span className="font-bold">{st.name}</span>
-                      {selectedStationId === st.id && <Check className="w-4 h-4 text-brand-cyan" />}
+                      <span className="font-semibold">{st.name}</span>
+                      {selectedStationId === st.id && <Check className="w-3.5 h-3.5 text-emerald-600" />}
                     </button>
                   ))}
                 </div>
@@ -159,10 +148,10 @@ export function LoginScreen({
             </div>
 
             {/* 2. Credentials / User Selector */}
-            <div className="space-y-1.5 relative">
+            <div className="space-y-1 relative">
               <div className="flex justify-between items-center">
-                <label className="text-xs font-bold text-text-dim flex items-center gap-1.5">
-                  <User className="w-3.5 h-3.5 text-brand-amber" /> {manualMode ? 'اسم المستخدم (كتابة يدوية)' : 'اسم المستخدم (اختر من القائمة)'}
+                <label className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
+                  <User className="w-3.5 h-3.5 text-sky-600" /> {manualMode ? 'اسم المستخدم (كتابة يدوية)' : 'اسم المستخدم (اختر من القائمة)'}
                 </label>
                 <button
                   type="button"
@@ -182,9 +171,9 @@ export function LoginScreen({
                       }
                     }
                   }}
-                  className="text-[10px] text-brand-cyan hover:underline font-bold transition-colors cursor-pointer"
+                  className="text-[11px] text-sky-700 hover:underline font-bold transition-colors cursor-pointer"
                 >
-                  {manualMode ? '⚙️ اختيار من القائمة' : '✏️ إدخال يدوي'}
+                  {manualMode ? 'اختيار من القائمة' : 'إدخال يدوي'}
                 </button>
               </div>
 
@@ -193,23 +182,20 @@ export function LoginScreen({
                   <button
                     type="button"
                     onClick={() => setShowUserDropdown(!showUserDropdown)}
-                    className="w-full bg-panel-alt border border-border-custom text-text-main px-4 py-3 rounded-xl text-sm outline-none flex items-center justify-between font-bold cursor-pointer hover:border-brand-cyan/60 transition-colors"
+                    className="w-full bg-slate-50 border border-slate-300 text-slate-900 px-3 py-2 rounded-lg text-xs outline-none flex items-center justify-between font-bold cursor-pointer hover:border-sky-500 transition-colors"
                   >
-                    <span className="flex items-center gap-2">
-                      <span className="text-brand-amber">
-                        {selectedUser?.role === 'admin' ? '🔑' : '👤'}
-                      </span>
+                    <span className="flex items-center gap-2 truncate">
                       <span>
-                        {selectedUser 
-                          ? `${selectedUser.name} (${selectedUser.username})` 
+                        {selectedUser
+                          ? `${selectedUser.name} (${selectedUser.username})`
                           : 'اختر الحساب المستهدف...'}
                       </span>
                     </span>
-                    <ChevronDown className={`w-4 h-4 text-text-dim transition-transform duration-200 ${showUserDropdown ? 'rotate-180' : ''}`} />
+                    <ChevronDown className={`w-4 h-4 text-slate-500 transition-transform duration-200 shrink-0 ${showUserDropdown ? 'rotate-180' : ''}`} />
                   </button>
 
                   {showUserDropdown && (
-                    <div className="absolute left-0 right-0 top-full mt-1.5 bg-[#1a2027] border border-border-custom rounded-xl shadow-2xl z-50 overflow-hidden py-1 max-h-[180px] overflow-y-auto">
+                    <div className="absolute left-0 right-0 top-full mt-1 bg-white border border-slate-200 rounded-lg shadow-lg z-50 overflow-hidden py-1 max-h-[180px] overflow-y-auto">
                       {users.map(u => (
                         <button
                           key={u.id}
@@ -219,21 +205,18 @@ export function LoginScreen({
                             setAdminUsername(u.username);
                             setShowUserDropdown(false);
                           }}
-                          className={`w-full px-4 py-3 text-right flex items-center justify-between text-xs transition-colors cursor-pointer ${
-                            selectedUser?.id === u.id 
-                              ? 'bg-brand-amber/10 text-brand-amber font-bold' 
-                              : 'text-text-main hover:bg-[#232a33]'
+                          className={`w-full px-3 py-2 text-right flex items-center justify-between text-xs transition-colors cursor-pointer ${
+                            selectedUser?.id === u.id
+                              ? 'bg-sky-50 text-sky-800 font-bold'
+                              : 'text-slate-700 hover:bg-slate-50'
                           }`}
                         >
-                          <span className="flex items-center gap-2">
-                            <span>{u.role === 'admin' ? '🔑' : '👤'}</span>
-                            <span className="font-bold">{u.name} ({u.username})</span>
-                          </span>
-                          {selectedUser?.id === u.id && <Check className="w-4 h-4 text-brand-amber" />}
+                          <span className="font-semibold">{u.name} ({u.username})</span>
+                          {selectedUser?.id === u.id && <Check className="w-3.5 h-3.5 text-sky-600" />}
                         </button>
                       ))}
                       {users.length === 0 && (
-                        <div className="px-4 py-3 text-text-dim text-xs text-center">لا توجد حسابات مسجلة للمحطة الحالية</div>
+                        <div className="px-3 py-2 text-slate-500 text-xs text-center">لا توجد حسابات مسجلة للمحطة الحالية</div>
                       )}
                     </div>
                   )}
@@ -245,16 +228,16 @@ export function LoginScreen({
                   onChange={(e) => setAdminUsername(e.target.value)}
                   placeholder="مثال: admin أو operator_station"
                   required
-                  className="w-full bg-panel-alt border border-border-custom text-text-main px-4 py-3 rounded-xl text-sm outline-none focus:border-brand-cyan/60 font-mono text-left font-bold"
+                  className="w-full bg-slate-50 border border-slate-300 text-slate-900 px-3 py-2 rounded-lg text-xs outline-none focus:border-sky-600 font-mono text-left font-bold"
                   dir="ltr"
                 />
               )}
             </div>
 
             {/* Password input */}
-            <div className="space-y-1.5">
-              <label className="text-xs font-bold text-text-dim flex items-center gap-1.5">
-                <Lock className="w-3.5 h-3.5 text-brand-green" /> كلمة المرور / رمز المرور الرقمي (PIN)
+            <div className="space-y-1">
+              <label className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
+                <Lock className="w-3.5 h-3.5 text-emerald-600" /> كلمة المرور / رمز المرور الرقمي (PIN)
               </label>
               <input
                 type="password"
@@ -262,29 +245,26 @@ export function LoginScreen({
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="أدخل كلمة المرور"
                 required
-                className="w-full bg-panel-alt border border-border-custom text-text-main px-4 py-3 rounded-xl text-sm outline-none focus:border-brand-cyan/60 font-mono text-center tracking-widest font-black"
+                className="w-full bg-slate-50 border border-slate-300 text-slate-900 px-3 py-2 rounded-lg text-xs outline-none focus:border-sky-600 font-mono text-center tracking-widest font-bold"
               />
             </div>
 
             {/* Submit Button */}
             <button
               type="submit"
-              className="w-full bg-gradient-to-l from-brand-cyan to-indigo-600 text-[#0d2530] font-black text-sm py-3 px-4 rounded-xl shadow-lg shadow-brand-cyan/10 hover:brightness-110 active:scale-[0.99] transition-all flex items-center justify-center gap-2 cursor-pointer mt-2"
+              className="w-full bg-sky-700 hover:bg-sky-800 text-white font-bold text-xs py-2.5 px-4 rounded-lg shadow-sm transition-colors flex items-center justify-center gap-2 cursor-pointer mt-2"
             >
               <Shield className="w-4 h-4 shrink-0" />
               تسجيل الدخول للمنظومة
             </button>
           </form>
         </div>
-
-        {/* Demo credentials hidden as per user request */}
       </main>
 
-      {/* Footer corporate logo and labels */}
-      <footer className="w-full text-center text-[10px] text-text-dim mt-4 z-10 leading-loose">
+      {/* Footer corporate labels */}
+      <footer className="w-full text-center text-[11px] text-slate-500 py-2 leading-relaxed">
         <p>© ٢٠٢٦ الشركة القابضة لمياه الشرب والصرف الصحي - قطاع تكنولوجيا المعلومات</p>
-        <p>التطوير التقني والتشغيلي الموحد للمحطات والشبكات الرقمية</p>
-        <p className="font-bold text-brand-cyan mt-1">برمجة وتطوير مهندس هاني البسيوني</p>
+        <p className="font-bold text-sky-700 mt-0.5">برمجة وتطوير مهندس هاني البسيوني</p>
       </footer>
     </div>
   );

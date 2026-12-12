@@ -1,47 +1,59 @@
-@import url('https://fonts.googleapis.com/css2?family=Rubik:ital,wght@0,300..900;1,300..900&family=IBM+Plex+Mono:wght@500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800;900&family=IBM+Plex+Mono:wght@500;600;700&display=swap');
 @import "tailwindcss";
 
 @theme {
-  --font-sans: "Rubik", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Cairo", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
 
-  --color-bg: #1b1f24;
-  --color-bg-alt: #15181c;
-  --color-panel: #242a32;
-  --color-panel-alt: #2c333c;
-  --color-border-custom: #3a4149;
-  --color-text-main: #eef1f4;
-  --color-text-dim: #9aa5b1;
-  --color-brand-cyan: #4fb0d9;
-  --color-brand-green: #52c17a;
-  --color-brand-amber: #e3a13d;
-  --color-brand-red: #de5555;
-  --color-brand-blue: #5b8def;
+  --color-bg: #f1f5f9;
+  --color-bg-alt: #e2e8f0;
+  --color-panel: #ffffff;
+  --color-panel-alt: #f8fafc;
+  --color-border-custom: #cbd5e1;
+  --color-text-main: #0f172a;
+  --color-text-dim: #475569;
+  --color-brand-cyan: #0284c7;
+  --color-brand-green: #059669;
+  --color-brand-amber: #d97706;
+  --color-brand-red: #dc2626;
+  --color-brand-blue: #2563eb;
 }
 
-body {
-  background: #1b1f24;
-  background-image:
-    radial-gradient(circle at 10% 0%, rgba(79, 176, 217, 0.06), transparent 40%),
-    radial-gradient(circle at 90% 100%, rgba(227, 161, 61, 0.05), transparent 40%);
-  color: #eef1f4;
-  min-height: 100vh;
+@layer base {
+  html {
+    font-size: 14px;
+    font-family: "Cairo", ui-sans-serif, system-ui, sans-serif;
+  }
+
+  body {
+    background-color: #f1f5f9;
+    color: #0f172a;
+    min-height: 100vh;
+    font-family: "Cairo", ui-sans-serif, system-ui, sans-serif;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .tabular-nums,
+  table,
+  input[type="number"] {
+    font-variant-numeric: tabular-nums;
+  }
 }
 
-/* Custom Webkit scrollbars for retro-industrial vibe */
-::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
+/* Hide Visual Scrollbars Across Entire App While Preserving Scroll Functionality */
+html,
+body,
+*,
+*::before,
+*::after {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
 }
-::-webkit-scrollbar-track {
-  background: #15181c;
-}
-::-webkit-scrollbar-thumb {
-  background: #3a4149;
-  border-radius: 4px;
-}
-::-webkit-scrollbar-thumb:hover {
-  background: #4fb0d9;
+
+*::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
 }
 
 /* Printing and PDF Export Styles */
@@ -59,7 +71,7 @@ body {
     margin: 0 !important;
     width: 100% !important;
     height: auto !important;
-    font-family: "Rubik", "Tajawal", "Arial", sans-serif !important;
+    font-family: "Cairo", "Arial", sans-serif !important;
     -webkit-print-color-adjust: exact !important;
     print-color-adjust: exact !important;
   }
@@ -123,42 +135,38 @@ body {
   }
 
   thead {
-    display: table-header-group !important; /* Repeats table header row on new pages! */
+    display: table-header-group !important;
   }
 
   th, td {
-    border: 1px solid #cbd5e1 !important; /* Elegant soft grey border instead of crude black borders */
+    border: 1px solid #cbd5e1 !important;
     color: #0f172a !important;
     background: #ffffff !important;
     font-size: 8.5px !important;
-    padding: 4.5px 4px !important;
+    padding: 4px 3.5px !important;
     height: auto !important;
     line-height: 1.25 !important;
   }
 
-  /* Header row style for neat presentation */
   thead tr th,
   thead th {
-    background-color: #f1f5f9 !important; /* Soft slate gray */
+    background-color: #f1f5f9 !important;
     color: #0f172a !important;
     font-weight: 800 !important;
     border: 1px solid #94a3b8 !important;
     font-size: 9px !important;
   }
 
-  /* Sticky columns should not remain sticky or overlay on print */
   .sticky {
     position: static !important;
     background: transparent !important;
   }
 
-  /* Highlight running hours in PDF/Print */
   .print-active-pump {
-    background-color: #f0fdf4 !important; /* Soft light green */
+    background-color: #f0fdf4 !important;
     border: 1px solid #bbf7d0 !important;
   }
-  
-  /* Text span inside cells should be perfectly centered and bold */
+
   .print\:block {
     display: block !important;
     text-align: center !important;
@@ -170,7 +178,6 @@ body {
     display: none !important;
   }
 
-  /* Page break utilities */
   .page-break {
     page-break-before: always !important;
     break-before: page !important;
@@ -181,7 +188,6 @@ body {
     break-inside: avoid !important;
   }
 
-  /* Force grid layouts and flex direction on print (fixes mobile-responsive fallback bugs) */
   .print-flex-row {
     display: flex !important;
     flex-direction: row !important;
@@ -218,20 +224,18 @@ body {
     width: 100% !important;
   }
 
-  /* Overrides for panel cards to be crisp white-slate on printed media */
-  .bg-panel, 
-  .bg-panel-alt, 
+  .bg-panel,
+  .bg-panel-alt,
   .bg-panel-alt\/20,
   .bg-panel-alt\/30,
   .bg-panel-alt\/50,
   .bg-gradient-to-br {
-    background: #f8fafc !important; /* Soft Slate-50 background */
+    background: #f8fafc !important;
     background-image: none !important;
     box-shadow: none !important;
     border: 1px solid #cbd5e1 !important;
   }
 
-  /* High-contrast and elegant slate text */
   .text-text-main, h1, h2, h3, h4, h5, h6, p, span, strong, div, td, th {
     color: #0f172a !important;
   }
@@ -240,13 +244,11 @@ body {
     color: #475569 !important;
   }
 
-  /* Custom high-contrast brand colors for printable texts */
   .text-brand-cyan, .print-text-cyan { color: #0284c7 !important; }
   .text-brand-green, .print-text-green { color: #15803d !important; }
   .text-brand-amber, .print-text-amber { color: #b45309 !important; }
   .text-brand-red, .print-text-red { color: #b91c1c !important; }
 
-  /* Ensure background graphics print correctly */
   * {
     -webkit-print-color-adjust: exact !important;
     print-color-adjust: exact !important;
@@ -262,13 +264,14 @@ body.exporting-pdf-mode {
 
 body.exporting-pdf-mode #appRoot {
   max-width: 100% !important;
-  width: 1120px !important; /* Perfect standard width for A4 Landscape render */
+  width: 1120px !important;
   padding: 16px !important;
   margin: 0 auto !important;
   background: #ffffff !important;
 }
 
 body.exporting-pdf-mode #mainHeader,
+body.exporting-pdf-mode #mainSidebar,
 body.exporting-pdf-mode #errorBanner,
 body.exporting-pdf-mode #actionRow,
 body.exporting-pdf-mode #pumpsGridSection,
@@ -313,13 +316,13 @@ body.exporting-pdf-mode table {
   color: #0f172a !important;
 }
 
-body.exporting-pdf-mode th, 
+body.exporting-pdf-mode th,
 body.exporting-pdf-mode td {
   border: 1px solid #cbd5e1 !important;
   color: #0f172a !important;
   background: #ffffff !important;
   font-size: 8.5px !important;
-  padding: 4.5px 4px !important;
+  padding: 4px 3.5px !important;
   height: auto !important;
   line-height: 1.25 !important;
 }
@@ -354,7 +357,6 @@ body.exporting-pdf-mode .print\:hidden {
   display: none !important;
 }
 
-/* Force layouts on export mode */
 body.exporting-pdf-mode .print-flex-row {
   display: flex !important;
   flex-direction: row !important;
@@ -391,8 +393,8 @@ body.exporting-pdf-mode .print-grid-cols-2 {
   width: 100% !important;
 }
 
-body.exporting-pdf-mode .bg-panel, 
-body.exporting-pdf-mode .bg-panel-alt, 
+body.exporting-pdf-mode .bg-panel,
+body.exporting-pdf-mode .bg-panel-alt,
 body.exporting-pdf-mode .bg-panel-alt\/20,
 body.exporting-pdf-mode .bg-panel-alt\/30,
 body.exporting-pdf-mode .bg-panel-alt\/50,
@@ -422,24 +424,24 @@ body.exporting-pdf-mode .text-text-dim {
   color: #475569 !important;
 }
 
-body.exporting-pdf-mode .text-brand-cyan, 
-body.exporting-pdf-mode .print-text-cyan { 
-  color: #0284c7 !important; 
+body.exporting-pdf-mode .text-brand-cyan,
+body.exporting-pdf-mode .print-text-cyan {
+  color: #0284c7 !important;
 }
 
-body.exporting-pdf-mode .text-brand-green, 
-body.exporting-pdf-mode .print-text-green { 
-  color: #15803d !important; 
+body.exporting-pdf-mode .text-brand-green,
+body.exporting-pdf-mode .print-text-green {
+  color: #15803d !important;
 }
 
-body.exporting-pdf-mode .text-brand-amber, 
-body.exporting-pdf-mode .print-text-amber { 
-  color: #b45309 !important; 
+body.exporting-pdf-mode .text-brand-amber,
+body.exporting-pdf-mode .print-text-amber {
+  color: #b45309 !important;
 }
 
-body.exporting-pdf-mode .text-brand-red, 
-body.exporting-pdf-mode .print-text-red { 
-  color: #b91c1c !important; 
+body.exporting-pdf-mode .text-brand-red,
+body.exporting-pdf-mode .print-text-red {
+  color: #b91c1c !important;
 }
 
 body.exporting-pdf-mode * {

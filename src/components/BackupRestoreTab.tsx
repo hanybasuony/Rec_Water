@@ -299,49 +299,47 @@ export function BackupRestoreTab({ selectedStationId, stations, currentUser, onR
   };
 
   return (
-    <div className="space-y-8 animate-fadeIn text-right" dir="rtl">
+    <div className="space-y-3 text-right" dir="rtl">
       
-      {/* Header Cards */}
-      <div className="bg-[#0b1017] border border-border-custom/50 rounded-2xl p-6 shadow-2xl flex flex-col md:flex-row md:items-center justify-between gap-6">
-        <div className="space-y-2">
-          <div className="flex items-center gap-3">
-            <div className="p-2.5 rounded-xl bg-brand-cyan/10 border border-brand-cyan/25 text-brand-cyan">
-              <Database className="w-6 h-6 animate-pulse" />
-            </div>
-            <div>
-              <h2 className="text-xl font-black text-text-main">النسخ الاحتياطي واسترجاع البيانات</h2>
-              <p className="text-xs text-text-dim">أداة لإدارة وحفظ واستعادة كامل قاعدة بيانات محطات المياه بكافة تفاصيلها</p>
-            </div>
+      {/* Header Card */}
+      <div className="bg-white border border-slate-200 rounded-xl p-3.5 shadow-2xs flex flex-col md:flex-row md:items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5">
+          <div className="w-9 h-9 rounded-lg bg-sky-50 border border-sky-200 text-sky-700 flex items-center justify-center shrink-0">
+            <Database className="w-4 h-4" />
+          </div>
+          <div>
+            <h2 className="text-sm font-extrabold text-slate-900">النسخ الاحتياطي واسترجاع البيانات</h2>
+            <p className="text-[11px] text-slate-500">أداة لإدارة وحفظ واستعادة كامل قاعدة بيانات محطات المياه بكافة تفاصيلها</p>
           </div>
         </div>
 
-        <div className="flex items-center gap-2 bg-slate-900/40 p-3 rounded-xl border border-slate-800 self-start md:self-auto">
-          <Info className="w-4 h-4 text-brand-cyan shrink-0" />
-          <span className="text-[11px] sm:text-xs text-text-dim">
-            يوصى بشدة بأخذ نسخة احتياطية بانتظام وحفظها في مكان آمن.
+        <div className="flex items-center gap-2 bg-slate-50 px-3 py-2 rounded-lg border border-slate-200 self-start md:self-auto">
+          <Info className="w-4 h-4 text-sky-700 shrink-0" />
+          <span className="text-[11px] text-slate-600 font-medium">
+            يوصى بأخذ نسخة احتياطية بانتظام وحفظها في مكان آمن.
           </span>
         </div>
       </div>
 
       {error && (
-        <div className="bg-red-950/40 border border-red-500/40 text-red-200 p-4 rounded-xl flex items-start gap-3 text-sm animate-shake">
-          <ShieldAlert className="w-5 h-5 text-red-400 shrink-0 mt-0.5" />
+        <div className="bg-red-50 border border-red-200 text-red-800 p-3 rounded-xl flex items-start gap-2.5 text-xs">
+          <ShieldAlert className="w-4 h-4 text-red-700 shrink-0 mt-0.5" />
           <div>
-            <h4 className="font-bold mb-1">خطأ في العملية</h4>
+            <h4 className="font-bold mb-0.5">خطأ في العملية</h4>
             <p>{error}</p>
           </div>
         </div>
       )}
 
       {successMessage && (
-        <div className="bg-emerald-950/40 border border-emerald-500/40 text-emerald-200 p-4 rounded-xl flex items-start gap-3 text-sm animate-pulse">
-          <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0 mt-0.5" />
+        <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 p-3 rounded-xl flex items-start gap-2.5 text-xs">
+          <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" />
           <div className="flex-1">
-            <h4 className="font-bold mb-1">تم بنجاح</h4>
+            <h4 className="font-bold mb-0.5">تم بنجاح</h4>
             <p>{successMessage}</p>
             <button 
               onClick={() => window.location.reload()} 
-              className="mt-3 px-4 py-1.5 bg-emerald-500 text-slate-950 font-black rounded-lg hover:bg-emerald-400 cursor-pointer text-xs flex items-center gap-2 transition-colors"
+              className="mt-2 px-3 py-1.5 bg-emerald-600 text-white font-bold rounded-lg hover:bg-emerald-700 cursor-pointer text-xs inline-flex items-center gap-1.5 transition-colors"
             >
               <RefreshCw className="w-3.5 h-3.5" />
               تحديث الصفحة الآن
@@ -351,26 +349,27 @@ export function BackupRestoreTab({ selectedStationId, stations, currentUser, onR
       )}
 
       {/* Main Grid: Backup & Restore columns */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
         
-        {/* SECTION 1: EXPORT (النسخ الاحتياطي) */}
-        <div className="bg-[#0b1017] border border-border-custom/50 rounded-2xl p-6 shadow-xl space-y-6 flex flex-col justify-between">
-          <div className="space-y-4">
-            <div className="flex items-center gap-2 pb-3 border-b border-border-custom/40">
-              <Download className="w-5 h-5 text-brand-cyan" />
-              <h3 className="text-lg font-bold text-text-main">تصدير نسخة احتياطية</h3>
+        {/* SECTION 1: EXPORT */}
+        <div className="bg-gradient-to-b from-sky-50/75 via-white to-white border border-sky-200 border-t-[3px] border-t-sky-600 rounded-xl p-4 shadow-2xs space-y-4 flex flex-col justify-between">
+          <div className="space-y-3">
+            <div className="flex items-center gap-2 pb-2 border-b border-sky-200/70">
+              <span className="p-1.5 bg-sky-600 text-white rounded-lg shadow-2xs">
+                <Download className="w-3.5 h-3.5" />
+              </span>
+              <h3 className="text-sm font-extrabold text-slate-900">تصدير نسخة احتياطية</h3>
             </div>
             
-            <p className="text-xs text-text-dim leading-relaxed">
-              تتيح لك هذه الأداة استخراج كافة البيانات المخزنة في النظام وحفظها كملف واحد بصيغة <code className="text-brand-cyan bg-slate-900 px-1.5 py-0.5 rounded font-mono text-xs">JSON</code>. يشمل ذلك جميع تفاصيل الطلمبات، سجلات التشغيل، الفترات الزمنية، وجداول الورديات.
+            <p className="text-xs text-slate-600 leading-relaxed">
+              تتيح لك هذه الأداة استخراج كافة البيانات المخزنة في النظام وحفظها كملف واحد بصيغة <code className="text-sky-800 bg-white border border-sky-200 px-1.5 py-0.5 rounded font-mono text-[11px]">JSON</code>. يشمل ذلك جميع تفاصيل الطلمبات، سجلات التشغيل، الفترات الزمنية، وجداول الورديات.
             </p>
 
-            <div className="p-4 rounded-xl bg-slate-900/60 border border-border-custom/30 space-y-3">
-              <h4 className="text-xs font-bold text-text-main flex items-center gap-1.5">
-                <span className="w-1.5 h-1.5 rounded-full bg-brand-cyan"></span>
+            <div className="p-3 rounded-lg bg-white border border-sky-200/80 space-y-2">
+              <h4 className="text-xs font-bold text-slate-800">
                 محتويات ملف النسخ الاحتياطي:
               </h4>
-              <div className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-[11px] text-text-dim pr-3">
+              <div className="grid grid-cols-2 gap-x-3 gap-y-1 text-[11px] text-slate-600">
                 <div>• أسماء وبيانات المحطات</div>
                 <div>• طلمبات المياه (العكرة والفلترة والغسيل)</div>
                 <div>• سجلات الأحداث والتشغيل بالكامل</div>
@@ -383,40 +382,41 @@ export function BackupRestoreTab({ selectedStationId, stations, currentUser, onR
             </div>
           </div>
 
-          <div className="pt-6 border-t border-border-custom/30 grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className="pt-3 border-t border-sky-200/70 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <button
               onClick={() => handleExportBackup('current')}
               disabled={loading}
-              className="flex items-center justify-center gap-2.5 px-4 py-3.5 bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-brand-cyan border border-brand-cyan/35 rounded-xl font-bold cursor-pointer transition-all text-xs"
+              className="flex items-center justify-center gap-2 px-3 py-2 bg-white hover:bg-sky-50 disabled:opacity-50 text-sky-800 border border-sky-300 rounded-lg font-bold cursor-pointer transition-colors text-xs"
             >
-              <Download className="w-4 h-4" />
+              <Download className="w-3.5 h-3.5" />
               المحطة الحالية فقط
             </button>
 
             <button
               onClick={() => handleExportBackup('all')}
               disabled={loading}
-              className="flex items-center justify-center gap-2.5 px-4 py-3.5 bg-brand-cyan text-slate-950 font-black hover:bg-cyan-400 disabled:opacity-50 shadow-[0_0_20px_rgba(6,182,212,0.15)] rounded-xl cursor-pointer transition-all text-xs"
+              className="flex items-center justify-center gap-2 px-3 py-2 bg-sky-700 hover:bg-sky-800 disabled:opacity-50 text-white font-bold rounded-lg cursor-pointer transition-colors text-xs"
             >
-              <Database className="w-4 h-4" />
+              <Database className="w-3.5 h-3.5" />
               تصدير كافة المحطات والبيانات
             </button>
           </div>
         </div>
 
-        {/* SECTION 2: IMPORT (استرجاع البيانات) */}
-        <div className="bg-[#0b1017] border border-border-custom/50 rounded-2xl p-6 shadow-xl flex flex-col justify-between space-y-6">
-          <div className="space-y-4">
-            <div className="flex items-center gap-2 pb-3 border-b border-border-custom/40">
-              <Upload className="w-5 h-5 text-brand-amber" />
-              <h3 className="text-lg font-bold text-text-main">استيراد واستعادة البيانات</h3>
+        {/* SECTION 2: IMPORT */}
+        <div className="bg-gradient-to-b from-amber-50/75 via-white to-white border border-amber-200 border-t-[3px] border-t-amber-500 rounded-xl p-4 shadow-2xs flex flex-col justify-between space-y-4">
+          <div className="space-y-3">
+            <div className="flex items-center gap-2 pb-2 border-b border-amber-200/70">
+              <span className="p-1.5 bg-amber-500 text-white rounded-lg shadow-2xs">
+                <Upload className="w-3.5 h-3.5" />
+              </span>
+              <h3 className="text-sm font-extrabold text-slate-900">استيراد واستعادة البيانات</h3>
             </div>
 
-            <p className="text-xs text-text-dim leading-relaxed">
+            <p className="text-xs text-slate-600 leading-relaxed">
               قم برفع ملف نسخة احتياطية تم تصديره مسبقاً لاستعادة البيانات. يرجى الانتباه وتحديد خيار المعالجة المناسب أدناه لتفادي فقدان البيانات الحالية.
             </p>
 
-            {/* Drag & Drop zone / File selector */}
             <input 
               type="file" 
               ref={fileInputRef} 
@@ -428,51 +428,51 @@ export function BackupRestoreTab({ selectedStationId, stations, currentUser, onR
             {!selectedFile ? (
               <div 
                 onClick={triggerFileSelect}
-                className="border-2 border-dashed border-border-custom/70 hover:border-brand-amber/60 bg-slate-950/40 hover:bg-slate-950/80 p-8 rounded-xl text-center cursor-pointer transition-all flex flex-col items-center justify-center gap-3 group"
+                className="border-2 border-dashed border-amber-300 hover:border-amber-500 bg-white hover:bg-amber-50/50 p-6 rounded-xl text-center cursor-pointer transition-colors flex flex-col items-center justify-center gap-2 group"
               >
-                <div className="p-3 bg-brand-amber/10 border border-brand-amber/20 text-brand-amber rounded-2xl group-hover:scale-110 transition-transform">
-                  <FileJson className="w-8 h-8" />
+                <div className="p-2.5 bg-amber-50 border border-amber-200 text-amber-700 rounded-xl group-hover:scale-105 transition-transform">
+                  <FileJson className="w-6 h-6" />
                 </div>
                 <div>
-                  <p className="text-xs font-bold text-text-main">اضغط هنا واطلع على ملف النسخة الاحتياطية</p>
-                  <p className="text-[10px] text-text-dim mt-1">يجب أن يكون الملف بامتداد .json وبصيغة صحيحة</p>
+                  <p className="text-xs font-bold text-slate-900">اضغط هنا لاختيار ملف النسخة الاحتياطية</p>
+                  <p className="text-[11px] text-slate-500 mt-0.5">يجب أن يكون الملف بامتداد .json وبصيغة صحيحة</p>
                 </div>
               </div>
             ) : (
-              <div className="p-4 rounded-xl bg-slate-950 border border-brand-amber/30 space-y-4">
+              <div className="p-3 rounded-lg bg-white border border-amber-300 space-y-3">
                 <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-3">
-                    <div className="p-2 bg-brand-amber/10 text-brand-amber rounded-lg">
-                      <FileJson className="w-5 h-5" />
+                  <div className="flex items-center gap-2.5">
+                    <div className="p-1.5 bg-amber-50 border border-amber-200 text-amber-700 rounded-lg">
+                      <FileJson className="w-4 h-4" />
                     </div>
                     <div>
-                      <p className="text-xs font-bold text-text-main truncate max-w-[200px]">{selectedFile.name}</p>
-                      <p className="text-[10px] text-text-dim">الحجم: {(selectedFile.size / 1024).toFixed(1)} ك.ب</p>
+                      <p className="text-xs font-bold text-slate-900 truncate max-w-[200px]">{selectedFile.name}</p>
+                      <p className="text-[11px] text-slate-500 tabular-nums">الحجم: {(selectedFile.size / 1024).toFixed(1)} ك.ب</p>
                     </div>
                   </div>
                   <button 
                     onClick={() => { setSelectedFile(null); setBackupPreview(null); }}
-                    className="text-[10px] bg-red-950/50 hover:bg-red-900 border border-red-500/20 text-red-200 px-2 py-1 rounded cursor-pointer"
+                    className="text-[11px] bg-red-50 hover:bg-red-100 border border-red-200 text-red-700 px-2.5 py-1 rounded-md cursor-pointer font-bold"
                   >
                     إلغاء الملف
                   </button>
                 </div>
 
                 {backupPreview && (
-                  <div className="text-[11px] text-text-dim space-y-1.5 bg-slate-900/60 p-3 rounded-lg border border-border-custom/20">
-                    <div className="flex justify-between">
+                  <div className="text-[11px] text-slate-600 space-y-1 bg-white p-2.5 rounded-lg border border-slate-200">
+                    <div className="flex justify-between gap-2">
                       <span>تاريخ النسخة:</span>
-                      <span className="font-bold text-text-main">
+                      <span className="font-bold text-slate-900 tabular-nums">
                         {new Date(backupPreview.backupDate).toLocaleString('ar-EG')}
                       </span>
                     </div>
-                    <div className="flex justify-between">
+                    <div className="flex justify-between gap-2">
                       <span>تم التصدير بواسطة:</span>
-                      <span className="font-bold text-brand-cyan">{backupPreview.exportedBy || 'مجهول'}</span>
+                      <span className="font-bold text-sky-800">{backupPreview.exportedBy || 'مجهول'}</span>
                     </div>
-                    <div className="flex justify-between">
+                    <div className="flex justify-between gap-2">
                       <span>عدد المحطات بالملف:</span>
-                      <span className="font-bold text-brand-amber">
+                      <span className="font-bold text-amber-800 text-left tabular-nums">
                         {backupPreview.stations?.length || 0} محطة
                         ({backupPreview.stations?.map((s: any) => s.data.name).join('، ')})
                       </span>
@@ -482,54 +482,51 @@ export function BackupRestoreTab({ selectedStationId, stations, currentUser, onR
               </div>
             )}
 
-            {/* Option selectors for Restore Mode */}
             {selectedFile && backupPreview && (
-              <div className="space-y-3 pt-2">
-                <label className="text-xs font-bold text-text-main block">طريقة استعادة البيانات:</label>
-                <div className="grid grid-cols-2 gap-4">
-                  
-                  <label className={`p-3 rounded-xl border cursor-pointer flex flex-col justify-between transition-all ${
+              <div className="space-y-2 pt-1">
+                <label className="text-xs font-bold text-slate-800 block">طريقة استعادة البيانات:</label>
+                <div className="grid grid-cols-2 gap-2.5">
+                  <label className={`p-2.5 rounded-lg border cursor-pointer flex flex-col justify-between transition-colors ${
                     restoreMode === 'merge' 
-                      ? 'border-brand-amber bg-brand-amber/5 text-text-main' 
-                      : 'border-border-custom/50 bg-transparent text-text-dim hover:bg-slate-900/50'
+                      ? 'border-amber-500 bg-amber-50 text-slate-900' 
+                      : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100'
                   }`}>
-                    <div className="flex items-center gap-2 mb-1">
+                    <div className="flex items-center gap-1.5 mb-0.5">
                       <input 
                         type="radio" 
                         name="restoreMode" 
                         checked={restoreMode === 'merge'} 
                         onChange={() => setRestoreMode('merge')}
-                        className="accent-brand-amber"
+                        className="accent-amber-600"
                       />
                       <span className="text-xs font-bold">دمج وتحديث</span>
                     </div>
-                    <span className="text-[10px] text-text-dim pr-5">إضافة السجلات الجديدة وتحديث الحالية دون مسح السجلات الأخرى.</span>
+                    <span className="text-[10px] text-slate-500 pr-4">إضافة السجلات الجديدة وتحديث الحالية دون مسح السجلات الأخرى.</span>
                   </label>
 
-                  <label className={`p-3 rounded-xl border cursor-pointer flex flex-col justify-between transition-all ${
+                  <label className={`p-2.5 rounded-lg border cursor-pointer flex flex-col justify-between transition-colors ${
                     restoreMode === 'overwrite' 
-                      ? 'border-red-500 bg-red-950/10 text-text-main' 
-                      : 'border-border-custom/50 bg-transparent text-text-dim hover:bg-slate-900/50'
+                      ? 'border-red-500 bg-red-50 text-slate-900' 
+                      : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100'
                   }`}>
-                    <div className="flex items-center gap-2 mb-1">
+                    <div className="flex items-center gap-1.5 mb-0.5">
                       <input 
                         type="radio" 
                         name="restoreMode" 
                         checked={restoreMode === 'overwrite'} 
                         onChange={() => setRestoreMode('overwrite')}
-                        className="accent-red-500"
+                        className="accent-red-600"
                       />
-                      <span className="text-xs font-bold text-red-400">مسح كامل واستبدال</span>
+                      <span className="text-xs font-bold text-red-700">مسح كامل واستبدال</span>
                     </div>
-                    <span className="text-[10px] text-text-dim pr-5">حذف البيانات الحالية في المجموعات المستهدفة واستبدالها بالنسخة بالكامل.</span>
+                    <span className="text-[10px] text-slate-500 pr-4">حذف البيانات الحالية في المجموعات المستهدفة واستبدالها بالنسخة بالكامل.</span>
                   </label>
-
                 </div>
               </div>
             )}
           </div>
 
-          <div className="pt-6 border-t border-border-custom/30">
+          <div className="pt-3 border-t border-slate-200">
             <button
               onClick={() => {
                 if (restoreMode === 'overwrite') {
@@ -539,9 +536,9 @@ export function BackupRestoreTab({ selectedStationId, stations, currentUser, onR
                 }
               }}
               disabled={!selectedFile || !backupPreview || loading}
-              className="w-full flex items-center justify-center gap-2.5 px-4 py-3.5 bg-brand-amber hover:bg-amber-500 text-slate-950 font-black disabled:opacity-40 shadow-[0_0_20px_rgba(245,158,11,0.1)] rounded-xl cursor-pointer transition-all text-xs"
+              className="w-full flex items-center justify-center gap-2 px-3 py-2 bg-amber-600 hover:bg-amber-700 text-white font-bold disabled:opacity-40 rounded-lg cursor-pointer transition-colors text-xs"
             >
-              <Upload className="w-4 h-4" />
+              <Upload className="w-3.5 h-3.5" />
               ابدأ عملية استيراد البيانات
             </button>
           </div>
@@ -551,33 +548,33 @@ export function BackupRestoreTab({ selectedStationId, stations, currentUser, onR
 
       {/* OVERWRITE WARNING MODAL */}
       {showConfirmOverwrite && (
-        <div className="fixed inset-0 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4 z-50 animate-fadeIn no-print" dir="rtl">
-          <div className="bg-[#0b1017] border border-red-500/40 rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-6">
-            <div className="flex items-center gap-3 text-red-400">
-              <div className="p-2 rounded-xl bg-red-500/10 border border-red-500/20">
-                <AlertTriangle className="w-6 h-6 animate-bounce" />
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-[1px] flex items-center justify-center p-4 z-50 no-print" dir="rtl">
+          <div className="bg-white border border-red-200 rounded-xl max-w-md w-full p-5 shadow-xl space-y-4 text-slate-900">
+            <div className="flex items-center gap-2.5 text-red-700">
+              <div className="p-2 rounded-lg bg-red-50 border border-red-200">
+                <AlertTriangle className="w-5 h-5" />
               </div>
-              <h3 className="text-lg font-black">تحذير خطير ومهم للغاية!</h3>
+              <h3 className="text-base font-extrabold">تحذير خطير ومهم للغاية!</h3>
             </div>
 
-            <div className="space-y-3 text-xs text-text-dim leading-relaxed">
-              <p>لقد اخترت وضع <strong className="text-red-400">"مسح كامل واستبدال"</strong> للبيانات الحالية.</p>
-              <p className="bg-red-950/30 border border-red-500/20 text-red-200 p-3 rounded-lg font-semibold">
+            <div className="space-y-2.5 text-xs text-slate-600 leading-relaxed">
+              <p>لقد اخترت وضع <strong className="text-red-700">"مسح كامل واستبدال"</strong> للبيانات الحالية.</p>
+              <p className="bg-red-50 border border-red-200 text-red-800 p-2.5 rounded-lg font-semibold">
                 هذا الإجراء سيقوم بحذف جميع البيانات الحالية في الطلمبات، الأحداث، جداول الفترات، الورديات، والمجموعات في المحطات المستهدفة بالكامل واستبدالها بما هو موجود في ملف النسخ الاحتياطي. لا يمكن التراجع عن هذا الإجراء!
               </p>
               <p>هل أنت متأكد تماماً من رغبتك في المتابعة ومسح البيانات الحالية؟</p>
             </div>
 
-            <div className="flex gap-3">
+            <div className="flex gap-2">
               <button
                 onClick={handleRestoreBackup}
-                className="flex-1 px-4 py-3 bg-red-500 hover:bg-red-400 text-slate-950 font-black rounded-xl cursor-pointer text-xs transition-colors"
+                className="flex-1 px-3.5 py-2 bg-red-600 hover:bg-red-700 text-white font-bold rounded-lg cursor-pointer text-xs transition-colors"
               >
                 نعم، احذف واسترجع البيانات
               </button>
               <button
                 onClick={() => setShowConfirmOverwrite(false)}
-                className="flex-1 px-4 py-3 bg-slate-900 hover:bg-slate-800 text-text-dim border border-border-custom/50 rounded-xl cursor-pointer text-xs transition-colors"
+                className="flex-1 px-3.5 py-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 rounded-lg cursor-pointer text-xs font-bold transition-colors"
               >
                 إلغاء وتراجع
               </button>
@@ -588,34 +585,33 @@ export function BackupRestoreTab({ selectedStationId, stations, currentUser, onR
 
       {/* LOADING OVERLAY PROGRESS MODAL */}
       {loading && (
-        <div className="fixed inset-0 bg-slate-950/90 backdrop-blur-md flex items-center justify-center p-4 z-50 animate-fadeIn no-print" dir="rtl">
-          <div className="bg-[#0b1017] border border-border-custom/50 rounded-2xl max-w-md w-full p-8 shadow-2xl text-center space-y-6">
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-[1px] flex items-center justify-center p-4 z-50 no-print" dir="rtl">
+          <div className="bg-white border border-slate-200 rounded-xl max-w-md w-full p-6 shadow-xl text-center space-y-4 text-slate-900">
             
-            <div className="relative w-16 h-16 mx-auto">
-              <Loader2 className="w-16 h-16 text-brand-cyan animate-spin" />
-              <Database className="w-6 h-6 text-brand-amber absolute inset-0 m-auto animate-pulse" />
+            <div className="relative w-12 h-12 mx-auto">
+              <Loader2 className="w-12 h-12 text-sky-700 animate-spin" />
+              <Database className="w-5 h-5 text-amber-600 absolute inset-0 m-auto" />
             </div>
 
-            <div className="space-y-2">
-              <h3 className="text-base font-black text-text-main">جاري معالجة البيانات...</h3>
-              <p className="text-xs text-brand-cyan font-bold">{loadingText}</p>
+            <div className="space-y-1">
+              <h3 className="text-sm font-extrabold text-slate-900">جاري معالجة البيانات...</h3>
+              <p className="text-xs text-sky-700 font-bold">{loadingText}</p>
             </div>
 
-            {/* Progress Bar */}
-            <div className="space-y-1.5">
-              <div className="flex justify-between text-[10px] text-text-dim">
+            <div className="space-y-1">
+              <div className="flex justify-between text-[11px] text-slate-500">
                 <span>نسبة الإنجاز:</span>
-                <span className="font-mono font-bold text-brand-cyan">{progressPercent}%</span>
+                <span className="font-mono font-bold text-sky-700 tabular-nums">{progressPercent}%</span>
               </div>
-              <div className="w-full h-2 bg-slate-950 rounded-full overflow-hidden border border-border-custom/30">
+              <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden border border-slate-200">
                 <div 
-                  className="h-full bg-gradient-to-r from-brand-cyan to-brand-amber transition-all duration-300"
+                  className="h-full bg-sky-700 transition-all duration-300"
                   style={{ width: `${progressPercent}%` }}
                 ></div>
               </div>
             </div>
 
-            <p className="text-[10px] text-text-dim animate-pulse">
+            <p className="text-[11px] text-slate-500">
               يرجى عدم إغلاق هذه النافذة أو مغادرة الصفحة حتى تكتمل العملية بنجاح.
             </p>
           </div>

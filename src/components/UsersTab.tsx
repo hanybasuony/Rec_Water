@@ -10,7 +10,8 @@ import {
   Key, 
   Check, 
   X,
-  UserPlus
+  UserPlus,
+  ShieldCheck
 } from 'lucide-react';
 import { 
   collection, 
@@ -28,6 +29,7 @@ interface UsersTabProps {
   currentUser: AppUser | null;
   setErrorMessage: (msg: string) => void;
   stations: Station[];
+  onOpenPermissions?: (userId: string) => void;
 }
 
 export function UsersTab({ 
@@ -35,7 +37,8 @@ export function UsersTab({
   users, 
   currentUser, 
   setErrorMessage,
-  stations
+  stations,
+  onOpenPermissions
 }: UsersTabProps) {
   // Form state
   const [name, setName] = useState('');
@@ -271,59 +274,54 @@ export function UsersTab({
   };
 
   return (
-    <div className="space-y-8 no-print" dir="rtl">
+    <div className="space-y-3 no-print" dir="rtl">
       {/* Intro section */}
-      <section className="bg-panel border border-border-custom rounded-2xl p-6 relative overflow-hidden shadow-lg">
-        <div className="absolute top-0 right-0 w-32 h-32 bg-brand-cyan/5 rounded-full blur-3xl -mr-10 -mt-10"></div>
-        <div className="flex items-start gap-4 relative">
-          <div className="w-12 h-12 rounded-xl bg-brand-cyan/10 border border-brand-cyan/20 flex items-center justify-center text-brand-cyan shrink-0">
-            <Shield className="w-6 h-6" />
+      <section className="bg-white border border-slate-200 rounded-xl p-3.5 shadow-2xs">
+        <div className="flex items-start gap-3">
+          <div className="w-9 h-9 rounded-lg bg-sky-50 border border-sky-200 flex items-center justify-center text-sky-700 shrink-0">
+            <Shield className="w-4 h-4" />
           </div>
           <div>
-            <h2 className="text-xl font-black text-text-main">👥 إدارة حسابات المستخدمين والمناوبين</h2>
-            <div className="text-text-dim text-xs mt-1.5 leading-relaxed space-y-1">
+            <h2 className="text-sm font-extrabold text-slate-900">إدارة حسابات المستخدمين والمناوبين</h2>
+            <div className="text-slate-600 text-xs mt-1 leading-relaxed">
               <p>هنا يمكنك إضافة وإدارة الحسابات المسموح لها بالدخول للمنظومة.</p>
-              <div className="flex flex-wrap gap-2 pt-1 font-bold">
-                <span className="bg-brand-amber/10 border border-brand-amber/20 text-brand-amber px-2 py-0.5 rounded-md text-[11px]">
-                  🔒 يُسمح بحساب مدير (أدمن) واحد فقط للتطبيق بالكامل
-                </span>
-                <span className="bg-brand-cyan/10 border border-brand-cyan/20 text-brand-cyan px-2 py-0.5 rounded-md text-[11px]">
-                  📍 يُسمح بمستخدم واحد فقط لكل محطة
-                </span>
+              <div className="flex flex-wrap items-center gap-2 pt-1 text-[11px] font-bold">
+                <span className="text-amber-800">يُسمح بحساب مدير (أدمن) واحد فقط للتطبيق بالكامل</span>
+                <span className="text-slate-300" aria-hidden="true">·</span>
+                <span className="text-sky-800">يُسمح بمستخدم واحد فقط لكل محطة</span>
               </div>
             </div>
           </div>
         </div>
       </section>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3">
         {/* User Form */}
-        <section id="user-form-section" className="lg:col-span-5 bg-panel-alt/40 border border-border-custom/80 rounded-2xl p-6 h-fit transition-all duration-300">
+        <section id="user-form-section" className="lg:col-span-5 bg-white border border-slate-200 rounded-xl p-3.5 h-fit shadow-2xs">
           {successMessage && (
-            <div className="mb-4 p-3 bg-brand-cyan/15 border border-brand-cyan/30 text-brand-cyan rounded-xl text-xs font-bold text-center animate-pulse">
-              ✨ {successMessage}
+            <div className="mb-3 p-2.5 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-lg text-xs font-bold text-center">
+              {successMessage}
             </div>
           )}
-          <div className="border-b border-border-custom/50 pb-4 mb-5 flex items-center justify-between">
-            <h3 className="text-sm font-black text-text-main flex items-center gap-2">
-              <UserPlus className="w-4 h-4 text-brand-cyan" />
+          <div className="border-b border-slate-200 pb-2.5 mb-3 flex items-center justify-between">
+            <h3 className="text-xs font-extrabold text-slate-900 flex items-center gap-1.5">
+              <UserPlus className="w-4 h-4 text-sky-700" />
               {editingUserId ? 'تعديل بيانات حساب قائم' : 'إنشاء حساب جديد للمحطة'}
             </h3>
             {editingUserId && (
               <button 
                 onClick={cancelEdit}
-                className="text-[10px] bg-red-950/40 hover:bg-red-950/70 text-red-400 border border-red-500/30 px-2 py-1 rounded flex items-center gap-1 cursor-pointer transition-all"
+                className="text-[11px] bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 px-2 py-1 rounded-md flex items-center gap-1 cursor-pointer transition-colors font-bold"
               >
                 <X className="w-3 h-3" /> إلغاء التعديل
               </button>
             )}
           </div>
 
-          <form onSubmit={handleAddOrEditUser} className="space-y-4">
-            {/* Display Name */}
-            <div className="flex flex-col gap-1.5">
-              <label className="text-xs font-bold text-text-dim flex items-center gap-1">
-                <User className="w-3.5 h-3.5 text-brand-cyan" /> الاسم الكامل (يظهر في السجلات والتوقيعات)
+          <form onSubmit={handleAddOrEditUser} className="space-y-3">
+            <div className="flex flex-col gap-1">
+              <label className="text-[11px] font-bold text-slate-700 flex items-center gap-1">
+                <User className="w-3.5 h-3.5 text-sky-700" /> الاسم الكامل (يظهر في السجلات والتوقيعات)
               </label>
               <input 
                 type="text" 
@@ -331,14 +329,13 @@ export function UsersTab({
                 onChange={(e) => setName(e.target.value)}
                 placeholder="مثال: المهندس بلال حمدي أو المناوب عاصم"
                 required
-                className="bg-panel border border-border-custom text-text-main px-3 py-2.5 rounded-lg text-sm outline-none focus:border-brand-cyan/60"
+                className="bg-slate-50 border border-slate-300 text-slate-900 px-3 py-1.5 rounded-lg text-xs outline-none focus:border-sky-600 focus:bg-white"
               />
             </div>
 
-            {/* Username */}
-            <div className="flex flex-col gap-1.5">
-              <label className="text-xs font-bold text-text-dim flex items-center gap-1">
-                <User className="w-3.5 h-3.5 text-brand-amber" /> اسم المستخدم للولوج (باللغة الإنجليزية)
+            <div className="flex flex-col gap-1">
+              <label className="text-[11px] font-bold text-slate-700 flex items-center gap-1">
+                <User className="w-3.5 h-3.5 text-amber-700" /> اسم المستخدم للولوج (باللغة الإنجليزية)
               </label>
               <input 
                 type="text" 
@@ -348,15 +345,14 @@ export function UsersTab({
                 required
                 pattern="^[a-zA-Z0-9_.-]+$"
                 title="يرجى كتابة أحرف إنجليزية وأرقام فقط"
-                className="bg-panel border border-border-custom text-text-main px-3 py-2.5 rounded-lg text-sm outline-none focus:border-brand-cyan/60 text-left font-mono"
+                className="bg-slate-50 border border-slate-300 text-slate-900 px-3 py-1.5 rounded-lg text-xs outline-none focus:border-sky-600 focus:bg-white text-left font-mono"
                 dir="ltr"
               />
             </div>
 
-            {/* Password */}
-            <div className="flex flex-col gap-1.5">
-              <label className="text-xs font-bold text-text-dim flex items-center gap-1">
-                <Key className="w-3.5 h-3.5 text-brand-green" /> كلمة المرور / رمز المرور الرقمي (PIN)
+            <div className="flex flex-col gap-1">
+              <label className="text-[11px] font-bold text-slate-700 flex items-center gap-1">
+                <Key className="w-3.5 h-3.5 text-emerald-700" /> كلمة المرور / رمز المرور الرقمي (PIN)
               </label>
               <input 
                 type="text" 
@@ -364,52 +360,50 @@ export function UsersTab({
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="مثال: 1234 أو كلمة سر قوية"
                 required
-                className="bg-panel border border-border-custom text-text-main px-3 py-2.5 rounded-lg text-sm outline-none focus:border-brand-cyan/60 font-mono"
+                className="bg-slate-50 border border-slate-300 text-slate-900 px-3 py-1.5 rounded-lg text-xs outline-none focus:border-sky-600 focus:bg-white font-mono"
               />
             </div>
 
-            {/* Privilege Level */}
-            <div className="flex flex-col gap-1.5">
-              <label className="text-xs font-bold text-text-dim flex items-center gap-1">
-                <Shield className="w-3.5 h-3.5 text-indigo-400" /> مستوى الصلاحية في التطبيق
+            <div className="flex flex-col gap-1">
+              <label className="text-[11px] font-bold text-slate-700 flex items-center gap-1">
+                <Shield className="w-3.5 h-3.5 text-sky-700" /> مستوى الصلاحية في التطبيق
               </label>
-              <div className="grid grid-cols-2 gap-3 mt-1">
+              <div className="grid grid-cols-2 gap-2 mt-0.5">
                 <button
                   type="button"
                   onClick={() => setRole('operator')}
-                  className={`py-3 px-4 rounded-xl border text-xs font-bold flex flex-col items-center justify-center gap-1 cursor-pointer transition-all ${
+                  className={`py-2 px-2.5 rounded-lg border text-xs font-bold flex flex-col items-center justify-center gap-0.5 cursor-pointer transition-colors ${
                     role === 'operator'
-                      ? 'border-brand-cyan/50 bg-brand-cyan/10 text-brand-cyan font-black'
-                      : 'border-border-custom bg-panel hover:bg-panel-alt/60 text-text-dim'
+                      ? 'border-sky-600 bg-sky-50 text-sky-800 font-extrabold'
+                      : 'border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-600'
                   }`}
                 >
-                  <span className="text-sm">⚙️ مسؤول وردية</span>
-                  <span className="text-[10px] text-text-dim font-medium">تسجيل القراءات والمخطط والملاحظات</span>
+                  <span className="text-xs">مسؤول وردية</span>
+                  <span className="text-[10px] text-slate-500 font-medium">تسجيل القراءات والمخطط</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setRole('admin')}
-                  className={`py-3 px-4 rounded-xl border text-xs font-bold flex flex-col items-center justify-center gap-1 cursor-pointer transition-all ${
+                  className={`py-2 px-2.5 rounded-lg border text-xs font-bold flex flex-col items-center justify-center gap-0.5 cursor-pointer transition-colors ${
                     role === 'admin'
-                      ? 'border-brand-amber/50 bg-brand-amber/10 text-brand-amber font-black'
-                      : 'border-border-custom bg-panel hover:bg-panel-alt/60 text-text-dim'
+                      ? 'border-amber-600 bg-amber-50 text-amber-800 font-extrabold'
+                      : 'border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-600'
                   }`}
                 >
-                  <span className="text-sm">🔑 مدير المحطة</span>
-                  <span className="text-[10px] text-text-dim font-medium">صلاحيات كاملة + إدارة المستخدمين</span>
+                  <span className="text-xs">مدير المحطة</span>
+                  <span className="text-[10px] text-slate-500 font-medium">صلاحيات كاملة والمستخدمين</span>
                 </button>
               </div>
             </div>
 
-            {/* Assigned Station */}
-            <div className="flex flex-col gap-1.5">
-              <label className="text-xs font-bold text-text-dim flex items-center gap-1">
-                <span className="text-brand-cyan">📍</span> المحطة المختص عنها (ربط الحساب بالمحطة)
+            <div className="flex flex-col gap-1">
+              <label className="text-[11px] font-bold text-slate-700">
+                المحطة المختص عنها (ربط الحساب بالمحطة)
               </label>
               <select
                 value={assignedStationId}
                 onChange={(e) => setAssignedStationId(e.target.value)}
-                className="bg-panel border border-border-custom text-text-main px-3 py-2.5 rounded-lg text-sm outline-none focus:border-brand-cyan/60 cursor-pointer"
+                className="bg-slate-50 border border-slate-300 text-slate-900 px-3 py-1.5 rounded-lg text-xs outline-none focus:border-sky-600 focus:bg-white cursor-pointer"
               >
                 {stations.map(st => (
                   <option key={st.id} value={st.id}>
@@ -419,10 +413,9 @@ export function UsersTab({
               </select>
             </div>
 
-            {/* Submit Button */}
             <button
               type="submit"
-              className="w-full bg-brand-cyan text-[#0d2530] font-black text-sm py-3 px-4 rounded-xl shadow-lg hover:brightness-110 active:scale-[0.99] transition-all flex items-center justify-center gap-1.5 mt-2 cursor-pointer"
+              className="w-full bg-sky-700 hover:bg-sky-800 text-white font-bold text-xs py-2 px-4 rounded-lg shadow-2xs transition-colors flex items-center justify-center gap-1.5 mt-1 cursor-pointer"
             >
               {editingUserId ? <Check className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
               {editingUserId ? 'حفظ تعديلات الحساب' : 'إضافة الحساب للمنظومة'}
@@ -431,24 +424,25 @@ export function UsersTab({
         </section>
 
         {/* Users List Table */}
-        <section className="lg:col-span-7 bg-panel/30 border border-border-custom rounded-2xl p-6">
-          <div className="border-b border-border-custom/50 pb-4 mb-5">
-            <h3 className="text-sm font-black text-text-main">👥 قائمة حسابات التشغيل الحالية ({users.length})</h3>
+        <section className="lg:col-span-7 bg-white border border-slate-200 rounded-xl p-3.5 shadow-2xs">
+          <div className="border-b border-slate-200 pb-2.5 mb-3 flex items-center justify-between">
+            <h3 className="text-xs font-extrabold text-slate-900">قائمة حسابات التشغيل الحالية</h3>
+            <span className="text-[11px] font-bold text-slate-500 tabular-nums">{users.length} حساب</span>
           </div>
 
-          <div className="overflow-x-auto rounded-xl border border-border-custom/60 bg-panel shadow-md">
+          <div className="overflow-x-auto rounded-lg border border-slate-200">
             <table className="w-full text-xs text-right border-collapse">
               <thead>
-                <tr className="bg-panel-alt/80 border-b border-border-custom/80 text-text-dim font-bold">
-                  <th className="py-3 px-4">الاسم بالكامل</th>
-                  <th className="py-3 px-4">المحطة المختصة</th>
-                  <th className="py-3 px-4">اسم المستخدم</th>
-                  <th className="py-3 px-4">كلمة المرور</th>
-                  <th className="py-3 px-4 text-center">الصلاحية</th>
-                  <th className="py-3 px-4 w-20"></th>
+                <tr className="bg-slate-100 border-b border-slate-200 text-slate-700 font-extrabold">
+                  <th className="py-2 px-3">الاسم بالكامل</th>
+                  <th className="py-2 px-3">المحطة المختصة</th>
+                  <th className="py-2 px-3">اسم المستخدم</th>
+                  <th className="py-2 px-3">كلمة المرور</th>
+                  <th className="py-2 px-3 text-center">الصلاحية</th>
+                  <th className="py-2 px-3 w-16"></th>
                 </tr>
               </thead>
-              <tbody>
+              <tbody className="divide-y divide-slate-200">
                 {users.map((user) => {
                   const isUserEditing = editingUserId === user.id;
                   const isCurrent = user.id === currentUser?.id;
@@ -459,46 +453,40 @@ export function UsersTab({
                   return (
                     <tr 
                       key={user.id} 
-                      className={`border-b border-border-custom/30 last:border-none transition-colors hover:bg-panel-alt/20 ${
-                        isUserEditing ? 'bg-brand-cyan/5' : ''
-                      } ${isCurrent ? 'bg-indigo-950/10' : ''}`}
+                      className={`transition-colors hover:bg-slate-50 ${
+                        isUserEditing ? 'bg-sky-50/70' : isCurrent ? 'bg-sky-50/40' : ''
+                      }`}
                     >
-                      {/* Name */}
-                      <td className="py-3.5 px-4">
-                        <div className="flex flex-col gap-0.5">
-                          <span className="font-bold text-text-main flex items-center gap-1.5">
-                            {user.name}
-                            {isCurrent && (
-                              <span className="bg-indigo-500/10 border border-indigo-400/20 text-indigo-300 text-[9px] px-1.5 py-0.5 rounded-full font-black">
-                                أنت حالياً
-                              </span>
-                            )}
-                          </span>
+                      <td className="py-2 px-3">
+                        <div className="flex items-center gap-1.5">
+                          <span className="font-bold text-slate-900">{user.name}</span>
+                          {isCurrent && (
+                            <span className="bg-sky-50 border border-sky-200 text-sky-800 text-[10px] px-1.5 py-0.5 rounded-md font-bold whitespace-nowrap">
+                              أنت حالياً
+                            </span>
+                          )}
                         </div>
                       </td>
 
-                      {/* Station */}
-                      <td className="py-3.5 px-4">
-                        <span className="inline-flex items-center gap-1 bg-brand-cyan/5 border border-brand-cyan/10 px-2 py-1 rounded-lg text-brand-cyan text-[11px] font-bold">
-                          📍 {userStationName}
+                      <td className="py-2 px-3">
+                        <span className="inline-flex items-center bg-slate-100 border border-slate-200 px-2 py-0.5 rounded-md text-slate-700 text-[11px] font-bold whitespace-nowrap">
+                          {userStationName}
                         </span>
                       </td>
 
-                      {/* Username */}
-                      <td className="py-3.5 px-4 font-mono text-left" dir="ltr">
+                      <td className="py-2 px-3 font-mono text-left text-slate-800" dir="ltr">
                         {user.username}
                       </td>
 
-                      {/* Password */}
-                      <td className="py-3.5 px-4">
-                        <div className="flex items-center gap-2">
-                          <span className="font-mono text-xs text-text-main">
+                      <td className="py-2 px-3">
+                        <div className="flex items-center gap-1.5">
+                          <span className="font-mono text-xs text-slate-800 tabular-nums">
                             {isPassVisible ? user.password : '••••••'}
                           </span>
                           <button 
                             type="button"
                             onClick={() => togglePasswordVisibility(user.id)}
-                            className="text-text-dim hover:text-text-main p-1 rounded hover:bg-black/20"
+                            className="text-slate-400 hover:text-slate-700 p-1 rounded hover:bg-slate-100 cursor-pointer"
                             title={isPassVisible ? "إخفاء كلمة المرور" : "عرض كلمة المرور"}
                           >
                             {isPassVisible ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
@@ -506,24 +494,33 @@ export function UsersTab({
                         </div>
                       </td>
 
-                      {/* Role Badge */}
-                      <td className="py-3.5 px-4 text-center">
-                        <span className={`inline-block text-[10px] font-black px-2.5 py-1 rounded-full ${
+                      <td className="py-2 px-3 text-center">
+                        <span className={`inline-block text-[11px] font-bold px-2 py-0.5 rounded-md border whitespace-nowrap ${
                           user.role === 'admin'
-                            ? 'bg-brand-amber/15 border border-brand-amber/30 text-brand-amber'
-                            : 'bg-brand-cyan/15 border border-brand-cyan/30 text-brand-cyan'
+                            ? 'bg-amber-50 border-amber-200 text-amber-800'
+                            : 'bg-sky-50 border-sky-200 text-sky-800'
                         }`}>
-                          {user.role === 'admin' ? '🔑 مدير' : '⚙️ مسؤول وردية'}
+                          {user.role === 'admin' ? 'مدير' : 'مسؤول وردية'}
                         </span>
                       </td>
 
-                      {/* Actions */}
-                      <td className="py-3.5 px-4">
-                        <div className="flex items-center justify-end gap-1.5">
+                      <td className="py-2 px-3">
+                        <div className="flex items-center justify-end gap-1">
+                          {onOpenPermissions && (
+                            <button
+                              type="button"
+                              onClick={() => onOpenPermissions(user.id)}
+                              className="p-1.5 text-slate-500 hover:text-emerald-700 hover:bg-emerald-50 rounded-md transition-colors cursor-pointer"
+                              title="تخصيص الصلاحيات التفصيلية"
+                            >
+                              <ShieldCheck className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+
                           <button
                             type="button"
                             onClick={() => handleEditClick(user)}
-                            className="p-1.5 text-text-dim hover:text-brand-cyan hover:bg-brand-cyan/15 rounded-lg transition-all"
+                            className="p-1.5 text-slate-500 hover:text-sky-700 hover:bg-sky-50 rounded-md transition-colors cursor-pointer"
                             title="تعديل الحساب"
                           >
                             <Edit className="w-3.5 h-3.5" />
@@ -533,8 +530,8 @@ export function UsersTab({
                             type="button"
                             onClick={() => handleDeleteUser(user.id)}
                             disabled={isCurrent || isSelfAndAdmin}
-                            className={`p-1.5 text-text-dim hover:text-brand-red hover:bg-brand-red/15 rounded-lg transition-all ${
-                              isCurrent || isSelfAndAdmin ? 'opacity-30 cursor-not-allowed' : ''
+                            className={`p-1.5 text-slate-500 hover:text-red-700 hover:bg-red-50 rounded-md transition-colors ${
+                              isCurrent || isSelfAndAdmin ? 'opacity-30 cursor-not-allowed' : 'cursor-pointer'
                             }`}
                             title={isCurrent ? "لا يمكنك حذف حسابك الحالي" : isSelfAndAdmin ? "حساب افتراضي غير قابل للحذف" : "حذف الحساب نهائياً"}
                           >
@@ -553,22 +550,22 @@ export function UsersTab({
 
       {/* Delete User Confirmation Modal */}
       {deleteConfirmUser && (
-        <div className="fixed inset-0 bg-black/75 flex items-center justify-center z-50 p-4" dir="rtl">
-          <div className="bg-panel border border-border-custom rounded-xl p-6 w-full max-w-sm shadow-2xl">
-            <h3 className="text-base font-extrabold text-text-main mb-2">حذف حساب التشغيل</h3>
-            <p className="text-text-dim text-xs mb-5 leading-relaxed font-bold">
-              هل أنت متأكد من رغبتك في حذف حساب المستخدم <span className="text-brand-red font-bold">"{deleteConfirmUser.name}"</span> نهائياً؟ لا يمكن التراجع عن هذا الإجراء.
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-[1px] flex items-center justify-center z-50 p-4" dir="rtl">
+          <div className="bg-white border border-slate-200 rounded-xl p-5 w-full max-w-sm shadow-xl text-slate-900">
+            <h3 className="text-sm font-extrabold text-slate-900 mb-2">حذف حساب التشغيل</h3>
+            <p className="text-slate-600 text-xs mb-4 leading-relaxed">
+              هل أنت متأكد من رغبتك في حذف حساب المستخدم <span className="text-red-700 font-bold">"{deleteConfirmUser.name}"</span> نهائياً؟ لا يمكن التراجع عن هذا الإجراء.
             </p>
-            <div className="flex justify-end gap-2.5">
+            <div className="flex justify-end gap-2">
               <button 
                 onClick={() => setDeleteConfirmUser(null)} 
-                className="bg-panel-alt border border-border-custom text-text-main px-4 py-2 rounded-md text-xs font-bold cursor-pointer hover:bg-panel-alt/80 transition-colors"
+                className="bg-white border border-slate-300 text-slate-700 px-3.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer hover:bg-slate-50 transition-colors"
               >
                 إلغاء
               </button>
               <button 
                 onClick={confirmDeleteUser} 
-                className="bg-brand-red text-white px-4 py-2 rounded-md text-xs font-bold cursor-pointer hover:bg-brand-red/80 transition-colors"
+                className="bg-red-600 text-white px-3.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer hover:bg-red-700 transition-colors"
               >
                 تأكيد الحذف
               </button>
