@@ -11,7 +11,8 @@ import {
   Check, 
   X,
   UserPlus,
-  ShieldCheck
+  ShieldCheck,
+  Printer
 } from 'lucide-react';
 import { 
   collection, 
@@ -21,7 +22,10 @@ import {
   deleteDoc 
 } from 'firebase/firestore';
 import { db } from '../firebase';
-import { AppUser, Station } from '../types';
+import { AppUser, Station, UserPermissions } from '../types';
+import { countEnabledPermissions, resolveUserPermissions } from '../lib/permissions';
+import { hashPasswordSha256 } from '../lib/crypto';
+import { PrintReportHeader, PrintReportSignatures, triggerInstitutionalPrint } from './PrintReportChrome';
 
 interface UsersTabProps {
   selectedStationId: string;
@@ -30,6 +34,10 @@ interface UsersTabProps {
   setErrorMessage: (msg: string) => void;
   stations: Station[];
   onOpenPermissions?: (userId: string) => void;
+  stationName?: string;
+  permissions?: UserPermissions;
+  logoUrl?: string;
+  isEmbedded?: boolean;
 }
 
 export function UsersTab({ 
@@ -38,8 +46,13 @@ export function UsersTab({
   currentUser, 
   setErrorMessage,
   stations,
-  onOpenPermissions
+  onOpenPermissions,
+  stationName,
+  permissions,
+  logoUrl,
+  isEmbedded = false,
 }: UsersTabProps) {
+  const canExportPrint = permissions?.actions.exportAndPrint ?? true;
   // Form state
   const [name, setName] = useState('');
   const [username, setUsername] = useState('');
@@ -75,7 +88,7 @@ export function UsersTab({
 
   const handleAddOrEditUser = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name.trim() || !username.trim() || !password.trim()) {
+    if (!name.trim() || !username.trim() || (!editingUserId && !password.trim())) {
       setErrorMessage('يرجى ملء جميع الحقول المطلوبة.');
       return;
     }
@@ -118,52 +131,49 @@ export function UsersTab({
       const stName = (assignedStation as any).name || 'المحطة الحالية';
 
       const isEditing = !!editingUserId;
+      const trimmedPass = password.trim();
+      const computedHash = trimmedPass ? await hashPasswordSha256(trimmedPass) : undefined;
+
       if (editingUserId) {
         // Edit existing user
         const oldUser = users.find(u => u.id === editingUserId);
         const oldStationId = oldUser?.stationId || selectedStationId;
+        const resolvedHash =
+          computedHash ||
+          oldUser?.passwordHash ||
+          (oldUser?.password ? await hashPasswordSha256(oldUser.password) : undefined);
+
+        const payload: Record<string, any> = {
+          id: editingUserId,
+          name: name.trim(),
+          username: cleanUsername,
+          role: role,
+          stationId: assignedStationId,
+          stationName: stName,
+          createdAt: oldUser?.createdAt || Date.now(),
+          ...(resolvedHash ? { passwordHash: resolvedHash } : {}),
+          ...(oldUser?.permissions ? { permissions: oldUser.permissions } : {}),
+        };
 
         // If the station was changed, delete from old subcollection and save in new subcollection!
         if (oldStationId !== assignedStationId) {
-          // Delete from old subcollection
           await deleteDoc(doc(db, 'stations', oldStationId, 'users', editingUserId));
-          
-          // Set in new subcollection
           const newUserRef = doc(db, 'stations', assignedStationId, 'users', editingUserId);
-          await setDoc(newUserRef, {
-            id: editingUserId,
-            name: name.trim(),
-            username: cleanUsername,
-            password: password.trim(),
-            role: role,
-            stationId: assignedStationId,
-            stationName: stName,
-            createdAt: oldUser?.createdAt || Date.now()
-          });
+          await setDoc(newUserRef, payload);
         } else {
-          // Stay in the same station
           const userRef = doc(db, 'stations', assignedStationId, 'users', editingUserId);
-          await setDoc(userRef, {
-            id: editingUserId,
-            name: name.trim(),
-            username: cleanUsername,
-            password: password.trim(),
-            role: role,
-            stationId: assignedStationId,
-            stationName: stName,
-            createdAt: oldUser?.createdAt || Date.now()
-          }, { merge: true });
+          await setDoc(userRef, payload, { merge: true });
         }
         setEditingUserId(null);
       } else {
-        // Add new user
+        // Add new user with SHA-256 password hash (no plaintext password stored)
         const newId = Math.random().toString(36).slice(2, 10);
         const userRef = doc(db, 'stations', assignedStationId, 'users', newId);
         await setDoc(userRef, {
           id: newId,
           name: name.trim(),
           username: cleanUsername,
-          password: password.trim(),
+          passwordHash: computedHash,
           role: role,
           stationId: assignedStationId,
           stationName: stName,
@@ -206,7 +216,7 @@ export function UsersTab({
     setEditingUserId(user.id);
     setName(user.name);
     setUsername(user.username);
-    setPassword(user.password || '');
+    setPassword('');
     setRole(user.role);
     setAssignedStationId(user.stationId || selectedStationId);
 
@@ -274,28 +284,48 @@ export function UsersTab({
   };
 
   return (
-    <div className="space-y-3 no-print" dir="rtl">
+    <div className="space-y-3" dir="rtl">
       {/* Intro section */}
-      <section className="bg-white border border-slate-200 rounded-xl p-3.5 shadow-2xs">
-        <div className="flex items-start gap-3">
-          <div className="w-9 h-9 rounded-lg bg-sky-50 border border-sky-200 flex items-center justify-center text-sky-700 shrink-0">
-            <Shield className="w-4 h-4" />
-          </div>
-          <div>
-            <h2 className="text-sm font-extrabold text-slate-900">إدارة حسابات المستخدمين والمناوبين</h2>
-            <div className="text-slate-600 text-xs mt-1 leading-relaxed">
-              <p>هنا يمكنك إضافة وإدارة الحسابات المسموح لها بالدخول للمنظومة.</p>
-              <div className="flex flex-wrap items-center gap-2 pt-1 text-[11px] font-bold">
-                <span className="text-amber-800">يُسمح بحساب مدير (أدمن) واحد فقط للتطبيق بالكامل</span>
-                <span className="text-slate-300" aria-hidden="true">·</span>
-                <span className="text-sky-800">يُسمح بمستخدم واحد فقط لكل محطة</span>
+      <section className="bg-white border border-slate-200 rounded-xl p-3.5 shadow-2xs no-print">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-start gap-3">
+            <div className="w-9 h-9 rounded-lg bg-sky-50 border border-sky-200 flex items-center justify-center text-sky-700 shrink-0">
+              <Shield className="w-4 h-4" />
+            </div>
+            <div>
+              <h2 className="text-sm font-extrabold text-slate-900">إدارة حسابات المستخدمين والمناوبين</h2>
+              <div className="text-slate-600 text-xs mt-1 leading-relaxed">
+                <p>هنا يمكنك إضافة وإدارة الحسابات المسموح لها بالدخول للمنظومة.</p>
+                <div className="flex flex-wrap items-center gap-2 pt-1 text-[11px] font-bold">
+                  <span className="text-amber-800">يُسمح بحساب مدير (أدمن) واحد فقط للتطبيق بالكامل</span>
+                  <span className="text-slate-300" aria-hidden="true">·</span>
+                  <span className="text-sky-800">يُسمح بمستخدم واحد فقط لكل محطة</span>
+                </div>
               </div>
             </div>
           </div>
+
+          {canExportPrint && (
+            <button
+              type="button"
+              onClick={() =>
+                triggerInstitutionalPrint({
+                  isEmbedded,
+                  setErrorMessage,
+                  sectionTitle: 'إدارة المستخدمين',
+                  details: `طباعة الدليل المؤسسي لحسابات المستخدمين (${users.length} حساب)`,
+                })
+              }
+              className="bg-sky-700 hover:bg-sky-800 text-white transition-colors flex items-center gap-1.5 text-xs font-bold px-3.5 py-1.5 rounded-lg cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <Printer className="w-3.5 h-3.5" />
+              طباعة دليل المستخدمين
+            </button>
+          )}
         </div>
       </section>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 no-print">
         {/* User Form */}
         <section id="user-form-section" className="lg:col-span-5 bg-white border border-slate-200 rounded-xl p-3.5 h-fit shadow-2xs">
           {successMessage && (
@@ -352,14 +382,15 @@ export function UsersTab({
 
             <div className="flex flex-col gap-1">
               <label className="text-[11px] font-bold text-slate-700 flex items-center gap-1">
-                <Key className="w-3.5 h-3.5 text-emerald-700" /> كلمة المرور / رمز المرور الرقمي (PIN)
+                <Key className="w-3.5 h-3.5 text-emerald-700" />{' '}
+                {editingUserId ? 'تعيين كلمة مرور جديدة (اختياري)' : 'كلمة المرور / رمز المرور الرقمي (PIN)'}
               </label>
               <input 
-                type="text" 
+                type="password" 
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="مثال: 1234 أو كلمة سر قوية"
-                required
+                placeholder={editingUserId ? 'اتركه فارغاً للإبقاء على كلمة المرور الحالية' : 'مثال: 1234 أو كلمة سر قوية'}
+                required={!editingUserId}
                 className="bg-slate-50 border border-slate-300 text-slate-900 px-3 py-1.5 rounded-lg text-xs outline-none focus:border-sky-600 focus:bg-white font-mono"
               />
             </div>
@@ -480,17 +511,26 @@ export function UsersTab({
 
                       <td className="py-2 px-3">
                         <div className="flex items-center gap-1.5">
-                          <span className="font-mono text-xs text-slate-800 tabular-nums">
-                            {isPassVisible ? user.password : '••••••'}
-                          </span>
-                          <button 
-                            type="button"
-                            onClick={() => togglePasswordVisibility(user.id)}
-                            className="text-slate-400 hover:text-slate-700 p-1 rounded hover:bg-slate-100 cursor-pointer"
-                            title={isPassVisible ? "إخفاء كلمة المرور" : "عرض كلمة المرور"}
-                          >
-                            {isPassVisible ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-                          </button>
+                          {user.passwordHash ? (
+                            <span className="inline-flex items-center gap-1 bg-emerald-50 border border-emerald-200 text-emerald-800 px-2 py-0.5 rounded text-[10px] font-bold">
+                              <Key className="w-3 h-3" />
+                              مشفر SHA-256
+                            </span>
+                          ) : (
+                            <>
+                              <span className="font-mono text-xs text-slate-800 tabular-nums">
+                                {isPassVisible ? user.password : '••••••'}
+                              </span>
+                              <button 
+                                type="button"
+                                onClick={() => togglePasswordVisibility(user.id)}
+                                className="text-slate-400 hover:text-slate-700 p-1 rounded hover:bg-slate-100 cursor-pointer"
+                                title={isPassVisible ? "إخفاء كلمة المرور" : "عرض كلمة المرور"}
+                              >
+                                {isPassVisible ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                              </button>
+                            </>
+                          )}
                         </div>
                       </td>
 
@@ -550,7 +590,7 @@ export function UsersTab({
 
       {/* Delete User Confirmation Modal */}
       {deleteConfirmUser && (
-        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-[1px] flex items-center justify-center z-50 p-4" dir="rtl">
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-[1px] flex items-center justify-center z-50 p-4 no-print" dir="rtl">
           <div className="bg-white border border-slate-200 rounded-xl p-5 w-full max-w-sm shadow-xl text-slate-900">
             <h3 className="text-sm font-extrabold text-slate-900 mb-2">حذف حساب التشغيل</h3>
             <p className="text-slate-600 text-xs mb-4 leading-relaxed">
@@ -573,6 +613,89 @@ export function UsersTab({
           </div>
         </div>
       )}
+
+      {/* Printable Institutional Users Directory (No Passwords) */}
+      <div id="printableUsersReport" className="hidden print:block printable-report-sheet bg-white text-slate-900 p-2" dir="rtl">
+        <PrintReportHeader
+          docCode="WOLS-USR-01"
+          title="الدليل المؤسسي لحسابات المستخدمين والمناوبين"
+          subtitle="بيان الحسابات المعتمدة وتوزيعها على المحطات وملخص صلاحيات التشغيل (سري — بدون كلمات مرور)"
+          stationName={stationName || 'كافة المحطات'}
+          preparedBy={currentUser?.name}
+          logoUrl={logoUrl}
+          classification="وثيقة أمن وحوكمة الحسابات"
+        />
+
+        <div className="grid grid-cols-4 gap-2 text-center tabular-nums mb-4">
+          <div className="border border-slate-300 rounded p-2 bg-slate-50">
+            <span className="text-[10px] text-slate-600 font-bold block">إجمالي الحسابات المسجلة</span>
+            <span className="text-sm font-black text-sky-900">{users.length}</span>
+          </div>
+          <div className="border border-slate-300 rounded p-2 bg-slate-50">
+            <span className="text-[10px] text-slate-600 font-bold block">حسابات الإدارة العليا</span>
+            <span className="text-sm font-black text-amber-800">{users.filter(u => u.role === 'admin').length}</span>
+          </div>
+          <div className="border border-slate-300 rounded p-2 bg-slate-50">
+            <span className="text-[10px] text-slate-600 font-bold block">حسابات مسؤولي الورديات</span>
+            <span className="text-sm font-black text-emerald-800">{users.filter(u => u.role !== 'admin').length}</span>
+          </div>
+          <div className="border border-slate-300 rounded p-2 bg-slate-50">
+            <span className="text-[10px] text-slate-600 font-bold block">المحطات المشمولة بالنظام</span>
+            <span className="text-sm font-black text-slate-900">{stations.length}</span>
+          </div>
+        </div>
+
+        <table className="w-full text-center border-collapse border border-slate-400 text-[10px] tabular-nums">
+          <thead className="bg-slate-100 font-black">
+            <tr>
+              <th className="p-1.5 border border-slate-400 w-8">#</th>
+              <th className="p-1.5 border border-slate-400 text-right">الاسم بالكامل</th>
+              <th className="p-1.5 border border-slate-400">اسم المستخدم</th>
+              <th className="p-1.5 border border-slate-400">المستوى الوظيفي</th>
+              <th className="p-1.5 border border-slate-400">المحطة المختصة</th>
+              <th className="p-1.5 border border-slate-400">نطاق الشاشات</th>
+              <th className="p-1.5 border border-slate-400">نطاق العمليات</th>
+              <th className="p-1.5 border border-slate-400">تاريخ الإنشاء</th>
+            </tr>
+          </thead>
+          <tbody>
+            {users.map((u, idx) => {
+              const uPerms = resolveUserPermissions(u);
+              const uCounts = countEnabledPermissions(uPerms);
+              const uStation =
+                u.role === 'admin'
+                  ? 'مدير عام المنطقة'
+                  : u.stationName || stations.find(s => s.id === (u.stationId || selectedStationId))?.name || 'المحطة الرئيسية';
+              return (
+                <tr key={`print-user-${u.id}`}>
+                  <td className="p-1.5 border border-slate-300 font-mono">{idx + 1}</td>
+                  <td className="p-1.5 border border-slate-300 text-right font-bold">{u.name}</td>
+                  <td className="p-1.5 border border-slate-300 font-mono" dir="ltr">{u.username}</td>
+                  <td className="p-1.5 border border-slate-300 font-bold">
+                    {u.role === 'admin' ? 'مدير النظام' : 'مسؤول وردية'}
+                  </td>
+                  <td className="p-1.5 border border-slate-300">{uStation}</td>
+                  <td className="p-1.5 border border-slate-300 font-mono">{uCounts.tabsEnabled} / {uCounts.tabsTotal}</td>
+                  <td className="p-1.5 border border-slate-300 font-mono">{uCounts.actionsEnabled} / {uCounts.actionsTotal}</td>
+                  <td className="p-1.5 border border-slate-300 font-mono">
+                    {u.createdAt ? new Date(u.createdAt).toLocaleDateString('ar-EG') : '—'}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+
+        <PrintReportSignatures
+          preparedBy={currentUser?.name}
+          roles={[
+            'معد بيان الحسابات',
+            'مسؤول أمن المعلومات',
+            'مدير إدارة التشغيل',
+            'اعتماد الإدارة العليا',
+          ]}
+        />
+      </div>
     </div>
   );
 }

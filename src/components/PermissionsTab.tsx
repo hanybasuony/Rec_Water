@@ -14,6 +14,7 @@ import {
   CheckSquare,
   XSquare,
   Building2,
+  Printer,
 } from 'lucide-react';
 import { doc, setDoc } from 'firebase/firestore';
 import { db } from '../firebase';
@@ -25,6 +26,7 @@ import {
   countEnabledPermissions,
   resolveUserPermissions,
 } from '../lib/permissions';
+import { PrintReportHeader, PrintReportSignatures, triggerInstitutionalPrint } from './PrintReportChrome';
 
 interface PermissionsTabProps {
   users: AppUser[];
@@ -34,6 +36,10 @@ interface PermissionsTabProps {
   onUpdateCurrentUserPermissions?: (userId: string, permissions: UserPermissions) => void;
   setErrorMessage: (msg: string) => void;
   initialSelectedUserId?: string | null;
+  stationName?: string;
+  permissions?: UserPermissions;
+  logoUrl?: string;
+  isEmbedded?: boolean;
 }
 
 export function PermissionsTab({
@@ -44,7 +50,12 @@ export function PermissionsTab({
   onUpdateCurrentUserPermissions,
   setErrorMessage,
   initialSelectedUserId,
+  stationName,
+  permissions,
+  logoUrl,
+  isEmbedded = false,
 }: PermissionsTabProps) {
+  const canExportPrint = permissions?.actions.exportAndPrint ?? true;
   const [selectedUserId, setSelectedUserId] = useState<string>(() => {
     if (initialSelectedUserId) return initialSelectedUserId;
     const firstOperator = users.find(u => u.role !== 'admin');
@@ -262,14 +273,14 @@ export function PermissionsTab({
   return (
     <div className="space-y-3" dir="rtl">
       {successMsg && (
-        <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 px-3.5 py-2.5 rounded-xl flex items-center gap-2 text-xs font-bold shadow-2xs">
+        <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 px-3.5 py-2.5 rounded-xl flex items-center gap-2 text-xs font-bold shadow-2xs no-print">
           <Check className="w-4 h-4 text-emerald-700 shrink-0" />
           <span>{successMsg}</span>
         </div>
       )}
 
       {/* Top Institutional Summary Strip */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 no-print">
         <div className="bg-gradient-to-b from-sky-50/85 via-white to-white border border-sky-200 border-t-[3px] border-t-sky-600 rounded-xl p-3 flex items-center justify-between shadow-2xs">
           <div className="min-w-0">
             <span className="text-[11px] text-slate-600 font-bold block">الحساب المحدد</span>
@@ -340,7 +351,7 @@ export function PermissionsTab({
       </div>
 
       {/* Main Split Workspace */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-start no-print">
         {/* Accounts Selector Column */}
         <section className="lg:col-span-4 bg-white border border-slate-200 border-t-[3px] border-t-slate-700 rounded-xl p-3 shadow-2xs">
           <div className="flex items-center justify-between border-b border-slate-200 pb-2.5 mb-2.5">
@@ -448,6 +459,24 @@ export function PermissionsTab({
                   </div>
 
                   <div className="flex flex-wrap items-center gap-1.5">
+                    {canExportPrint && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          triggerInstitutionalPrint({
+                            isEmbedded,
+                            setErrorMessage,
+                            sectionTitle: 'إدارة الصلاحيات',
+                            details: `طباعة مصفوفة الصلاحيات المؤسسية للحساب (${selectedUser.name})`,
+                          })
+                        }
+                        className="bg-sky-700 hover:bg-sky-800 text-white px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+                      >
+                        <Printer className="w-3.5 h-3.5" />
+                        طباعة مصفوفة الصلاحيات
+                      </button>
+                    )}
+
                     {hasUnsavedChanges && (
                       <button
                         type="button"
@@ -719,6 +748,129 @@ export function PermissionsTab({
             </div>
           )}
         </section>
+      </div>
+
+      {/* Printable Institutional Permissions Audit Report */}
+      <div id="printablePermissionsReport" className="hidden print:block printable-report-sheet bg-white text-slate-900 p-2" dir="rtl">
+        <PrintReportHeader
+          docCode="WOLS-PRM-01"
+          title="التقرير المؤسسي ومصفوفة الصلاحيات التفصيلية للمستخدمين"
+          subtitle="مراجعة صلاحيات الوصول إلى الشاشات الـ ١٣ والعمليات التشغيلية والإدارية الـ ١٢"
+          stationName={stationName || 'كافة المحطات'}
+          preparedBy={currentUser?.name}
+          logoUrl={logoUrl}
+          classification="وثيقة تدقيق وحوكمة الصلاحيات"
+        />
+
+        <div className="space-y-4 text-[10px]">
+          <div>
+            <h3 className="text-xs font-black border-b border-slate-300 pb-1 mb-1.5">
+              أولاً: الملخص الإجمالي لصلاحيات كافة حسابات المنظومة ({users.length} حساب)
+            </h3>
+            <table className="w-full text-center border-collapse border border-slate-400 tabular-nums">
+              <thead className="bg-slate-100 font-black">
+                <tr>
+                  <th className="p-1 border border-slate-400 text-right">المستخدم</th>
+                  <th className="p-1 border border-slate-400">المحطة</th>
+                  <th className="p-1 border border-slate-400">الدور</th>
+                  <th className="p-1 border border-slate-400">الشاشات المصرحة</th>
+                  <th className="p-1 border border-slate-400">العمليات المفعلة</th>
+                  <th className="p-1 border border-slate-400">التنقل بين المحطات</th>
+                  <th className="p-1 border border-slate-400">النسخ الاحتياطي</th>
+                  <th className="p-1 border border-slate-400">حذف السجلات</th>
+                </tr>
+              </thead>
+              <tbody>
+                {users.map(u => {
+                  const uPerms = u.id === selectedUser?.id ? draftPermissions : resolveUserPermissions(u);
+                  const uCounts = countEnabledPermissions(uPerms);
+                  const stLabel =
+                    u.role === 'admin'
+                      ? 'مدير عام المنطقة'
+                      : u.stationName || stations.find(s => s.id === (u.stationId || selectedStationId))?.name || 'المحطة الرئيسية';
+                  return (
+                    <tr key={`perm-audit-${u.id}`}>
+                      <td className="p-1 border border-slate-300 text-right font-bold">{u.name}</td>
+                      <td className="p-1 border border-slate-300">{stLabel}</td>
+                      <td className="p-1 border border-slate-300">{u.role === 'admin' ? 'مدير النظام' : 'مسؤول وردية'}</td>
+                      <td className="p-1 border border-slate-300 font-mono font-bold">{uCounts.tabsEnabled} / {uCounts.tabsTotal}</td>
+                      <td className="p-1 border border-slate-300 font-mono font-bold">{uCounts.actionsEnabled} / {uCounts.actionsTotal}</td>
+                      <td className="p-1 border border-slate-300">{uPerms.actions.switchStations ? 'نعم' : 'لا'}</td>
+                      <td className="p-1 border border-slate-300">{uPerms.tabs.backup ? 'نعم' : 'لا'}</td>
+                      <td className="p-1 border border-slate-300">{uPerms.actions.deleteLogs ? 'نعم' : 'لا'}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+
+          {selectedUser && (
+            <div className="grid grid-cols-2 gap-3 page-break">
+              <div>
+                <h3 className="text-xs font-black border-b border-slate-300 pb-1 mb-1.5">
+                  ثانياً: مصفوفة الشاشات للحساب المحدد ({selectedUser.name})
+                </h3>
+                <table className="w-full text-right border-collapse border border-slate-400">
+                  <thead className="bg-slate-100 font-black">
+                    <tr>
+                      <th className="p-1 border border-slate-400">الشاشة / التبويب</th>
+                      <th className="p-1 border border-slate-400 text-center w-20">التصنيف</th>
+                      <th className="p-1 border border-slate-400 text-center w-16">الحالة</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {TAB_PERMISSION_DEFINITIONS.map(def => (
+                      <tr key={`ptab-${def.key}`}>
+                        <td className="p-1 border border-slate-300 font-bold">{def.label}</td>
+                        <td className="p-1 border border-slate-300 text-center">{def.category}</td>
+                        <td className="p-1 border border-slate-300 text-center font-black">
+                          {draftPermissions.tabs[def.key] ? 'مصرح' : 'محجوب'}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              <div>
+                <h3 className="text-xs font-black border-b border-slate-300 pb-1 mb-1.5">
+                  ثالثاً: مصفوفة العمليات للحساب المحدد ({selectedUser.name})
+                </h3>
+                <table className="w-full text-right border-collapse border border-slate-400">
+                  <thead className="bg-slate-100 font-black">
+                    <tr>
+                      <th className="p-1 border border-slate-400">العملية / الإجراء</th>
+                      <th className="p-1 border border-slate-400 text-center w-20">التصنيف</th>
+                      <th className="p-1 border border-slate-400 text-center w-16">الحالة</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {ACTION_PERMISSION_DEFINITIONS.map(def => (
+                      <tr key={`pact-${def.key}`}>
+                        <td className="p-1 border border-slate-300 font-bold">{def.label}</td>
+                        <td className="p-1 border border-slate-300 text-center">{def.category}</td>
+                        <td className="p-1 border border-slate-300 text-center font-black">
+                          {draftPermissions.actions[def.key] ? 'مفعّل' : 'مقيد'}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+        </div>
+
+        <PrintReportSignatures
+          preparedBy={currentUser?.name}
+          roles={[
+            'مسؤول إدارة الصلاحيات',
+            'مراجع أمن النظام',
+            'مدير عام التشغيل',
+            'الاعتماد الإداري',
+          ]}
+        />
       </div>
     </div>
   );

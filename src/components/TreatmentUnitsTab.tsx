@@ -15,7 +15,8 @@ import {
   Compass,
   GripVertical,
   Waves,
-  Wind
+  Wind,
+  Printer
 } from 'lucide-react';
 import { 
   collection, 
@@ -31,12 +32,16 @@ import {
 import { db } from '../firebase';
 import { TreatmentUnit, Pump, UserPermissions } from '../types';
 import { processBackwashAutomationForStation, formatLastBackwashDateTime, isSpecialBackwashStation } from '../lib/backwashAutomation';
+import { PrintReportHeader, PrintReportSignatures, triggerInstitutionalPrint } from './PrintReportChrome';
 
 interface TreatmentUnitsTabProps {
   stationName: string;
   setErrorMessage: (msg: string) => void;
   selectedStationId: string;
   permissions?: UserPermissions;
+  logoUrl?: string;
+  isEmbedded?: boolean;
+  operator?: string;
 }
 
 function uid(): string {
@@ -279,10 +284,11 @@ function calculatePurgeInfo(unit: TreatmentUnit, startStr?: string | null, endSt
   };
 }
 
-export function TreatmentUnitsTab({ stationName, setErrorMessage, selectedStationId, permissions }: TreatmentUnitsTabProps) {
+export function TreatmentUnitsTab({ stationName, setErrorMessage, selectedStationId, permissions, logoUrl, isEmbedded, operator }: TreatmentUnitsTabProps) {
   const canManageUnits = permissions?.actions.manageTreatmentUnits ?? true;
   const canAddDelete = permissions?.actions.addDeleteEquipment ?? true;
   const canEditSpecs = permissions?.actions.editEquipmentSpecs ?? true;
+  const canExport = permissions?.actions.exportAndPrint ?? true;
   const [units, setUnits] = useState<TreatmentUnit[]>([]);
   const [showAddModal, setShowAddModal] = useState(false);
   const [newUnitType, setNewUnitType] = useState<'sand_filter' | 'gravel_filter' | 'clarifier' | 'clarifier_rect'>('sand_filter');
@@ -795,7 +801,7 @@ export function TreatmentUnitsTab({ stationName, setErrorMessage, selectedStatio
   return (
     <div className="space-y-3" dir="rtl">
       {/* Header and Add unit trigger */}
-      <div className="bg-white border border-slate-200 rounded-xl p-3 shadow-2xs flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+      <div className="bg-white border border-slate-200 rounded-xl p-3 shadow-2xs flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 no-print">
         <div>
           <h2 className="text-base font-extrabold text-slate-900 flex items-center gap-2">
             <Compass className="w-4 h-4 text-sky-700" />
@@ -803,19 +809,38 @@ export function TreatmentUnitsTab({ stationName, setErrorMessage, selectedStatio
           </h2>
           <p className="text-[11px] text-slate-500 mt-0.5 font-medium">متابعة كفاءة المرشحات الرملية والزلطية وأحواض الترسيب (المروبات)</p>
         </div>
-        {canAddDelete && (
-          <button 
-            onClick={() => setShowAddModal(true)}
-            className="bg-sky-700 hover:bg-sky-800 text-white active:scale-[0.99] transition-colors flex items-center gap-1.5 text-xs font-bold px-3.5 py-2 rounded-lg shadow-2xs cursor-pointer whitespace-nowrap shrink-0"
-          >
-            <Plus className="w-4 h-4" />
-            إضافة وحدة معالجة جديدة
-          </button>
-        )}
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {canExport && (
+            <button
+              type="button"
+              onClick={() =>
+                triggerInstitutionalPrint({
+                  isEmbedded,
+                  setErrorMessage,
+                  sectionTitle: 'وحدات المعالجة',
+                  details: `طباعة التقرير المؤسسي لوحدات المعالجة لمحطة ${stationName}`,
+                })
+              }
+              className="bg-slate-900 hover:bg-slate-800 text-white active:scale-[0.99] transition-colors flex items-center gap-1.5 text-xs font-bold px-3 py-2 rounded-lg shadow-2xs cursor-pointer whitespace-nowrap"
+            >
+              <Printer className="w-4 h-4" />
+              طباعة التقرير المؤسسي
+            </button>
+          )}
+          {canAddDelete && (
+            <button 
+              onClick={() => setShowAddModal(true)}
+              className="bg-sky-700 hover:bg-sky-800 text-white active:scale-[0.99] transition-colors flex items-center gap-1.5 text-xs font-bold px-3.5 py-2 rounded-lg shadow-2xs cursor-pointer whitespace-nowrap"
+            >
+              <Plus className="w-4 h-4" />
+              إضافة وحدة معالجة جديدة
+            </button>
+          )}
+        </div>
       </div>
 
       {/* KPI Stats Panel */}
-      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-2.5">
+      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-2.5 no-print">
         {/* KPI: Sand Filters */}
         <div className="bg-gradient-to-b from-sky-50/85 via-white to-white border border-sky-200 border-t-2 border-t-sky-600 rounded-xl p-3 flex items-center gap-2.5 shadow-2xs transition-colors">
           <div className="bg-sky-600 text-white p-2 rounded-lg shrink-0 shadow-2xs">
@@ -915,7 +940,7 @@ export function TreatmentUnitsTab({ stationName, setErrorMessage, selectedStatio
 
       {/* Active Backwash Highlight Banner & Equipment Timers */}
       {backwashingUnitsList.length > 0 && (
-        <div className="space-y-3">
+        <div className="space-y-3 no-print">
           {backwashingUnitsList.map(u => {
             const startTimestamp = u.backwashStartTimestamp || nowTick;
             const elapsedSec = Math.max(0, (nowTick - startTimestamp) / 1000);
@@ -1220,7 +1245,7 @@ export function TreatmentUnitsTab({ stationName, setErrorMessage, selectedStatio
       )}
 
       {/* Main Grid for Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 no-print">
         {units.map((unit, index) => {
           const isFilter = unit.type === 'sand_filter' || unit.type === 'gravel_filter';
           const isBeingDragged = draggedIndex === index;
@@ -2250,12 +2275,152 @@ export function TreatmentUnitsTab({ stationName, setErrorMessage, selectedStatio
 
       {/* Empty State */}
       {units.length === 0 && (
-        <div className="text-center py-10 bg-white border border-dashed border-slate-300 rounded-xl">
+        <div className="text-center py-10 bg-white border border-dashed border-slate-300 rounded-xl no-print">
           <AlertCircle className="w-10 h-10 text-slate-400 mx-auto mb-2.5" />
           <h4 className="text-sm font-extrabold text-slate-900">لا توجد وحدات معالجة معرفة</h4>
           <p className="text-xs text-slate-500 mt-1">اضغط على زر "إضافة وحدة معالجة جديدة" للبدء في تتبع المرشحات الرملية والزلطية والمروبات.</p>
         </div>
       )}
+
+      {/* Printable Treatment Units Institutional Report */}
+      <div id="printableTreatmentReport" className="hidden print:block printable-report-sheet bg-white text-slate-900 p-2" dir="rtl">
+        <PrintReportHeader
+          docCode="WOLS-TRT-01"
+          title="التقرير المؤسسي لكفاءة وحدات المعالجة (المرشحات والمروبات)"
+          subtitle="معدلات الترشيح والعكارة وفقد الضغط وبيانات الروبة والتطهير للوحدات"
+          stationName={stationName}
+          preparedBy={operator}
+          logoUrl={logoUrl}
+        />
+
+        <div className="grid grid-cols-6 gap-2 text-center tabular-nums mb-4">
+          <div className="border border-slate-300 rounded p-2 bg-slate-50">
+            <span className="text-[9px] text-slate-600 font-bold block">رملية</span>
+            <span className="text-sm font-black text-sky-800">{totalSand}</span>
+          </div>
+          <div className="border border-slate-300 rounded p-2 bg-slate-50">
+            <span className="text-[9px] text-slate-600 font-bold block">زلطية</span>
+            <span className="text-sm font-black text-amber-800">{totalGravel}</span>
+          </div>
+          <div className="border border-slate-300 rounded p-2 bg-slate-50">
+            <span className="text-[9px] text-slate-600 font-bold block">مروبات</span>
+            <span className="text-sm font-black text-rose-800">{totalClarifiers}</span>
+          </div>
+          <div className="border border-slate-300 rounded p-2 bg-slate-50">
+            <span className="text-[9px] text-slate-600 font-bold block">نشطة (تشغيل)</span>
+            <span className="text-sm font-black text-emerald-700">{activeUnits}</span>
+          </div>
+          <div className="border border-slate-300 rounded p-2 bg-slate-50">
+            <span className="text-[9px] text-slate-600 font-bold block">قيد الغسيل</span>
+            <span className="text-sm font-black text-sky-700">{backwashingUnits}</span>
+          </div>
+          <div className="border border-slate-300 rounded p-2 bg-slate-50">
+            <span className="text-[9px] text-slate-600 font-bold block">توقف / صيانة</span>
+            <span className="text-sm font-black text-red-700">{stoppedUnits}</span>
+          </div>
+        </div>
+
+        {(() => {
+          const filters = units.filter(u => u.type === 'sand_filter' || u.type === 'gravel_filter');
+          const clarifiers = units.filter(u => u.type === 'clarifier' || u.type === 'clarifier_rect');
+          const statusAr = (s: TreatmentUnit['status']) =>
+            s === 'active' ? 'نشط / يعمل' : s === 'backwashing' ? 'غسيل عكسي' : s === 'maintenance' ? 'صيانة' : 'خارج الخدمة';
+          return (
+            <div className="space-y-4 text-[10px]">
+              <div>
+                <h3 className="text-xs font-black border-b border-slate-300 pb-1 mb-1.5">أولاً: المرشحات الرملية والزلطية ({filters.length})</h3>
+                <table className="w-full text-center border-collapse border border-slate-400 tabular-nums">
+                  <thead className="bg-slate-100 font-black">
+                    <tr>
+                      <th className="p-1 border border-slate-400">المرشح</th>
+                      <th className="p-1 border border-slate-400">النوع</th>
+                      <th className="p-1 border border-slate-400">الحالة</th>
+                      <th className="p-1 border border-slate-400">عكارة دخول (NTU)</th>
+                      <th className="p-1 border border-slate-400">عكارة خروج (NTU)</th>
+                      <th className="p-1 border border-slate-400">فقد الضغط (م)</th>
+                      <th className="p-1 border border-slate-400">معدل الترشيح (م/س)</th>
+                      <th className="p-1 border border-slate-400">مرات الغسيل</th>
+                      <th className="p-1 border border-slate-400">آخر غسيل</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filters.map(u => {
+                      const dyn = getDynamicDefaultTurbidityAndAlum(u);
+                      const turbIn = u.turbidityIn ?? dyn.filterTurbIn;
+                      const turbOut = u.turbidityOut ?? dyn.filterTurbOut;
+                      const loss = getDynamicLossOfHead(u, nowTick);
+                      const lastWash = formatLastBackwashDateTime(u.lastBackwashTimestamp) || u.lastMaintenance || '—';
+                      return (
+                        <tr key={u.id}>
+                          <td className="p-1 border border-slate-300 font-bold">{u.name}</td>
+                          <td className="p-1 border border-slate-300">{u.type === 'sand_filter' ? 'مرشح رملي' : 'مرشح زلطي'}</td>
+                          <td className="p-1 border border-slate-300 font-bold">{statusAr(u.status)}</td>
+                          <td className="p-1 border border-slate-300 font-mono">{turbIn}</td>
+                          <td className="p-1 border border-slate-300 font-mono font-bold">{turbOut}</td>
+                          <td className="p-1 border border-slate-300 font-mono">{loss}</td>
+                          <td className="p-1 border border-slate-300 font-mono">{u.filtrationRate ?? '—'}</td>
+                          <td className="p-1 border border-slate-300 font-mono">{u.backwashCount ?? 0}</td>
+                          <td className="p-1 border border-slate-300 font-mono">{lastWash}</td>
+                        </tr>
+                      );
+                    })}
+                    {filters.length === 0 && (
+                      <tr><td colSpan={9} className="p-2 text-slate-500">لا توجد مرشحات مضافة</td></tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+
+              <div>
+                <h3 className="text-xs font-black border-b border-slate-300 pb-1 mb-1.5">ثانياً: المروبات وأحواض الترسيب ({clarifiers.length})</h3>
+                <table className="w-full text-center border-collapse border border-slate-400 tabular-nums">
+                  <thead className="bg-slate-100 font-black">
+                    <tr>
+                      <th className="p-1 border border-slate-400">المروب</th>
+                      <th className="p-1 border border-slate-400">الشكل / الحجم (م³)</th>
+                      <th className="p-1 border border-slate-400">الحالة</th>
+                      <th className="p-1 border border-slate-400">عكارة دخول/خروج (NTU)</th>
+                      <th className="p-1 border border-slate-400">جرعة الشبة (PPM)</th>
+                      <th className="p-1 border border-slate-400">سحب الروبة / التطهير</th>
+                      <th className="p-1 border border-slate-400">بدء / انتهاء التطهير</th>
+                      <th className="p-1 border border-slate-400">كمية الروبة (م³)</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {clarifiers.map(u => {
+                      const dyn = getDynamicDefaultTurbidityAndAlum(u);
+                      const turbIn = u.turbidityIn ?? dyn.clarifierTurbIn;
+                      const turbOut = u.turbidityOut ?? dyn.clarifierTurbOut;
+                      const alum = u.alumDose ?? dyn.alumDose;
+                      const shape = u.clarifierShape || (u.type === 'clarifier_rect' ? 'rectangular' : 'circular');
+                      const vol = u.clarifierVolume ?? calculateClarifierVolume(shape, u.clarifierLength, u.clarifierWidth, u.clarifierDiameter, u.clarifierDepth);
+                      const purge = calculatePurgeInfo(u);
+                      const blowLabel = u.sludgeBlowdownStatus === 'open' ? 'مفتوح' : u.sludgeBlowdownStatus === 'scheduled' ? 'مجدول' : 'مغلق';
+                      return (
+                        <tr key={u.id}>
+                          <td className="p-1 border border-slate-300 font-bold">{u.name}</td>
+                          <td className="p-1 border border-slate-300 font-mono">{shape === 'rectangular' ? 'مستطيل' : 'دائري'} ({vol ?? '—'})</td>
+                          <td className="p-1 border border-slate-300 font-bold">{statusAr(u.status)}</td>
+                          <td className="p-1 border border-slate-300 font-mono">{turbIn} / {turbOut}</td>
+                          <td className="p-1 border border-slate-300 font-mono">{alum}</td>
+                          <td className="p-1 border border-slate-300">{blowLabel}</td>
+                          <td className="p-1 border border-slate-300 font-mono">{u.purgeStartTime || '—'} ← {u.purgeEndTime || '—'}</td>
+                          <td className="p-1 border border-slate-300 font-mono">{purge ? purge.calculatedVolume : (u.calculatedSludgeWet ?? '—')}</td>
+                        </tr>
+                      );
+                    })}
+                    {clarifiers.length === 0 && (
+                      <tr><td colSpan={8} className="p-2 text-slate-500">لا توجد مروبات مضافة</td></tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          );
+        })()}
+
+        <PrintReportSignatures preparedBy={operator} />
+      </div>
 
       {/* Add Unit Modal */}
       {showAddModal && (

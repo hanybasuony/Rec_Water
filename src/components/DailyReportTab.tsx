@@ -14,7 +14,8 @@ import {
   FileText,
   User,
   Users,
-  Waves
+  Waves,
+  FlaskConical
 } from 'lucide-react';
 import { 
   collection, 
@@ -25,10 +26,24 @@ import {
   limit 
 } from 'firebase/firestore';
 import { db } from '../firebase';
-import { Pump, PumpEvent, DailySheet, DailySheetRow, MonthlyShift, ChlorineInjector, TreatmentUnit, UserPermissions } from '../types';
+import {
+  Pump,
+  PumpEvent,
+  DailySheet,
+  DailySheetRow,
+  MonthlyShift,
+  ChlorineInjector,
+  TreatmentUnit,
+  UserPermissions,
+  AlumDosingPump,
+  AlumLiftingPump,
+  AlumRawTank,
+  AlumSolutionTank
+} from '../types';
 import { getDynamicDefaultTurbidityAndAlum, getDynamicLossOfHead } from './TreatmentUnitsTab';
 import { formatLastBackwashDateTime } from '../lib/backwashAutomation';
 import { isMahallaAbuAliStation } from '../lib/stationUtils';
+import { PrintReportHeader, PrintReportSignatures, triggerInstitutionalPrint } from './PrintReportChrome';
 
 interface DailyReportTabProps {
   dailySheet: DailySheet | null;
@@ -92,6 +107,11 @@ export function DailyReportTab({
   const [filteredDailySheet, setFilteredDailySheet] = useState<DailySheet | null>(null);
 
   const [treatmentUnits, setTreatmentUnits] = useState<TreatmentUnit[]>([]);
+
+  const [alumDosingPumps, setAlumDosingPumps] = useState<AlumDosingPump[]>([]);
+  const [alumLiftingPumps, setAlumLiftingPumps] = useState<AlumLiftingPump[]>([]);
+  const [alumRawTanks, setAlumRawTanks] = useState<AlumRawTank[]>([]);
+  const [alumSolutionTanks, setAlumSolutionTanks] = useState<AlumSolutionTank[]>([]);
 
   const [monthlyShift, setMonthlyShift] = useState<MonthlyShift | null>(null);
 
@@ -336,6 +356,49 @@ export function DailyReportTab({
       console.error("DailyReportTab: Treatment units error:", error);
     });
     return () => unsubscribe();
+  }, [selectedStationId]);
+
+  // 7.5 Fetch Alum House Units (Dosing, Lifting, Raw Tanks, Solution Tanks)
+  useEffect(() => {
+    if (!selectedStationId) return;
+    const unsubDosing = onSnapshot(collection(db, 'stations', selectedStationId, 'alumDosingPumps'), (snapshot) => {
+      const list: AlumDosingPump[] = [];
+      snapshot.forEach((d) => list.push({ id: d.id, ...d.data() } as AlumDosingPump));
+      list.sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+      setAlumDosingPumps(list);
+    }, (error) => {
+      console.error("DailyReportTab: Alum dosing pumps error:", error);
+    });
+    const unsubLifting = onSnapshot(collection(db, 'stations', selectedStationId, 'alumLiftingPumps'), (snapshot) => {
+      const list: AlumLiftingPump[] = [];
+      snapshot.forEach((d) => list.push({ id: d.id, ...d.data() } as AlumLiftingPump));
+      list.sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+      setAlumLiftingPumps(list);
+    }, (error) => {
+      console.error("DailyReportTab: Alum lifting pumps error:", error);
+    });
+    const unsubRaw = onSnapshot(collection(db, 'stations', selectedStationId, 'alumRawTanks'), (snapshot) => {
+      const list: AlumRawTank[] = [];
+      snapshot.forEach((d) => list.push({ id: d.id, ...d.data() } as AlumRawTank));
+      list.sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+      setAlumRawTanks(list);
+    }, (error) => {
+      console.error("DailyReportTab: Alum raw tanks error:", error);
+    });
+    const unsubSol = onSnapshot(collection(db, 'stations', selectedStationId, 'alumSolutionTanks'), (snapshot) => {
+      const list: AlumSolutionTank[] = [];
+      snapshot.forEach((d) => list.push({ id: d.id, ...d.data() } as AlumSolutionTank));
+      list.sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+      setAlumSolutionTanks(list);
+    }, (error) => {
+      console.error("DailyReportTab: Alum solution tanks error:", error);
+    });
+    return () => {
+      unsubDosing();
+      unsubLifting();
+      unsubRaw();
+      unsubSol();
+    };
   }, [selectedStationId]);
 
   // 8. Fetch Shifts
@@ -1204,17 +1267,18 @@ export function DailyReportTab({
 
           {canExportPrint && (
             <button
-              onClick={() => {
-                if (isEmbedded) {
-                  setErrorMessage("⚠️ تنبيه: تمنع المتصفحات الطباعة من داخل إطارات المعاينة المدمجة. يرجى الضغط على زر 'الفتح في علامة تبويب جديدة' بأعلى اليمين للطباعة بنجاح.");
-                } else {
-                  window.print();
-                }
-              }}
+              onClick={() =>
+                triggerInstitutionalPrint({
+                  isEmbedded,
+                  setErrorMessage,
+                  sectionTitle: 'التقرير اليومي الشامل',
+                  details: `طباعة التقرير التشغيلي اليومي الموحد لتاريخ ${selectedDate}`,
+                })
+              }
               className="bg-emerald-600 hover:bg-emerald-700 text-white transition-colors flex items-center gap-1.5 text-xs font-bold px-3.5 py-1.5 rounded-lg cursor-pointer whitespace-nowrap"
             >
               <Printer className="w-3.5 h-3.5" />
-              طباعة التقرير الشامل
+              طباعة التقرير المؤسسي
             </button>
           )}
         </div>
@@ -1237,29 +1301,50 @@ export function DailyReportTab({
       ) : (
         <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-2xs text-slate-900 print:bg-white print:text-black print:border-none print:shadow-none print:p-0 font-sans" id="printableDailyReport">
           
-          {/* Official Logo & Header */}
-          <div className="border-b-2 border-slate-200 pb-4 mb-4 print:border-black print:pb-4 print:mb-4">
-            <div className="flex flex-col md:flex-row print-flex-row justify-between items-start md:items-center gap-3">
+          {/* Printable Institutional WOLS Header */}
+          <div className="hidden print:block">
+            <PrintReportHeader
+              docCode="WOLS-DLY-01"
+              title="التقرير الشامل والبيان التشغيلي اليومي الموحد للمحطة"
+              subtitle="سجل مدمج للمياه العكرة والمرشحة والغسيل والكلور والشبة ووحدات المعالجة خلال ٢٤ ساعة"
+              stationName={stationName}
+              reportDate={selectedDate}
+              preparedBy={operator}
+              logoUrl={logoUrl}
+            />
+          </div>
+
+          {/* Screen Official Logo & Header */}
+          <div className="border-b-2 border-slate-200 pb-4 mb-4 print:hidden">
+            <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-3">
               <div className="flex items-center gap-3">
-                <div className="w-12 h-12 rounded-full overflow-hidden bg-slate-50 flex items-center justify-center shrink-0 border border-slate-200 print:bg-white print:border-black p-0.5">
+                <div className="w-12 h-12 rounded-xl overflow-hidden bg-white flex items-center justify-center shrink-0 border border-slate-200 p-0.5 shadow-2xs">
                   <img 
                     src={logoUrl} 
                     alt="شعار الشركة القابضة لمياه الشرب" 
-                    className="w-full h-full object-cover rounded-full"
+                    className="w-full h-full object-contain rounded-lg"
                     referrerPolicy="no-referrer"
                   />
                 </div>
                 <div>
-                  <h4 className="text-[11px] font-extrabold text-emerald-700 print:text-black">الشركة القابضة لمياه الشرب والصرف الصحي</h4>
-                  <h2 className="text-base font-extrabold text-slate-900 print:text-black mt-0.5">التقرير الشامل والبيان التشغيلي اليومي الموحد للمحطة</h2>
-                  <p className="text-slate-500 text-[11px] print:text-gray-800 font-medium mt-0.5">سجل مدمج لمعطيات المياه العكرة، الغسيل، حقن بوستر الكلور، والمناوبات خلال ٢٤ ساعة</p>
+                  <div className="flex items-center gap-2">
+                    <span className="text-sm font-black tracking-tight" dir="ltr">
+                      <span className="wols-letter-w">W</span>
+                      <span className="wols-letter-o">O</span>
+                      <span className="wols-letter-l">L</span>
+                      <span className="wols-letter-s">S</span>
+                    </span>
+                    <span className="text-[11px] font-extrabold text-emerald-700">نظام سجلات تشغيل محطات مياه الشرب</span>
+                  </div>
+                  <h2 className="text-base font-extrabold text-slate-900 mt-0.5">التقرير الشامل والبيان التشغيلي اليومي الموحد للمحطة</h2>
+                  <p className="text-slate-500 text-[11px] font-medium mt-0.5">سجل مدمج لمعطيات المياه العكرة، المرشحة، الغسيل، الكلور، الشبة، والمناوبات خلال ٢٤ ساعة</p>
                 </div>
               </div>
 
-              <div className="text-right md:text-left text-xs bg-emerald-600 text-white border border-emerald-700 rounded-xl px-3.5 py-2.5 print:bg-transparent print:text-black print:border-none print:p-0 shadow-2xs">
-                <p className="font-bold text-emerald-50 print:text-black">المحطة / الرافع: <span className="text-white font-extrabold print:text-black">{stationName || "غير محدد"}</span></p>
-                <p className="font-semibold text-emerald-50 print:text-gray-800 mt-0.5 tabular-nums">التاريخ: <span className="text-white font-bold font-mono print:text-black">{selectedDate}</span></p>
-                <p className="font-semibold text-emerald-50 print:text-gray-800 mt-0.5">مدير المحطة (المسؤول): <span className="text-white font-bold print:text-black">{operator || "غير محدد"}</span></p>
+              <div className="text-right md:text-left text-xs bg-emerald-600 text-white border border-emerald-700 rounded-xl px-3.5 py-2.5 shadow-2xs">
+                <p className="font-bold text-emerald-50">المحطة / الرافع: <span className="text-white font-extrabold">{stationName || "غير محدد"}</span></p>
+                <p className="font-semibold text-emerald-50 mt-0.5 tabular-nums">التاريخ: <span className="text-white font-bold font-mono">{selectedDate}</span></p>
+                <p className="font-semibold text-emerald-50 mt-0.5">مدير المحطة (المسؤول): <span className="text-white font-bold">{operator || "غير محدد"}</span></p>
               </div>
             </div>
           </div>
@@ -2151,10 +2236,128 @@ export function DailyReportTab({
           </div>
 
 
+          {/* 3.8. ALUM HOUSE SECTION */}
+          <div className="mb-6 border-t border-slate-200 pt-4 print:border-black page-break">
+            <div className="flex items-center justify-between mb-3 border-b border-slate-200 pb-1.5 print:border-black">
+              <h3 className="text-sm font-black text-teal-700 print:text-black flex items-center gap-1.5">
+                <FlaskConical className="w-4 h-4" />
+                سادساً: بيان منظومة عنبر الشبة والمحلول (Alum House)
+              </h3>
+              <span className="text-[11px] font-bold text-slate-500 print:text-black">طلمبات الحقن والرفع وأرصدة الشبة الخام والمحاليل</span>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 mb-3 print-grid-cols-4 print:gap-2 tabular-nums">
+              <div className="bg-slate-50 border border-slate-200 rounded-lg p-2 text-center print:border-black print:bg-white">
+                <p className="text-[10px] font-bold text-slate-600 print:text-black mb-0.5">طلمبات حقن الشبة العاملة</p>
+                <p className="text-sm font-black text-teal-700 print:text-black">
+                  {alumDosingPumps.filter(p => p.status === 'running').length} / {alumDosingPumps.length}
+                </p>
+              </div>
+              <div className="bg-slate-50 border border-slate-200 rounded-lg p-2 text-center print:border-black print:bg-white">
+                <p className="text-[10px] font-bold text-slate-600 print:text-black mb-0.5">طلمبات رفع الشبة العاملة</p>
+                <p className="text-sm font-black text-sky-700 print:text-black">
+                  {alumLiftingPumps.filter(p => p.status === 'running').length} / {alumLiftingPumps.length}
+                </p>
+              </div>
+              <div className="bg-slate-50 border border-slate-200 rounded-lg p-2 text-center print:border-black print:bg-white">
+                <p className="text-[10px] font-bold text-slate-600 print:text-black mb-0.5">رصيد الشبة الخام</p>
+                <p className="text-sm font-black text-amber-700 print:text-black">
+                  {alumRawTanks.reduce((acc, t) => acc + (t.currentVolumeM3 || 0), 0).toFixed(1)} م³
+                </p>
+              </div>
+              <div className="bg-slate-50 border border-slate-200 rounded-lg p-2 text-center print:border-black print:bg-white">
+                <p className="text-[10px] font-bold text-slate-600 print:text-black mb-0.5">محلول الشبة الجاهز</p>
+                <p className="text-sm font-black text-emerald-700 print:text-black">
+                  {alumSolutionTanks.reduce((acc, t) => acc + (t.currentLiters || 0), 0).toLocaleString('ar-EG')} لتر
+                </p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 print-grid-cols-2">
+              <div className="overflow-x-auto rounded-lg border border-slate-200 print:border-black">
+                <table className="w-full text-[10px] text-center border-collapse tabular-nums">
+                  <thead>
+                    <tr className="bg-slate-100 print:bg-gray-100 text-slate-700 print:text-black border-b border-slate-200 print:border-black font-extrabold">
+                      <th className="py-1.5 px-2 text-right">طلمبة الحقن / الرفع</th>
+                      <th className="py-1.5 px-2">النوع</th>
+                      <th className="py-1.5 px-2">الحالة</th>
+                      <th className="py-1.5 px-2">المعدل / الضغط</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-200 print:divide-black">
+                    {alumDosingPumps.length === 0 && alumLiftingPumps.length === 0 ? (
+                      <tr>
+                        <td colSpan={4} className="py-2 text-slate-500 print:text-black">لا تتوفر طلمبات شبة معرفة.</td>
+                      </tr>
+                    ) : (
+                      <>
+                        {alumDosingPumps.map(p => (
+                          <tr key={p.id}>
+                            <td className="py-1 px-2 text-right font-bold">{p.name}</td>
+                            <td className="py-1 px-2">حقن شبة</td>
+                            <td className="py-1 px-2 font-bold">{p.status === 'running' ? 'تحقن' : 'متوقفة'}</td>
+                            <td className="py-1 px-2 font-mono">{p.doseLh ?? 0} ل/س · {p.pressureBar ?? 0} بار</td>
+                          </tr>
+                        ))}
+                        {alumLiftingPumps.map(p => (
+                          <tr key={p.id}>
+                            <td className="py-1 px-2 text-right font-bold">{p.name}</td>
+                            <td className="py-1 px-2">رفع شبة</td>
+                            <td className="py-1 px-2 font-bold">{p.status === 'running' ? 'تعمل' : 'متوقفة'}</td>
+                            <td className="py-1 px-2 font-mono">{p.flowM3h ?? 0} م³/س · {p.pressureBar ?? 0} بار</td>
+                          </tr>
+                        ))}
+                      </>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+
+              <div className="overflow-x-auto rounded-lg border border-slate-200 print:border-black">
+                <table className="w-full text-[10px] text-center border-collapse tabular-nums">
+                  <thead>
+                    <tr className="bg-slate-100 print:bg-gray-100 text-slate-700 print:text-black border-b border-slate-200 print:border-black font-extrabold">
+                      <th className="py-1.5 px-2 text-right">الخزان</th>
+                      <th className="py-1.5 px-2">النوع</th>
+                      <th className="py-1.5 px-2">الرصيد الحالي / السعة</th>
+                      <th className="py-1.5 px-2">التركيز</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-200 print:divide-black">
+                    {alumRawTanks.length === 0 && alumSolutionTanks.length === 0 ? (
+                      <tr>
+                        <td colSpan={4} className="py-2 text-slate-500 print:text-black">لا تتوفر خزانات شبة معرفة.</td>
+                      </tr>
+                    ) : (
+                      <>
+                        {alumRawTanks.map(t => (
+                          <tr key={t.id}>
+                            <td className="py-1 px-2 text-right font-bold">{t.name}</td>
+                            <td className="py-1 px-2">شبة خام</td>
+                            <td className="py-1 px-2 font-mono">{(t.currentVolumeM3 || 0).toFixed(1)} / {t.capacityM3 || 25} م³</td>
+                            <td className="py-1 px-2 font-mono">{t.concentrationPercent ?? 48}%</td>
+                          </tr>
+                        ))}
+                        {alumSolutionTanks.map(t => (
+                          <tr key={t.id}>
+                            <td className="py-1 px-2 text-right font-bold">{t.name}</td>
+                            <td className="py-1 px-2">محلول ({t.mixerStatus === 'running' ? 'خلاط يعمل' : 'خلاط متوقف'})</td>
+                            <td className="py-1 px-2 font-mono">{(t.currentLiters || 0).toLocaleString('ar-EG')} / {(t.capacityLiters || 10000).toLocaleString('ar-EG')} لتر</td>
+                            <td className="py-1 px-2 font-mono">{t.concentrationPercent ?? 10}%</td>
+                          </tr>
+                        ))}
+                      </>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
           {/* 4. CONSOLIDATED GENERAL NOTES */}
           <div className="mb-6 border-t border-slate-200 pt-4 print:border-black page-break">
             <h3 className="text-xs font-black text-amber-700 print:text-black mb-2.5 flex items-center gap-1.5 pb-1.5 border-b border-slate-200 print:border-black font-sans">
-              سادساً: الملاحظات والوقائع الفنية المجمعة لجميع المنظومات (٢٤ ساعة)
+              سابعاً: الملاحظات والوقائع الفنية المجمعة لجميع المنظومات (٢٤ ساعة)
             </h3>
             {getUnifiedNotesByHour().length === 0 ? (
               <p className="text-slate-500 print:text-gray-700 text-xs py-3 text-center font-sans">لم يتم تدوين أي ملاحظات فنية في أي قسم خلال هذا اليوم.</p>
@@ -2187,26 +2390,15 @@ export function DailyReportTab({
 
 
           {/* 5. PRINTABLE OFFICIAL SIGNATURES BLOCK */}
-          <div className="mt-8 pt-4 border-t border-slate-300 print:border-black print:mt-12 avoid-break">
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 print-grid-cols-4 text-center text-[11px] font-black leading-loose text-slate-600 print:text-black font-sans">
-              <div>
-                <p className="mb-8 text-slate-900 print:text-black font-black">توقيع مسؤول الوردية (المناوب):</p>
-                <p className="border-b border-dashed border-slate-400 print:border-black w-36 mx-auto h-5 font-bold text-slate-900 print:text-black">{operator || '.......................'}</p>
-              </div>
-              <div>
-                <p className="mb-8">توقيع مشرف المحطة:</p>
-                <p className="border-b border-dashed border-slate-400 print:border-black w-36 mx-auto h-5">......................................</p>
-              </div>
-              <div>
-                <p className="mb-8">مهندس تشغيل المنطقة:</p>
-                <p className="border-b border-dashed border-slate-400 print:border-black w-36 mx-auto h-5">......................................</p>
-              </div>
-              <div>
-                <p className="mb-8 text-emerald-700 print:text-black font-black">اعتماد مدير عام التشغيل:</p>
-                <p className="border-b border-dashed border-slate-400 print:border-black w-36 mx-auto h-5">......................................</p>
-              </div>
-            </div>
-          </div>
+          <PrintReportSignatures
+            preparedBy={operator}
+            roles={[
+              'توقيع مسؤول الوردية (المناوب)',
+              'توقيع مشرف المحطة',
+              'مهندس تشغيل المنطقة',
+              'اعتماد مدير عام التشغيل',
+            ]}
+          />
         </div>
       )}
     </div>

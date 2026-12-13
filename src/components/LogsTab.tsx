@@ -15,7 +15,8 @@ import {
   Calendar,
   Layers,
   Droplet,
-  Info
+  Info,
+  Printer
 } from 'lucide-react';
 import { 
   collection, 
@@ -29,6 +30,7 @@ import {
 } from 'firebase/firestore';
 import { db } from '../firebase';
 import { AppUser, UserPermissions } from '../types';
+import { PrintReportHeader, PrintReportSignatures, triggerInstitutionalPrint } from './PrintReportChrome';
 
 interface ActivityLog {
   id: string;
@@ -38,7 +40,7 @@ interface ActivityLog {
   role: 'admin' | 'operator';
   stationId: string;
   stationName: string;
-  action: 'login' | 'logout' | 'create' | 'update' | 'delete' | 'edit';
+  action: 'login' | 'logout' | 'create' | 'update' | 'delete' | 'edit' | 'print' | 'export' | 'import';
   target: string;
   details: string;
   timestamp: number;
@@ -49,15 +51,22 @@ interface LogsTabProps {
   currentUser: AppUser;
   setErrorMessage: (msg: string) => void;
   permissions?: UserPermissions;
+  stationName?: string;
+  logoUrl?: string;
+  isEmbedded?: boolean;
 }
 
 export function LogsTab({ 
   selectedStationId, 
   currentUser, 
   setErrorMessage,
-  permissions
+  permissions,
+  stationName,
+  logoUrl,
+  isEmbedded = false,
 }: LogsTabProps) {
   const canDeleteLogs = permissions ? permissions.actions.deleteLogs : currentUser.role === 'admin';
+  const canExportPrint = permissions?.actions.exportAndPrint ?? true;
   const [logs, setLogs] = useState<ActivityLog[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [searchQuery, setSearchQuery] = useState<string>('');
@@ -176,14 +185,14 @@ export function LogsTab({
   return (
     <div className="space-y-3" dir="rtl">
       {successMessage && (
-        <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 px-3.5 py-2.5 rounded-xl flex items-center gap-2 text-xs font-bold">
+        <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 px-3.5 py-2.5 rounded-xl flex items-center gap-2 text-xs font-bold no-print">
           <Check className="w-4 h-4 text-emerald-700 shrink-0" />
           <span>{successMessage}</span>
         </div>
       )}
 
       {/* Audit Stats Dashboard Grid */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 no-print">
         <div className="bg-gradient-to-b from-sky-50/85 via-white to-white border border-sky-200 border-t-2 border-t-sky-600 rounded-xl p-3 flex items-center justify-between shadow-2xs">
           <div>
             <span className="text-[11px] text-slate-600 font-bold block">إجمالي عمليات السجل</span>
@@ -230,7 +239,7 @@ export function LogsTab({
       </div>
 
       {/* Control Bar: Filters, Search and Clear logs */}
-      <div className="bg-white border border-slate-200 p-3 rounded-xl shadow-2xs flex flex-col md:flex-row gap-3 items-center justify-between">
+      <div className="bg-white border border-slate-200 p-3 rounded-xl shadow-2xs flex flex-col md:flex-row gap-3 items-center justify-between no-print">
         <div className="flex flex-wrap gap-1 p-1 bg-slate-100 rounded-lg w-full md:w-auto">
           {[
             { id: 'all', label: 'الكل', icon: <Database className="w-3.5 h-3.5" /> },
@@ -266,6 +275,24 @@ export function LogsTab({
             />
           </div>
 
+          {canExportPrint && (
+            <button
+              type="button"
+              onClick={() =>
+                triggerInstitutionalPrint({
+                  isEmbedded,
+                  setErrorMessage,
+                  sectionTitle: 'سجل النشاطات',
+                  details: `طباعة سجل المراقبة والنشاطات الرقمية (${filteredLogs.length} سجل)`,
+                })
+              }
+              className="bg-sky-700 hover:bg-sky-800 text-white px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer flex items-center gap-1.5 shrink-0 transition-colors whitespace-nowrap"
+            >
+              <Printer className="w-3.5 h-3.5" />
+              طباعة سجل المراقبة
+            </button>
+          )}
+
           {canDeleteLogs && (
             <button
               onClick={() => setShowClearConfirm(true)}
@@ -279,7 +306,7 @@ export function LogsTab({
       </div>
 
       {/* Main Logs Table */}
-      <div className="bg-white border border-slate-200 rounded-xl shadow-2xs overflow-hidden">
+      <div className="bg-white border border-slate-200 rounded-xl shadow-2xs overflow-hidden no-print">
         {loading ? (
           <div className="p-10 text-center text-slate-500 flex flex-col items-center justify-center gap-2.5">
             <span className="w-6 h-6 rounded-full border-2 border-sky-700 border-t-transparent animate-spin"></span>
@@ -397,6 +424,88 @@ export function LogsTab({
           </div>
         </div>
       )}
+
+      {/* Printable Institutional Activity & Audit Log Report */}
+      <div id="printableLogsReport" className="hidden print:block printable-report-sheet bg-white text-slate-900 p-2" dir="rtl">
+        <PrintReportHeader
+          docCode="WOLS-LOG-01"
+          title="تقرير سجل النشاطات والمراقبة الرقمية للمحطة"
+          subtitle="توثيق عمليات الدخول والخروج والتشغيل والتعديل والحذف على مستوى المنظومة"
+          stationName={stationName || currentUser.stationName}
+          preparedBy={currentUser.name}
+          logoUrl={logoUrl}
+          classification="وثيقة تدقيق ومراقبة تشغيلية"
+        />
+
+        <div className="grid grid-cols-4 gap-2 text-center tabular-nums mb-3">
+          <div className="border border-slate-300 rounded p-2 bg-slate-50">
+            <span className="text-[10px] text-slate-600 font-bold block">السجلات المطابقة للطباعة</span>
+            <span className="text-sm font-black text-sky-900">{filteredLogs.length}</span>
+          </div>
+          <div className="border border-slate-300 rounded p-2 bg-slate-50">
+            <span className="text-[10px] text-slate-600 font-bold block">عمليات التعديل والتحديث</span>
+            <span className="text-sm font-black text-amber-800">{totalEdits}</span>
+          </div>
+          <div className="border border-slate-300 rounded p-2 bg-slate-50">
+            <span className="text-[10px] text-slate-600 font-bold block">تسجيلات الدخول</span>
+            <span className="text-sm font-black text-emerald-800">{totalLogins}</span>
+          </div>
+          <div className="border border-slate-300 rounded p-2 bg-slate-50">
+            <span className="text-[10px] text-slate-600 font-bold block">عمليات الحذف المسجلة</span>
+            <span className="text-sm font-black text-rose-800">{totalDeletions}</span>
+          </div>
+        </div>
+
+        <table className="w-full text-right border-collapse border border-slate-400 text-[9.5px] tabular-nums">
+          <thead className="bg-slate-100 font-black">
+            <tr>
+              <th className="p-1.5 border border-slate-400 text-center w-8">#</th>
+              <th className="p-1.5 border border-slate-400 text-center w-16">الإجراء</th>
+              <th className="p-1.5 border border-slate-400 w-28">المستخدم</th>
+              <th className="p-1.5 border border-slate-400 text-center w-16">المستوى</th>
+              <th className="p-1.5 border border-slate-400 w-28">التبويب المستهدف</th>
+              <th className="p-1.5 border border-slate-400">تفاصيل العملية والحدث</th>
+              <th className="p-1.5 border border-slate-400 text-center w-28">التاريخ والوقت</th>
+            </tr>
+          </thead>
+          <tbody>
+            {filteredLogs.length === 0 ? (
+              <tr>
+                <td colSpan={7} className="p-3 text-center text-slate-500">لا توجد سجلات مطابقة لمعايير التصفية الحالية.</td>
+              </tr>
+            ) : (
+              filteredLogs.slice(0, 150).map((log, idx) => (
+                <tr key={`print-log-${log.id}`}>
+                  <td className="p-1 border border-slate-300 text-center font-mono">{idx + 1}</td>
+                  <td className="p-1 border border-slate-300 text-center font-bold">{log.action}</td>
+                  <td className="p-1 border border-slate-300 font-bold">{log.name}</td>
+                  <td className="p-1 border border-slate-300 text-center">{log.role === 'admin' ? 'مدير' : 'مناوب'}</td>
+                  <td className="p-1 border border-slate-300 font-semibold">{log.target}</td>
+                  <td className="p-1 border border-slate-300">{log.details}</td>
+                  <td className="p-1 border border-slate-300 text-center font-mono">
+                    {new Date(log.timestamp).toLocaleString('ar-EG', {
+                      month: '2-digit',
+                      day: '2-digit',
+                      hour: '2-digit',
+                      minute: '2-digit',
+                    })}
+                  </td>
+                </tr>
+              ))
+            )}
+          </tbody>
+        </table>
+
+        <PrintReportSignatures
+          preparedBy={currentUser.name}
+          roles={[
+            'مسؤول التدقيق الرقمي',
+            'مدير المحطة',
+            'مشرف الأمن السيبراني',
+            'اعتماد مدير عام التشغيل',
+          ]}
+        />
+      </div>
     </div>
   );
 }

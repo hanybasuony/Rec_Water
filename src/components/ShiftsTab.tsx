@@ -20,6 +20,7 @@ import {
 } from 'firebase/firestore';
 import { db } from '../firebase';
 import { MonthlyShift, UserPermissions } from '../types';
+import { PrintReportHeader, PrintReportSignatures, triggerInstitutionalPrint } from './PrintReportChrome';
 
 export interface ShiftEntry {
   operatorName: string;
@@ -81,6 +82,9 @@ interface ShiftsTabProps {
   isExportingPdf: boolean;
   selectedStationId: string;
   permissions?: UserPermissions;
+  logoUrl?: string;
+  operator?: string;
+  isEmbedded?: boolean;
 }
 
 export function ShiftsTab({ 
@@ -91,7 +95,10 @@ export function ShiftsTab({
   handleExportShiftsPDF,
   isExportingPdf,
   selectedStationId,
-  permissions
+  permissions,
+  logoUrl,
+  operator,
+  isEmbedded = false,
 }: ShiftsTabProps) {
   const canManageShifts = permissions?.actions.manageShifts ?? true;
   const canExportPrint = permissions?.actions.exportAndPrint ?? true;
@@ -551,10 +558,17 @@ export function ShiftsTab({
           {canExportPrint && (
             <>
               <button
-                onClick={() => window.print()}
+                onClick={() =>
+                  triggerInstitutionalPrint({
+                    isEmbedded,
+                    setErrorMessage,
+                    sectionTitle: 'جدول الورديات الشهري',
+                    details: `طباعة جدول توزيع الورديات والمناوبات الشهرية لشهر ${selectedMonth}`,
+                  })
+                }
                 className="bg-amber-600 hover:bg-amber-700 text-white transition-colors flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-lg cursor-pointer whitespace-nowrap"
               >
-                طباعة الجدول الشهري
+                طباعة الجدول المؤسسي
               </button>
 
               <button
@@ -958,16 +972,16 @@ export function ShiftsTab({
       </div>
 
       {/* Complete consolidated calendar report for print & PDF export */}
-      <div className="hidden print:block text-black bg-white p-0 font-sans" id="printableShiftsReport" dir="rtl">
-        <div className="border-b-2 border-black pb-4 mb-4">
-          <div className="flex justify-between items-center">
-            <div>
-              <h4 className="text-xs font-black">الشركة القابضة لمياه الشرب والصرف الصحي</h4>
-              <h2 className="text-xl font-black mt-1">جدول توزيع الورديات والمناوبات الشهرية المعتمد (٣ ورادي)</h2>
-              <p className="text-xs font-bold mt-1">المحطة: {stationName || "غير محدد"} | الشهر: {selectedMonth} | الورديات تعمل ٢٤ ساعة كاملة تبدأ من الساعة ٨:٠٠ صباحاً</p>
-            </div>
-          </div>
-        </div>
+      <div className="hidden print:block printable-report-sheet text-slate-900 bg-white p-0 font-sans" id="printableShiftsReport" dir="rtl">
+        <PrintReportHeader
+          docCode="WOLS-SHF-01"
+          title="جدول توزيع الورديات والمناوبات الشهرية المعتمد (٣ ورادي)"
+          subtitle="نظام الورديات يعمل ٢٤ ساعة كاملة تبدأ من الساعة ٨:٠٠ صباحاً"
+          stationName={stationName}
+          reportDate={selectedMonth}
+          preparedBy={operator}
+          logoUrl={logoUrl}
+        />
 
         <table className="w-full text-xs text-center border-collapse border border-black">
           <thead>
@@ -1012,9 +1026,9 @@ export function ShiftsTab({
         </table>
 
         {/* Printable Operator Stats Table */}
-        <div className="mt-8 border-t-2 border-black pt-4 page-break-before">
+        <div className="mt-8 border-t-2 border-black pt-4 page-break">
           <h3 className="text-sm font-black mb-3">جدول كميات وإحصائيات نوبجيات المشغلين لشهر {selectedMonth}</h3>
-          <table className="w-full text-xs text-center border-collapse border border-black">
+          <table className="w-full text-xs text-center border-collapse border border-black tabular-nums">
             <thead>
               <tr className="bg-gray-100 font-bold border-b border-black">
                 <th className="py-2 px-2 border-l border-black text-right">اسم المشغل</th>
@@ -1046,6 +1060,16 @@ export function ShiftsTab({
               )}
             </tbody>
           </table>
+
+          <PrintReportSignatures
+            preparedBy={operator}
+            roles={[
+              'مسؤول إعداد الجدول',
+              'مدير المحطة',
+              'مراجع شؤون العاملين',
+              'اعتماد مدير عام التشغيل',
+            ]}
+          />
         </div>
       </div>
 

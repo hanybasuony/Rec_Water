@@ -10,7 +10,8 @@ import {
   FileJson, 
   ShieldAlert,
   ArrowUpRight,
-  Info
+  Info,
+  Printer
 } from 'lucide-react';
 import { 
   collection, 
@@ -21,13 +22,19 @@ import {
   writeBatch
 } from 'firebase/firestore';
 import { db } from '../firebase';
-import { Station } from '../types';
+import { Station, UserPermissions } from '../types';
+import { PrintReportHeader, PrintReportSignatures, triggerInstitutionalPrint } from './PrintReportChrome';
 
 interface BackupRestoreTabProps {
   selectedStationId: string;
   stations: Station[];
   currentUser: any;
   onRefreshData?: () => void;
+  stationName?: string;
+  permissions?: UserPermissions;
+  setErrorMessage?: (msg: string) => void;
+  logoUrl?: string;
+  isEmbedded?: boolean;
 }
 
 const SUB_COLLECTIONS = [
@@ -56,12 +63,25 @@ const SUB_COLLECTIONS = [
   { id: 'monthly_shifts', name: 'جدول الورديات الشهري' }
 ];
 
-export function BackupRestoreTab({ selectedStationId, stations, currentUser, onRefreshData }: BackupRestoreTabProps) {
+export function BackupRestoreTab({
+  selectedStationId,
+  stations,
+  currentUser,
+  onRefreshData,
+  stationName,
+  permissions,
+  setErrorMessage,
+  logoUrl,
+  isEmbedded = false,
+}: BackupRestoreTabProps) {
+  const canExportPrint = permissions?.actions.exportAndPrint ?? true;
   const [loading, setLoading] = useState(false);
   const [loadingText, setLoadingText] = useState('');
   const [progressPercent, setProgressPercent] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const [collectionCounts, setCollectionCounts] = useState<Record<string, number> | null>(null);
+  const [scanningCounts, setScanningCounts] = useState(false);
   
   // Import states
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
@@ -69,6 +89,48 @@ export function BackupRestoreTab({ selectedStationId, stations, currentUser, onR
   const [restoreMode, setRestoreMode] = useState<'merge' | 'overwrite'>('merge');
   const [showConfirmOverwrite, setShowConfirmOverwrite] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  React.useEffect(() => {
+    setCollectionCounts(null);
+  }, [selectedStationId]);
+
+  const scanCollectionCounts = async () => {
+    setScanningCounts(true);
+    try {
+      const results = await Promise.all(
+        SUB_COLLECTIONS.map(async (sub) => {
+          try {
+            const snap = await getDocs(collection(db, 'stations', selectedStationId, sub.id));
+            return [sub.id, snap.size] as const;
+          } catch {
+            return [sub.id, 0] as const;
+          }
+        })
+      );
+      const map: Record<string, number> = {};
+      results.forEach(([id, count]) => {
+        map[id] = count;
+      });
+      setCollectionCounts(map);
+      return map;
+    } finally {
+      setScanningCounts(false);
+    }
+  };
+
+  const handlePrintInventory = async () => {
+    if (!collectionCounts) {
+      await scanCollectionCounts();
+    }
+    setTimeout(() => {
+      triggerInstitutionalPrint({
+        isEmbedded,
+        setErrorMessage: setErrorMessage || ((msg) => setError(msg)),
+        sectionTitle: 'النسخ الاحتياطي والاسترجاع',
+        details: `طباعة تقرير جرد قواعد البيانات والنسخ الاحتياطي لمحطة ${stationName || selectedStationId}`,
+      });
+    }, 80);
+  };
 
   const logActivity = (action: string, details: string) => {
     (window as any).logUserActivity?.(action, 'النسخ الاحتياطي والاسترجاع', details);
@@ -302,7 +364,7 @@ export function BackupRestoreTab({ selectedStationId, stations, currentUser, onR
     <div className="space-y-3 text-right" dir="rtl">
       
       {/* Header Card */}
-      <div className="bg-white border border-slate-200 rounded-xl p-3.5 shadow-2xs flex flex-col md:flex-row md:items-center justify-between gap-3">
+      <div className="bg-white border border-slate-200 rounded-xl p-3.5 shadow-2xs flex flex-col md:flex-row md:items-center justify-between gap-3 no-print">
         <div className="flex items-center gap-2.5">
           <div className="w-9 h-9 rounded-lg bg-sky-50 border border-sky-200 text-sky-700 flex items-center justify-center shrink-0">
             <Database className="w-4 h-4" />
@@ -313,16 +375,30 @@ export function BackupRestoreTab({ selectedStationId, stations, currentUser, onR
           </div>
         </div>
 
-        <div className="flex items-center gap-2 bg-slate-50 px-3 py-2 rounded-lg border border-slate-200 self-start md:self-auto">
-          <Info className="w-4 h-4 text-sky-700 shrink-0" />
-          <span className="text-[11px] text-slate-600 font-medium">
-            يوصى بأخذ نسخة احتياطية بانتظام وحفظها في مكان آمن.
-          </span>
+        <div className="flex flex-wrap items-center gap-2 self-start md:self-auto">
+          <div className="flex items-center gap-2 bg-slate-50 px-3 py-2 rounded-lg border border-slate-200">
+            <Info className="w-4 h-4 text-sky-700 shrink-0" />
+            <span className="text-[11px] text-slate-600 font-medium">
+              يوصى بأخذ نسخة احتياطية بانتظام وحفظها في مكان آمن.
+            </span>
+          </div>
+
+          {canExportPrint && (
+            <button
+              type="button"
+              onClick={handlePrintInventory}
+              disabled={scanningCounts || loading}
+              className="bg-sky-700 hover:bg-sky-800 disabled:opacity-50 text-white px-3.5 py-2 rounded-lg text-xs font-bold cursor-pointer flex items-center gap-1.5 transition-colors whitespace-nowrap"
+            >
+              {scanningCounts ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Printer className="w-3.5 h-3.5" />}
+              {scanningCounts ? 'جاري الجرد...' : 'طباعة تقرير الجرد'}
+            </button>
+          )}
         </div>
       </div>
 
       {error && (
-        <div className="bg-red-50 border border-red-200 text-red-800 p-3 rounded-xl flex items-start gap-2.5 text-xs">
+        <div className="bg-red-50 border border-red-200 text-red-800 p-3 rounded-xl flex items-start gap-2.5 text-xs no-print">
           <ShieldAlert className="w-4 h-4 text-red-700 shrink-0 mt-0.5" />
           <div>
             <h4 className="font-bold mb-0.5">خطأ في العملية</h4>
@@ -332,7 +408,7 @@ export function BackupRestoreTab({ selectedStationId, stations, currentUser, onR
       )}
 
       {successMessage && (
-        <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 p-3 rounded-xl flex items-start gap-2.5 text-xs">
+        <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 p-3 rounded-xl flex items-start gap-2.5 text-xs no-print">
           <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" />
           <div className="flex-1">
             <h4 className="font-bold mb-0.5">تم بنجاح</h4>
@@ -349,7 +425,7 @@ export function BackupRestoreTab({ selectedStationId, stations, currentUser, onR
       )}
 
       {/* Main Grid: Backup & Restore columns */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 no-print">
         
         {/* SECTION 1: EXPORT */}
         <div className="bg-gradient-to-b from-sky-50/75 via-white to-white border border-sky-200 border-t-[3px] border-t-sky-600 rounded-xl p-4 shadow-2xs space-y-4 flex flex-col justify-between">
@@ -618,6 +694,89 @@ export function BackupRestoreTab({ selectedStationId, stations, currentUser, onR
         </div>
       )}
 
+      {/* Printable Database Inventory & Backup Audit Report */}
+      <div id="printableBackupReport" className="hidden print:block printable-report-sheet bg-white text-slate-900 p-2" dir="rtl">
+        <PrintReportHeader
+          docCode="WOLS-BKP-01"
+          title="تقرير جرد قواعد البيانات وحالة النسخ الاحتياطي للمحطة"
+          subtitle="إحصاء حي للمجموعات الفرعية الـ ٢٣ وحجم السجلات السحابية المعتمدة"
+          stationName={stationName || stations.find(s => s.id === selectedStationId)?.name || selectedStationId}
+          preparedBy={currentUser?.name || 'مسؤول النظام'}
+          logoUrl={logoUrl}
+          classification="وثيقة أرشفة وسلامة البيانات"
+        />
+
+        <div className="grid grid-cols-3 gap-2 text-center tabular-nums mb-4">
+          <div className="border border-slate-300 rounded p-2 bg-slate-50">
+            <span className="text-[10px] text-slate-600 font-bold block">عدد مجموعات البيانات</span>
+            <span className="text-sm font-black text-sky-900">{SUB_COLLECTIONS.length} مجموعة</span>
+          </div>
+          <div className="border border-slate-300 rounded p-2 bg-slate-50">
+            <span className="text-[10px] text-slate-600 font-bold block">إجمالي السجلات المرصودة</span>
+            <span className="text-sm font-black text-emerald-800">
+              {collectionCounts
+                ? (Object.values(collectionCounts) as number[]).reduce((acc, v) => acc + v, 0).toLocaleString('ar-EG')
+                : '—'}{' '}
+              سجل
+            </span>
+          </div>
+          <div className="border border-slate-300 rounded p-2 bg-slate-50">
+            <span className="text-[10px] text-slate-600 font-bold block">إجمالي المحطات بالمنظومة</span>
+            <span className="text-sm font-black text-slate-900">{stations.length} محطة</span>
+          </div>
+        </div>
+
+        <table className="w-full text-center border-collapse border border-slate-400 text-[10px] tabular-nums mb-4">
+          <thead className="bg-slate-100 font-black">
+            <tr>
+              <th className="p-1.5 border border-slate-400 w-10">#</th>
+              <th className="p-1.5 border border-slate-400 text-right">اسم المجموعة التشغيلية</th>
+              <th className="p-1.5 border border-slate-400">المعرف الفني</th>
+              <th className="p-1.5 border border-slate-400">عدد السجلات الفعلي</th>
+              <th className="p-1.5 border border-slate-400">حالة الأرشفة</th>
+            </tr>
+          </thead>
+          <tbody>
+            {SUB_COLLECTIONS.map((sub, idx) => {
+              const count = collectionCounts ? collectionCounts[sub.id] ?? 0 : null;
+              return (
+                <tr key={`bkp-row-${sub.id}`}>
+                  <td className="p-1 border border-slate-300 font-mono">{idx + 1}</td>
+                  <td className="p-1 border border-slate-300 text-right font-bold">{sub.name}</td>
+                  <td className="p-1 border border-slate-300 font-mono" dir="ltr">{sub.id}</td>
+                  <td className="p-1 border border-slate-300 font-mono font-bold">
+                    {count !== null ? count.toLocaleString('ar-EG') : '—'}
+                  </td>
+                  <td className="p-1 border border-slate-300">
+                    {count === null ? 'غير ممسوح' : count > 0 ? 'مفعلة وتحتوي بيانات' : 'فارغة حالياً'}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+
+        {backupPreview && (
+          <div className="border border-slate-400 rounded p-2.5 bg-slate-50 text-[10px] mb-4 avoid-break">
+            <h4 className="font-black text-xs mb-1">بيانات ملف النسخة الاحتياطية المحمل للفحص:</h4>
+            <p>
+              تاريخ التصدير: <strong className="font-mono">{new Date(backupPreview.backupDate).toLocaleString('ar-EG')}</strong> ·
+              المُصدّر: <strong>{backupPreview.exportedBy || 'مجهول'}</strong> ·
+              عدد المحطات بالملف: <strong className="font-mono">{backupPreview.stations?.length || 0}</strong>
+            </p>
+          </div>
+        )}
+
+        <PrintReportSignatures
+          preparedBy={currentUser?.name}
+          roles={[
+            'مسؤول قواعد البيانات',
+            'مدير المحطة',
+            'مهندس تكنولوجيا المعلومات',
+            'اعتماد مدير عام التشغيل',
+          ]}
+        />
+      </div>
     </div>
   );
 }

@@ -41,8 +41,15 @@ import {
   X,
   ShieldCheck,
   PanelRightClose,
-  PanelRightOpen
+  PanelRightOpen,
+  Cloud
 } from 'lucide-react';
+import { 
+  onAuthStateChanged,
+  signInWithPopup,
+  signOut,
+  type User as FirebaseUser
+} from 'firebase/auth';
 import { 
   collection, 
   doc, 
@@ -54,10 +61,13 @@ import {
   orderBy, 
   limit,
   getDocs,
-  collectionGroup
+  getDoc,
+  collectionGroup,
+  serverTimestamp,
+  where
 } from 'firebase/firestore';
-import { db } from './firebase';
-import { Pump, PumpEvent, HourlyLog, DailySheet, DailySheetRow, Station, AppUser } from './types';
+import { db, auth, googleProvider, handleFirestoreError, OperationType } from './firebase';
+import { Pump, PumpEvent, HourlyLog, DailySheet, DailySheetRow, Station, AppUser, CloudUserProfile, TabPermissionKey } from './types';
 import { EditableCell } from './components/EditableCell';
 import { AnalyticsDashboard } from './components/AnalyticsDashboard';
 import { DailyReportTab } from './components/DailyReportTab';
@@ -77,8 +87,11 @@ import { processBackwashAutomationForStation } from './lib/backwashAutomation';
 import { processDailyPumpRotation, rotatePumpsForType } from './lib/pumpRotation';
 import { isMahallaAbuAliStation, isExcludedFromPumpRotation } from './lib/stationUtils';
 import { resolveUserPermissions } from './lib/permissions';
+import { hashPasswordSha256 } from './lib/crypto';
+import { BrandMark, COMPANY_LOGO_URL } from './components/BrandMark';
+import { PrintReportHeader, PrintReportSignatures, triggerInstitutionalPrint } from './components/PrintReportChrome';
 
-const logoUrl = new URL('./assets/images/hcww_logo_icon_1783489841266.jpg', import.meta.url).href;
+const logoUrl = COMPANY_LOGO_URL;
 
 const DEFAULT_HOURS = [
   "8:00 ص", "9:00 ص", "10:00 ص", "11:00 ص", "12:00 م", "1:00 م", "2:00 م", "3:00 م",
@@ -110,6 +123,13 @@ const formatDateTime = (timestamp: number) => {
 
 
 export default function App() {
+  // Firebase Cloud Auth states
+  const [authReady, setAuthReady] = useState<boolean>(false);
+  const [firebaseUser, setFirebaseUser] = useState<FirebaseUser | null>(null);
+  const [cloudProfile, setCloudProfile] = useState<CloudUserProfile | null>(null);
+  const [cloudProfileReady, setCloudProfileReady] = useState<boolean>(false);
+  const [isAdminSentinel, setIsAdminSentinel] = useState<boolean>(false);
+
   const [currentUser, setCurrentUser] = useState<AppUser | null>(() => {
     const saved = localStorage.getItem('currentUser');
     if (saved) {
@@ -127,6 +147,8 @@ export default function App() {
   const [events, setEvents] = useState<PumpEvent[]>([]);
   const [operator, setOperator] = useState<string>('');
   const [stationName, setStationName] = useState<string>('');
+  const [stationNameDraft, setStationNameDraft] = useState<string>('');
+  const [operatorDraft, setOperatorDraft] = useState<string>('');
   const [hourly, setHourly] = useState<HourlyLog>({});
   const [dailySheet, setDailySheet] = useState<DailySheet | null>(null);
   const [selectedDate, setSelectedDate] = useState<string>(getTodayStr());
@@ -137,6 +159,9 @@ export default function App() {
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState<boolean>(() => {
     return localStorage.getItem('sidebarCollapsed') === 'true';
   });
+  const [sidebarSearch, setSidebarSearch] = useState<string>('');
+  const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
+  const [hoveredNavTooltip, setHoveredNavTooltip] = useState<{ label: string; count?: string; top: number } | null>(null);
   const [filterPumpId, setFilterPumpId] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [stopPumpModal, setStopPumpModal] = useState<Pump | null>(null);
@@ -192,6 +217,172 @@ export default function App() {
   const [isStationSelectorOpen, setIsStationSelectorOpen] = useState<boolean>(false);
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState<boolean>(false);
 
+  const isFirebaseAdmin = Boolean(
+    firebaseUser?.emailVerified &&
+      (firebaseUser.email?.toLowerCase() === 'belalhamdi5@gmail.com' ||
+        isAdminSentinel ||
+        cloudProfile?.role === 'admin')
+  );
+
+  // Sync draft inputs when stationName / operator update from Firestore
+  useEffect(() => {
+    setStationNameDraft(stationName);
+  }, [stationName]);
+
+  useEffect(() => {
+    setOperatorDraft(operator);
+  }, [operator]);
+
+  // Close mobile drawer / dropdowns on Escape key
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setIsMobileSidebarOpen(false);
+        setIsStationSelectorOpen(false);
+        setHoveredNavTooltip(null);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, []);
+
+  // Firebase Auth listener
+  useEffect(() => {
+    const unsubAuth = onAuthStateChanged(auth, (fbUser) => {
+      setFirebaseUser(fbUser);
+      setAuthReady(true);
+      if (!fbUser) {
+        setCloudProfile(null);
+        setIsAdminSentinel(false);
+        setCloudProfileReady(true);
+        setStations([]);
+        setUsers([]);
+        setPumps([]);
+        setEvents([]);
+      } else {
+        setCloudProfileReady(false);
+      }
+    });
+    return () => unsubAuth();
+  }, []);
+
+  // Cloud User Profile + Admin Sentinel listener
+  useEffect(() => {
+    if (!authReady || !firebaseUser) return;
+    if (!firebaseUser.emailVerified) {
+      setCloudProfile(null);
+      setIsAdminSentinel(false);
+      setCloudProfileReady(true);
+      return;
+    }
+
+    let cancelled = false;
+    let unsubProfile: (() => void) | null = null;
+
+    const initProfile = async () => {
+      try {
+        const adminDocRef = doc(db, 'admins', firebaseUser.uid);
+        try {
+          const adminSnap = await getDoc(adminDocRef);
+          if (!cancelled) {
+            setIsAdminSentinel(adminSnap.exists());
+          }
+        } catch {
+          if (!cancelled) setIsAdminSentinel(false);
+        }
+
+        const profileRef = doc(db, 'cloud_users', firebaseUser.uid);
+        const existingSnap = await getDoc(profileRef);
+
+        if (!existingSnap.exists()) {
+          const newProfile = {
+            uid: firebaseUser.uid,
+            email: firebaseUser.email || '',
+            displayName: firebaseUser.displayName || firebaseUser.email?.split('@')[0] || 'مستخدم سحابي',
+            role: 'operator' as const,
+            status: 'active' as const,
+            assignedStationId: 'main-station',
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          };
+          await setDoc(profileRef, newProfile);
+        }
+
+        if (cancelled) return;
+
+        unsubProfile = onSnapshot(
+          profileRef,
+          (snap) => {
+            if (snap.exists()) {
+              setCloudProfile(snap.data() as CloudUserProfile);
+            } else {
+              setCloudProfile(null);
+            }
+            setCloudProfileReady(true);
+          },
+          (error) => {
+            setCloudProfileReady(true);
+            handleFirestoreError(error, OperationType.GET, `cloud_users/${firebaseUser.uid}`);
+          }
+        );
+      } catch (err: any) {
+        console.error('Error initializing cloud user profile:', err);
+        setCloudProfileReady(true);
+        setErrorMessage(`تعذر تحميل ملف الحساب السحابي: ${err?.message || err}`);
+      }
+    };
+
+    initProfile();
+    return () => {
+      cancelled = true;
+      if (unsubProfile) unsubProfile();
+    };
+  }, [authReady, firebaseUser?.uid, firebaseUser?.emailVerified]);
+
+  const handleGoogleSignIn = async () => {
+    try {
+      setErrorMessage('');
+      await signInWithPopup(auth, googleProvider);
+    } catch (err: any) {
+      const code = err?.code || '';
+      if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+        return;
+      }
+      if (code === 'auth/popup-blocked') {
+        setErrorMessage('حظر المتصفح نافذة تسجيل الدخول. يرجى السماح بالنوافذ المنبثقة لهذا الموقع ثم المحاولة مجدداً.');
+        return;
+      }
+      setErrorMessage(`تعذر تسجيل الدخول بحساب Google: ${err?.message || err}`);
+    }
+  };
+
+  const handleGoogleSignOut = async () => {
+    try {
+      setErrorMessage('');
+      setCurrentUser(null);
+      localStorage.removeItem('currentUser');
+      await signOut(auth);
+    } catch (err: any) {
+      setErrorMessage(`حدث خطأ أثناء إنهاء الجلسة السحابية: ${err?.message || err}`);
+    }
+  };
+
+  // Enforce assigned station for restricted cloud operators
+  useEffect(() => {
+    if (
+      authReady &&
+      firebaseUser?.emailVerified &&
+      cloudProfileReady &&
+      !isFirebaseAdmin &&
+      cloudProfile?.accessScope !== 'all' &&
+      cloudProfile?.assignedStationId &&
+      selectedStationId !== cloudProfile.assignedStationId
+    ) {
+      setSelectedStationId(cloudProfile.assignedStationId);
+      localStorage.setItem('selectedStationId', cloudProfile.assignedStationId);
+    }
+  }, [authReady, firebaseUser, cloudProfileReady, isFirebaseAdmin, cloudProfile, selectedStationId]);
+
   useEffect(() => {
     const timer = setInterval(() => {
       setTick(t => t + 1);
@@ -199,24 +390,33 @@ export default function App() {
     return () => clearInterval(timer);
   }, []);
 
-  // Real-time listener for all Stations
+  // Real-time listener for Stations (gated behind verified Firebase Auth & Cloud Profile)
   useEffect(() => {
-    const unsubscribe = onSnapshot(collection(db, 'stations'), (snapshot) => {
+    if (!authReady || !firebaseUser?.emailVerified || !cloudProfileReady) {
+      return;
+    }
+
+    const canListAllStations = isFirebaseAdmin || cloudProfile?.accessScope === 'all';
+    const stationsQuery = canListAllStations
+      ? collection(db, 'stations')
+      : query(collection(db, 'stations'), where('id', '==', cloudProfile?.assignedStationId || 'main-station'));
+
+    const unsubscribe = onSnapshot(stationsQuery, (snapshot) => {
       const list: Station[] = [];
       snapshot.forEach((d) => {
         list.push({ id: d.id, ...d.data() } as Station);
       });
       setStations(list);
 
-      // If no stations exist, seed the default main-station
-      if (snapshot.empty) {
+      // Only admins can seed the default main-station if empty
+      if (snapshot.empty && isFirebaseAdmin) {
         const defaultId = 'main-station';
         setDoc(doc(db, 'stations', defaultId), {
           id: defaultId,
           name: 'المحطة الرئيسية',
           operator: 'مشغل افتراضي',
           createdAt: Date.now()
-        });
+        }).catch((err) => console.error('Failed seeding main-station:', err));
         localStorage.setItem('selectedStationId', defaultId);
         setSelectedStationId(defaultId);
       }
@@ -225,77 +425,24 @@ export default function App() {
       setErrorMessage(`خطأ في جلب قائمة المحطات: ${error.message}`);
     });
     return () => unsubscribe();
-  }, []);
+  }, [authReady, firebaseUser?.uid, firebaseUser?.emailVerified, cloudProfileReady, isFirebaseAdmin, cloudProfile?.accessScope, cloudProfile?.assignedStationId]);
 
   // Continuous background timer for Filter Backwash Automation & 24h Daily Pump Rotation
   useEffect(() => {
-    if (!selectedStationId) return;
+    if (!authReady || !firebaseUser?.emailVerified || !cloudProfileReady || !currentUser || !selectedStationId) return;
     const interval = setInterval(() => {
       processBackwashAutomationForStation(selectedStationId);
       processDailyPumpRotation(selectedStationId);
     }, 2000);
     return () => clearInterval(interval);
-  }, [selectedStationId]);
-
-  // One-time automatic migration logic from legacy root collections to subcollections under main-station
-  useEffect(() => {
-    if (selectedStationId !== 'main-station') return;
-
-    const runMigration = async () => {
-      try {
-        const migrationDone = localStorage.getItem('migration_v2_done');
-        if (migrationDone) return;
-
-        console.log("Running migration to multi-station structure...");
-        
-        const copyCollection = async (oldCollPath: string, newCollPath: string) => {
-          const oldSnap = await getDocs(collection(db, oldCollPath));
-          if (!oldSnap.empty) {
-            for (const docSnap of oldSnap.docs) {
-              const data = docSnap.data();
-              await setDoc(doc(db, newCollPath, docSnap.id), data);
-            }
-          }
-        };
-
-        await copyCollection('pumps', `stations/main-station/pumps`);
-        await copyCollection('events', `stations/main-station/events`);
-        await copyCollection('washPumps', `stations/main-station/washPumps`);
-        await copyCollection('washEvents', `stations/main-station/washEvents`);
-        await copyCollection('boosterPumps', `stations/main-station/boosterPumps`);
-        await copyCollection('boosterInjectors', `stations/main-station/boosterInjectors`);
-        await copyCollection('boosterEvents', `stations/main-station/boosterEvents`);
-        await copyCollection('daily_sheets', `stations/main-station/daily_sheets`);
-        await copyCollection('wash_daily_sheets', `stations/main-station/wash_daily_sheets`);
-        await copyCollection('booster_daily_sheets', `stations/main-station/booster_daily_sheets`);
-        await copyCollection('monthly_shifts', `stations/main-station/monthly_shifts`);
-
-        const legacyDoc = await getDocs(collection(db, 'station'));
-        if (!legacyDoc.empty) {
-          const currentDoc = legacyDoc.docs.find(d => d.id === 'current');
-          if (currentDoc) {
-            const data = currentDoc.data();
-            await setDoc(doc(db, 'stations', 'main-station'), {
-              id: 'main-station',
-              name: data.stationName || 'المحطة الرئيسية',
-              operator: data.operator || 'مشغل افتراضي',
-              createdAt: Date.now()
-            }, { merge: true });
-          }
-        }
-
-        localStorage.setItem('migration_v2_done', 'true');
-        console.log("Migration to multi-station structure completed successfully!");
-      } catch (err: any) {
-        console.error("Error during migration:", err);
-      }
-    };
-
-    runMigration();
-  }, [selectedStationId]);
+  }, [authReady, firebaseUser?.emailVerified, cloudProfileReady, currentUser?.id, selectedStationId]);
 
   // Real-time listener for Pumps
   useEffect(() => {
+    if (!authReady || !firebaseUser?.emailVerified || !cloudProfileReady || !selectedStationId) {
+      return;
+    }
+
     const unsubscribe = onSnapshot(collection(db, 'stations', selectedStationId, 'pumps'), (snapshot) => {
       const list: Pump[] = [];
       snapshot.forEach((d) => {
@@ -308,7 +455,7 @@ export default function App() {
       });
       setPumps(list);
 
-      if (snapshot.empty) {
+      if (snapshot.empty && stations.some(s => s.id === selectedStationId)) {
         const p1Id = uid();
         const p2Id = uid();
         setDoc(doc(db, 'stations', selectedStationId, 'pumps', p1Id), {
@@ -318,7 +465,7 @@ export default function App() {
           currentStart: null,
           totalSeconds: 0,
           order: Date.now()
-        });
+        }).catch(() => {});
         setDoc(doc(db, 'stations', selectedStationId, 'pumps', p2Id), {
           id: p2Id,
           name: 'طلمبة عكرة 2',
@@ -326,16 +473,20 @@ export default function App() {
           currentStart: null,
           totalSeconds: 0,
           order: Date.now() + 1000
-        });
+        }).catch(() => {});
       }
     }, (error) => {
       setErrorMessage(`خطأ في جلب بيانات الطلمبات العكرة: ${error.message}`);
     });
     return () => unsubscribe();
-  }, [selectedStationId]);
+  }, [authReady, firebaseUser?.emailVerified, cloudProfileReady, selectedStationId, stations.length]);
 
   // Real-time listener for Events
   useEffect(() => {
+    if (!authReady || !firebaseUser?.emailVerified || !cloudProfileReady || !selectedStationId) {
+      return;
+    }
+
     const q = query(collection(db, 'stations', selectedStationId, 'events'), orderBy('timestamp', 'desc'), limit(200));
     const unsubscribe = onSnapshot(q, (snapshot) => {
       const list: PumpEvent[] = [];
@@ -347,39 +498,47 @@ export default function App() {
       setErrorMessage(`خطأ في جلب سجل الأحداث: ${error.message}`);
     });
     return () => unsubscribe();
-  }, [selectedStationId]);
+  }, [authReady, firebaseUser?.emailVerified, cloudProfileReady, selectedStationId]);
 
   // Real-time listener for Station settings
   useEffect(() => {
+    if (!authReady || !firebaseUser?.emailVerified || !cloudProfileReady || !selectedStationId) {
+      return;
+    }
+
     const unsubscribe = onSnapshot(doc(db, 'stations', selectedStationId), (docSnap) => {
       if (docSnap.exists()) {
         const data = docSnap.data();
         setStationName(data.name || '');
-        // Only set operator from DB if we don't have a logged-in user yet
         if (!localStorage.getItem('currentUser')) {
           setOperator(data.operator || '');
         }
-      } else {
+      } else if (isFirebaseAdmin) {
         setDoc(doc(db, 'stations', selectedStationId), {
           id: selectedStationId,
           name: 'المحطة الرئيسية',
           operator: 'مشغل افتراضي',
           createdAt: Date.now()
-        });
+        }).catch(() => {});
       }
     }, (error) => {
       setErrorMessage(`خطأ في جلب إعدادات المحطة: ${error.message}`);
     });
     return () => unsubscribe();
-  }, [selectedStationId]);
+  }, [authReady, firebaseUser?.emailVerified, cloudProfileReady, selectedStationId, isFirebaseAdmin]);
 
-  // Real-time listener for Users (seeding if empty)
+  // Real-time listener for Users (Admin-only per hardened Firestore rules)
   useEffect(() => {
-    let unsubscribe: () => void;
+    if (!authReady || !firebaseUser?.emailVerified || !cloudProfileReady || !isFirebaseAdmin) {
+      setUsers([]);
+      return;
+    }
+
+    let unsubscribe: () => void = () => {};
 
     const userPerms = resolveUserPermissions(currentUser);
     const canManageAllUsers =
-      currentUser?.role === 'admin' || userPerms.tabs.users || userPerms.tabs.permissions;
+      isFirebaseAdmin || currentUser?.role === 'admin' || userPerms.tabs.users || userPerms.tabs.permissions;
 
     if (canManageAllUsers) {
       // Admin or user with users/permissions management sees ALL users from all stations across the system
@@ -633,36 +792,38 @@ export default function App() {
           });
         }
 
-        // If empty, auto-populate default user (only 1 user per station)
+        // If empty, auto-populate default user (only 1 user per station) with SHA-256 hashed password
         if (snapshot.empty) {
           const stationObj = stations.find(s => s.id === selectedStationId);
           const stName = stationObj?.name || 'المحطة الحالية';
 
           if (selectedStationId === 'main-station') {
-            // Seed exactly ONE Admin for the main station (the only system-wide admin)
             const adminId = 'default-admin';
-            setDoc(doc(db, 'stations', selectedStationId, 'users', adminId), {
-              id: adminId,
-              username: 'admin',
-              name: 'مدير عام المنطقة',
-              password: 'admin',
-              role: 'admin',
-              createdAt: Date.now(),
-              stationId: selectedStationId,
-              stationName: 'مدير عام المنطقة'
+            hashPasswordSha256('admin').then((passwordHash) => {
+              setDoc(doc(db, 'stations', selectedStationId, 'users', adminId), {
+                id: adminId,
+                username: 'admin',
+                name: 'مدير عام المنطقة',
+                passwordHash,
+                role: 'admin',
+                createdAt: Date.now(),
+                stationId: selectedStationId,
+                stationName: 'مدير عام المنطقة'
+              }).catch(() => {});
             });
           } else {
-            // Seed exactly ONE Operator for any other station
             const opId = `default-op-${selectedStationId}`;
-            setDoc(doc(db, 'stations', selectedStationId, 'users', opId), {
-              id: opId,
-              username: `operator_${selectedStationId.replace(/[^a-zA-Z0-9]/g, '')}`,
-              name: `مشغل محطة ${stName}`,
-              password: '1234',
-              role: 'operator',
-              createdAt: Date.now(),
-              stationId: selectedStationId,
-              stationName: stName
+            hashPasswordSha256('1234').then((passwordHash) => {
+              setDoc(doc(db, 'stations', selectedStationId, 'users', opId), {
+                id: opId,
+                username: `operator_${selectedStationId.replace(/[^a-zA-Z0-9]/g, '')}`,
+                name: `مشغل محطة ${stName}`,
+                passwordHash,
+                role: 'operator',
+                createdAt: Date.now(),
+                stationId: selectedStationId,
+                stationName: stName
+              }).catch(() => {});
             });
           }
         }
@@ -690,7 +851,7 @@ export default function App() {
     }
 
     return () => unsubscribe();
-  }, [selectedStationId, currentUser, stations]);
+  }, [authReady, firebaseUser?.emailVerified, cloudProfileReady, isFirebaseAdmin, selectedStationId, currentUser, stations]);
 
   // Automatically sync active operator with logged-in user
   useEffect(() => {
@@ -844,6 +1005,10 @@ export default function App() {
 
   // Real-time listener for the 24-hour Daily Sheet log
   useEffect(() => {
+    if (!authReady || !firebaseUser?.emailVerified || !cloudProfileReady || !selectedStationId) {
+      return;
+    }
+
     const docRef = doc(db, 'stations', selectedStationId, 'daily_sheets', selectedDate);
     const unsubscribe = onSnapshot(docRef, (docSnap) => {
       if (docSnap.exists()) {
@@ -873,7 +1038,7 @@ export default function App() {
       setErrorMessage(`خطأ في جلب مخطط التشغيل اليومي: ${error.message}`);
     });
     return () => unsubscribe();
-  }, [selectedDate, selectedStationId]);
+  }, [authReady, firebaseUser?.emailVerified, cloudProfileReady, selectedDate, selectedStationId]);
 
   // Operational Handlers
   const getPumpLiveSeconds = (pump: Pump) => {
@@ -1622,7 +1787,47 @@ export default function App() {
     );
   };
 
-  if (!currentUser) {
+  const commitStationNameDraft = async () => {
+    const trimmed = stationNameDraft.trim();
+    if (!trimmed) {
+      setStationNameDraft(stationName);
+      return;
+    }
+    if (trimmed === stationName) return;
+    try {
+      setStationName(trimmed);
+      await updateDoc(doc(db, 'stations', selectedStationId), { name: trimmed });
+      logUserActivity('update', 'إعدادات المحطة', `تعديل اسم المحطة إلى (${trimmed})`);
+    } catch (e: any) {
+      setStationNameDraft(stationName);
+      setErrorMessage(`تعذر تحديث اسم المحطة: ${e.message || e}`);
+    }
+  };
+
+  const commitOperatorDraft = async () => {
+    const trimmed = operatorDraft.trim();
+    if (trimmed === operator) return;
+    try {
+      setOperator(trimmed);
+      await updateDoc(doc(db, 'stations', selectedStationId), { operator: trimmed });
+    } catch (e: any) {
+      setOperatorDraft(operator);
+      setErrorMessage(`تعذر تحديث اسم مدير المحطة: ${e.message || e}`);
+    }
+  };
+
+  if (authReady && firebaseUser?.emailVerified && !cloudProfileReady) {
+    return (
+      <div className="min-h-screen bg-slate-100 flex items-center justify-center p-4" dir="rtl">
+        <div className="bg-white border border-slate-200 rounded-2xl px-6 py-5 shadow-sm text-center space-y-2 max-w-xs w-full">
+          <div className="w-8 h-8 rounded-full border-3 border-sky-100 border-t-sky-700 animate-spin mx-auto" />
+          <p className="text-xs font-extrabold text-slate-800">جاري التحقق من صلاحيات الاتصال السحابي...</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (!authReady || !firebaseUser?.emailVerified || !currentUser) {
     return (
       <>
         {errorMessage && (
@@ -1639,101 +1844,127 @@ export default function App() {
           onLogin={handleLogin}
           setErrorMessage={setErrorMessage}
           logoUrl={logoUrl}
+          authReady={authReady}
+          firebaseUser={firebaseUser}
+          cloudProfile={cloudProfile}
+          isFirebaseAdmin={isFirebaseAdmin}
+          onGoogleSignIn={handleGoogleSignIn}
+          onGoogleSignOut={handleGoogleSignOut}
         />
       </>
     );
   }
 
-  const rawNavGroups = [
+  const runningRawPumpsCount = pumps.filter(p => p.status === 'running').length;
+
+  const rawNavGroups: Array<{
+    id: string;
+    title: string;
+    items: Array<{ id: TabPermissionKey; label: string; icon: any; count?: string }>;
+  }> = [
     {
+      id: 'reports',
       title: 'التقارير والمناوبات',
       items: [
-        { id: 'report' as const, label: 'التقرير اليومي', icon: Activity },
-        { id: 'admin_report' as const, label: 'التقرير التحليلي الشامل', icon: Building2 },
-        { id: 'shifts' as const, label: 'جدول الورديات', icon: Calendar },
+        { id: 'report', label: 'التقرير اليومي', icon: Activity },
+        { id: 'admin_report', label: 'التقرير التحليلي الشامل', icon: Building2, count: stations.length > 0 ? String(stations.length) : undefined },
+        { id: 'shifts', label: 'جدول الورديات', icon: Calendar },
       ]
     },
     {
+      id: 'operations',
       title: 'منظومات التشغيل والمحطة',
       items: [
-        { id: 'control' as const, label: 'الطلمبات العكرة', icon: Droplet },
-        { id: 'filtered' as const, label: 'الطلمبات المرشحة', icon: Filter },
-        { id: 'wash' as const, label: 'طلمبات الغسيل', icon: Waves },
-        { id: 'booster' as const, label: 'عنبر الكلور', icon: Flame },
-        { id: 'alum' as const, label: 'عنبر الشبة', icon: FlaskConical },
-        { id: 'treatment' as const, label: 'الفلاتر والمعالجة', icon: Layers },
+        { id: 'control', label: 'الطلمبات العكرة', icon: Droplet, count: pumps.length > 0 ? `${runningRawPumpsCount}/${pumps.length}` : undefined },
+        { id: 'filtered', label: 'الطلمبات المرشحة', icon: Filter },
+        { id: 'wash', label: 'طلمبات الغسيل', icon: Waves },
+        { id: 'booster', label: 'عنبر الكلور', icon: Flame },
+        { id: 'alum', label: 'عنبر الشبة', icon: FlaskConical },
+        { id: 'treatment', label: 'الفلاتر والمعالجة', icon: Layers },
       ]
     },
     {
+      id: 'admin',
       title: 'الإدارة والنظام',
       items: [
-        { id: 'users' as const, label: 'المستخدمين', icon: User },
-        { id: 'permissions' as const, label: 'الصلاحيات', icon: ShieldCheck },
-        { id: 'logs' as const, label: 'سجل النشاطات', icon: Sliders },
-        { id: 'backup' as const, label: 'النسخ والاسترجاع', icon: Database },
+        { id: 'users', label: 'المستخدمين', icon: User, count: users.length > 0 ? String(users.length) : undefined },
+        { id: 'permissions', label: 'الصلاحيات', icon: ShieldCheck },
+        { id: 'logs', label: 'سجل النشاطات', icon: Sliders, count: events.length > 0 ? String(events.length) : undefined },
+        { id: 'backup', label: 'النسخ والاسترجاع', icon: Database },
       ]
     }
   ];
 
+  const normalizedSidebarSearch = sidebarSearch.trim().toLowerCase();
+
   const navGroups = rawNavGroups
     .map(group => ({
       ...group,
-      items: group.items.filter(item => userPermissions.tabs[item.id]),
+      items: group.items.filter(
+        item =>
+          userPermissions.tabs[item.id] &&
+          (!normalizedSidebarSearch ||
+            item.label.toLowerCase().includes(normalizedSidebarSearch) ||
+            group.title.toLowerCase().includes(normalizedSidebarSearch))
+      ),
     }))
     .filter(group => group.items.length > 0);
 
+  const allAllowedItems = rawNavGroups
+    .flatMap(g => g.items)
+    .filter(item => userPermissions.tabs[item.id]);
+
   const activeTabLabel =
-    navGroups.flatMap(g => g.items).find(i => i.id === activeTab)?.label || 'لوحة التشغيل';
+    allAllowedItems.find(i => i.id === activeTab)?.label || 'لوحة التشغيل';
+
+  const toggleGroupCollapse = (groupId: string) => {
+    setCollapsedGroups(prev => ({ ...prev, [groupId]: !prev[groupId] }));
+  };
 
   return (
     <div className="min-h-screen bg-bg text-text-main flex flex-col" id="appRoot" dir="rtl">
       {/* Compact Institutional Top Bar */}
-      <header className="bg-white border-b border-slate-200 sticky top-0 z-40 no-print" id="mainHeader">
-        <div className="max-w-[1640px] mx-auto px-3 sm:px-4 h-14 flex items-center justify-between gap-3">
+      <header className="bg-white/95 backdrop-blur-xs border-b border-slate-200 sticky top-0 z-40 no-print" id="mainHeader">
+        <div className="max-w-[1640px] mx-auto px-2.5 sm:px-4 h-14 flex items-center justify-between gap-2 sm:gap-3">
           {/* Zone 1: Menu toggle + Logo + Title */}
-          <div className="flex items-center gap-2.5 min-w-0">
+          <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
             <button
               type="button"
               onClick={() => setIsMobileSidebarOpen(!isMobileSidebarOpen)}
-              className="lg:hidden p-1.5 rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-100 cursor-pointer shrink-0"
-              aria-label="القائمة"
+              className="lg:hidden min-h-[38px] min-w-[38px] flex items-center justify-center rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-100 cursor-pointer shrink-0 transition-colors"
+              aria-label="القائمة الجانبية"
+              aria-expanded={isMobileSidebarOpen}
             >
               {isMobileSidebarOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
             </button>
-            <div className="w-9 h-9 rounded-full overflow-hidden border border-slate-300 bg-slate-50 p-0.5 shrink-0">
-              <img src={logoUrl} alt="الشعار" className="w-full h-full object-cover rounded-full" referrerPolicy="no-referrer" />
-            </div>
-            <div className="min-w-0">
-              <h1 className="text-sm sm:text-base font-extrabold text-slate-900 truncate leading-tight">
-                معدلات ومؤشرات التشغيل
-              </h1>
-              <p className="text-[10px] text-slate-500 hidden sm:block truncate">
-                منظومة المتابعة الرقمية لمحطات مياه الشرب · {activeTabLabel}
-              </p>
-            </div>
+            <BrandMark
+              variant="header"
+              logoUrl={logoUrl}
+              subtitle={`منظومة التشغيل الرقمية · ${activeTabLabel}`}
+            />
           </div>
 
           {/* Zone 2: Green Station Highlight Bar & Selector */}
-          <div className="relative flex items-center gap-2 shrink-0">
+          <div className="relative flex items-center gap-1.5 sm:gap-2 shrink-0">
             {userPermissions.actions.switchStations ? (
               <div className="relative">
                 <button
                   type="button"
                   onClick={() => setIsStationSelectorOpen(!isStationSelectorOpen)}
-                  className="bg-emerald-600 hover:bg-emerald-700 text-white border border-emerald-700 px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-2 cursor-pointer transition-colors shadow-xs whitespace-nowrap"
+                  className="bg-emerald-600 hover:bg-emerald-700 text-white border border-emerald-700 px-2.5 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-xs font-bold flex items-center gap-1.5 sm:gap-2 cursor-pointer transition-colors shadow-xs whitespace-nowrap"
                 >
                   <MapPin className="w-3.5 h-3.5 text-emerald-100 shrink-0" />
-                  <span className="max-w-[140px] sm:max-w-[220px] truncate">{stationName || 'المحطة الرئيسية'}</span>
+                  <span className="max-w-[100px] sm:max-w-[200px] truncate">{stationName || 'المحطة الرئيسية'}</span>
                   <ChevronDown className={`w-3.5 h-3.5 text-emerald-100 transition-transform duration-150 shrink-0 ${isStationSelectorOpen ? 'rotate-180' : ''}`} />
                 </button>
 
                 {isStationSelectorOpen && (
-                  <div className="absolute left-0 top-full mt-1.5 bg-white border border-emerald-200 rounded-xl shadow-xl z-50 overflow-hidden py-1 w-64">
+                  <div className="absolute left-0 top-full mt-1.5 bg-white border border-emerald-200 rounded-xl shadow-xl z-50 overflow-hidden py-1 w-64 sm:w-72">
                     <div className="px-3 py-1.5 bg-emerald-50 border-b border-emerald-100 text-[10px] font-bold text-emerald-800 flex justify-between items-center">
-                      <span>اختر المحطة</span>
-                      <span>مدير المحطة: {operator || '—'}</span>
+                      <span>اختر المحطة ({stations.length})</span>
+                      <span className="truncate max-w-[130px]">المدير: {operator || '—'}</span>
                     </div>
-                    <div className="max-h-[220px] overflow-y-auto">
+                    <div className="max-h-[240px] overflow-y-auto">
                       {stations.map(st => (
                         <div
                           key={st.id}
@@ -1801,15 +2032,15 @@ export default function App() {
                 )}
               </div>
             ) : (
-              <div className="bg-emerald-600 text-white border border-emerald-700 px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 shadow-xs whitespace-nowrap">
+              <div className="bg-emerald-600 text-white border border-emerald-700 px-2.5 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-xs font-bold flex items-center gap-1.5 shadow-xs whitespace-nowrap">
                 <MapPin className="w-3.5 h-3.5 text-emerald-100 shrink-0" />
-                <span className="max-w-[160px] truncate">{stationName || 'المحطة الرئيسية'}</span>
+                <span className="max-w-[120px] sm:max-w-[180px] truncate">{stationName || 'المحطة الرئيسية'}</span>
               </div>
             )}
           </div>
 
           {/* Zone 3: Quick Info & Primary Actions */}
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             <div className="hidden xl:flex items-center gap-2 text-[11px] text-slate-600 bg-slate-50 border border-slate-200 px-2.5 py-1 rounded-lg">
               <User className="w-3.5 h-3.5 text-sky-700" />
               <span className="font-bold text-slate-900">{currentUser?.name}</span>
@@ -1826,7 +2057,7 @@ export default function App() {
                   setShutdownReason('');
                   setShowShutdownModal(true);
                 }}
-                className="px-2.5 py-1.5 bg-red-600 hover:bg-red-700 text-white font-bold text-xs rounded-lg cursor-pointer flex items-center gap-1.5 transition-colors whitespace-nowrap"
+                className="px-2 sm:px-2.5 py-1.5 bg-red-600 hover:bg-red-700 text-white font-bold text-xs rounded-lg cursor-pointer flex items-center gap-1.5 transition-colors whitespace-nowrap"
                 title="إيقاف طارئ للمحطة بالكامل"
               >
                 <Power className="w-3.5 h-3.5" />
@@ -1837,7 +2068,7 @@ export default function App() {
             <button
               type="button"
               onClick={handleLogout}
-              className="text-slate-700 hover:text-red-700 bg-slate-100 hover:bg-red-50 px-2.5 py-1.5 rounded-lg border border-slate-200 cursor-pointer flex items-center gap-1.5 transition-colors text-xs font-bold whitespace-nowrap"
+              className="text-slate-700 hover:text-red-700 bg-slate-100 hover:bg-red-50 px-2 sm:px-2.5 py-1.5 rounded-lg border border-slate-200 cursor-pointer flex items-center gap-1.5 transition-colors text-xs font-bold whitespace-nowrap"
               title="تسجيل خروج"
             >
               <LogOut className="w-3.5 h-3.5" />
@@ -1856,7 +2087,7 @@ export default function App() {
                 <strong className="text-emerald-800 font-extrabold">{stationName || 'المحطة الرئيسية'}</strong>
               </span>
               <span className="text-emerald-300 hidden sm:inline">·</span>
-              <span className="text-emerald-900 font-semibold">
+              <span className="text-emerald-900 font-semibold hidden sm:inline">
                 مدير المحطة: <strong>{operator || 'لم يحدد'}</strong>
               </span>
               <span className="text-emerald-300 hidden md:inline">·</span>
@@ -1866,29 +2097,31 @@ export default function App() {
             </div>
 
             {userPermissions.actions.editStationInfo && (
-              <div className="flex items-center gap-1.5">
+              <div className="hidden sm:flex items-center gap-1.5">
                 <input
                   id="stationInput"
                   type="text"
-                  value={stationName}
+                  value={stationNameDraft}
                   placeholder="اسم المحطة"
-                  onChange={(e) => {
-                    setStationName(e.target.value);
-                    updateDoc(doc(db, 'stations', selectedStationId), { name: e.target.value });
+                  onChange={(e) => setStationNameDraft(e.target.value)}
+                  onBlur={commitStationNameDraft}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') e.currentTarget.blur();
                   }}
-                  title="تعديل سريع لاسم المحطة"
+                  title="تعديل سريع لاسم المحطة (اضغط Enter للحفظ)"
                   className="bg-white border border-emerald-300 text-slate-900 px-2 py-0.5 rounded text-[11px] font-bold outline-none focus:border-emerald-600 w-36 sm:w-44"
                 />
                 <input
                   id="operatorInput"
                   type="text"
-                  value={operator}
+                  value={operatorDraft}
                   placeholder="مدير المحطة"
-                  onChange={(e) => {
-                    setOperator(e.target.value);
-                    updateDoc(doc(db, 'stations', selectedStationId), { operator: e.target.value });
+                  onChange={(e) => setOperatorDraft(e.target.value)}
+                  onBlur={commitOperatorDraft}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') e.currentTarget.blur();
                   }}
-                  title="تعديل سريع لاسم المدير"
+                  title="تعديل سريع لاسم المدير (اضغط Enter للحفظ)"
                   className="bg-white border border-emerald-300 text-slate-900 px-2 py-0.5 rounded text-[11px] font-bold outline-none focus:border-emerald-600 w-28 sm:w-36"
                 />
               </div>
@@ -1897,99 +2130,240 @@ export default function App() {
         </div>
       </header>
 
-      {/* Main Workspace: Institutional Sidebar + Main Viewport */}
+      {/* Main Workspace: Interactive Institutional Sidebar + Main Viewport */}
       <div className="flex-1 max-w-[1640px] w-full mx-auto flex relative">
         {/* Mobile Backdrop */}
         {isMobileSidebarOpen && (
           <div
-            className="fixed inset-0 bg-slate-900/40 z-30 lg:hidden no-print"
+            className="fixed inset-0 bg-slate-900/45 backdrop-blur-[2px] z-30 lg:hidden no-print transition-opacity"
             onClick={() => setIsMobileSidebarOpen(false)}
           />
         )}
 
-        {/* Institutional Navigation Sidebar */}
+        {/* Interactive Institutional Navigation Sidebar */}
         <aside
           id="mainSidebar"
-          className={`fixed lg:sticky top-0 lg:top-[89px] right-0 h-screen lg:h-[calc(100vh-89px)] bg-white border-l border-slate-200 z-40 lg:z-20 shrink-0 overflow-y-auto transition-all duration-200 no-print ${
-            isSidebarCollapsed ? 'w-56 lg:w-16' : 'w-56'
+          onMouseLeave={() => setHoveredNavTooltip(null)}
+          className={`fixed lg:sticky top-0 lg:top-[89px] right-0 h-screen lg:h-[calc(100vh-89px)] bg-white border-l border-slate-200 z-40 lg:z-20 shrink-0 flex flex-col transition-all duration-200 no-print ${
+            isSidebarCollapsed ? 'w-64 lg:w-[72px]' : 'w-64'
           } ${
-            isMobileSidebarOpen ? 'translate-x-0 shadow-xl' : 'translate-x-full lg:translate-x-0'
+            isMobileSidebarOpen ? 'translate-x-0 shadow-2xl' : 'translate-x-full lg:translate-x-0'
           }`}
         >
-          {/* Desktop Sidebar Collapse Toggle Bar */}
+          {/* Sidebar Header + Collapse Toggle */}
           <div
-            className={`hidden lg:flex items-center border-b border-slate-100 px-2.5 py-2 ${
-              isSidebarCollapsed ? 'justify-center' : 'justify-between'
+            className={`flex items-center border-b border-slate-100 px-3 py-2.5 shrink-0 ${
+              isSidebarCollapsed ? 'justify-between lg:justify-center' : 'justify-between'
             }`}
           >
-            {!isSidebarCollapsed && (
-              <span className="text-[11px] font-extrabold text-slate-600 truncate">
+            <div className={`flex items-center gap-2 min-w-0 ${isSidebarCollapsed ? 'lg:hidden' : ''}`}>
+              <span className="w-2 h-2 rounded-full bg-sky-600 shrink-0"></span>
+              <span className="text-xs font-black text-slate-800 truncate">
                 الأقسام والشاشات
               </span>
-            )}
-            <button
-              type="button"
-              onClick={() => setIsSidebarCollapsed(prev => !prev)}
-              className="p-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-sky-50 hover:border-sky-200 text-slate-600 hover:text-sky-700 transition-colors cursor-pointer shrink-0 whitespace-nowrap"
-              title={isSidebarCollapsed ? 'توسيع القائمة الجانبية' : 'طي القائمة الجانبية'}
-              aria-label={isSidebarCollapsed ? 'توسيع القائمة الجانبية' : 'طي القائمة الجانبية'}
-              aria-expanded={!isSidebarCollapsed}
-            >
-              {isSidebarCollapsed ? (
-                <PanelRightOpen className="w-4 h-4" />
-              ) : (
-                <PanelRightClose className="w-4 h-4" />
-              )}
-            </button>
+            </div>
+
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() => setIsMobileSidebarOpen(false)}
+                className="lg:hidden p-1.5 rounded-lg border border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100 cursor-pointer"
+                aria-label="إغلاق القائمة"
+              >
+                <X className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setIsSidebarCollapsed(prev => !prev);
+                  setHoveredNavTooltip(null);
+                }}
+                className="hidden lg:flex p-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-sky-50 hover:border-sky-200 text-slate-600 hover:text-sky-700 transition-colors cursor-pointer shrink-0 whitespace-nowrap"
+                title={isSidebarCollapsed ? 'توسيع القائمة الجانبية' : 'طي القائمة الجانبية'}
+                aria-label={isSidebarCollapsed ? 'توسيع القائمة الجانبية' : 'طي القائمة الجانبية'}
+                aria-expanded={!isSidebarCollapsed}
+              >
+                {isSidebarCollapsed ? (
+                  <PanelRightOpen className="w-4 h-4" />
+                ) : (
+                  <PanelRightClose className="w-4 h-4" />
+                )}
+              </button>
+            </div>
           </div>
 
-          <div className={`space-y-3 ${isSidebarCollapsed ? 'p-2.5 lg:p-2' : 'p-2.5'}`}>
-            {navGroups.map((group) => (
-              <div key={group.title}>
-                <div
-                  className={`px-2.5 pb-1 text-[10px] font-extrabold text-slate-400 tracking-wide ${
-                    isSidebarCollapsed ? 'lg:hidden' : ''
-                  }`}
+          {/* Interactive Sidebar Quick Search (Hidden when desktop collapsed) */}
+          <div className={`px-2.5 pt-2.5 pb-1 shrink-0 ${isSidebarCollapsed ? 'lg:hidden' : ''}`}>
+            <div className="relative">
+              <Search className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                value={sidebarSearch}
+                onChange={(e) => setSidebarSearch(e.target.value)}
+                placeholder="بحث سريع في الشاشات..."
+                className="w-full bg-slate-50 border border-slate-200 focus:bg-white focus:border-sky-500 rounded-lg pr-8 pl-7 py-1.5 text-[11px] font-semibold text-slate-800 outline-none transition-colors"
+              />
+              {sidebarSearch && (
+                <button
+                  type="button"
+                  onClick={() => setSidebarSearch('')}
+                  className="absolute left-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer"
+                  aria-label="مسح البحث"
                 >
-                  {group.title}
-                </div>
-                <nav className="space-y-0.5">
-                  {group.items.map((item) => {
-                    const Icon = item.icon;
-                    const isActive = activeTab === item.id;
-                    return (
-                      <button
-                        key={item.id}
-                        type="button"
-                        title={item.label}
-                        onClick={() => {
-                          setActiveTab(item.id);
-                          setIsMobileSidebarOpen(false);
-                        }}
-                        className={`w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
-                          isSidebarCollapsed ? 'lg:justify-center lg:px-0 lg:py-2' : ''
-                        } ${
-                          isActive
-                            ? 'bg-sky-50 text-sky-800 border border-sky-200 shadow-2xs'
-                            : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900 border border-transparent'
-                        }`}
-                      >
-                        <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-sky-700' : 'text-slate-400'}`} />
-                        <span className={`truncate ${isSidebarCollapsed ? 'lg:hidden' : ''}`}>{item.label}</span>
-                      </button>
-                    );
-                  })}
-                </nav>
+                  <X className="w-3 h-3" />
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Scrollable Interactive Navigation Groups */}
+          <div className={`flex-1 overflow-y-auto space-y-2.5 ${isSidebarCollapsed ? 'p-2.5 lg:p-2' : 'p-2.5'}`}>
+            {navGroups.length === 0 ? (
+              <div className="text-center py-6 px-2 text-[11px] text-slate-400 font-semibold">
+                لا توجد شاشات مطابقة لـ "{sidebarSearch}"
               </div>
-            ))}
+            ) : (
+              navGroups.map((group) => {
+                const isGroupCollapsed = Boolean(collapsedGroups[group.id]) && !normalizedSidebarSearch;
+                return (
+                  <div key={group.id} className="space-y-1">
+                    {/* Collapsible Group Header (expanded mode) */}
+                    <button
+                      type="button"
+                      onClick={() => toggleGroupCollapse(group.id)}
+                      className={`w-full flex items-center justify-between px-2 py-1 rounded-md text-[10px] font-extrabold text-slate-500 hover:text-slate-800 hover:bg-slate-50 transition-colors cursor-pointer ${
+                        isSidebarCollapsed ? 'lg:hidden' : ''
+                      }`}
+                    >
+                      <span className="truncate">{group.title}</span>
+                      <span className="flex items-center gap-1 shrink-0">
+                        <span className="text-[9px] font-mono text-slate-400 tabular-nums">{group.items.length}</span>
+                        <ChevronDown className={`w-3 h-3 text-slate-400 transition-transform duration-150 ${isGroupCollapsed ? 'rotate-90' : ''}`} />
+                      </span>
+                    </button>
+
+                    {/* Divider for desktop collapsed mode */}
+                    {isSidebarCollapsed && (
+                      <div className="hidden lg:block border-t border-slate-100 my-1 mx-1" />
+                    )}
+
+                    {(!isGroupCollapsed || isSidebarCollapsed) && (
+                      <nav className={`space-y-0.5 ${isGroupCollapsed ? 'hidden lg:block' : ''}`}>
+                        {group.items.map((item) => {
+                          const Icon = item.icon;
+                          const isActive = activeTab === item.id;
+                          return (
+                            <button
+                              key={item.id}
+                              type="button"
+                              title={isSidebarCollapsed ? item.label : undefined}
+                              onMouseEnter={(e) => {
+                                if (!isSidebarCollapsed) return;
+                                const rect = e.currentTarget.getBoundingClientRect();
+                                setHoveredNavTooltip({
+                                  label: item.label,
+                                  count: item.count,
+                                  top: rect.top + rect.height / 2,
+                                });
+                              }}
+                              onMouseLeave={() => {
+                                if (isSidebarCollapsed) setHoveredNavTooltip(null);
+                              }}
+                              onClick={() => {
+                                setActiveTab(item.id);
+                                setIsMobileSidebarOpen(false);
+                                setHoveredNavTooltip(null);
+                              }}
+                              className={`group relative w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap min-h-[38px] ${
+                                isSidebarCollapsed ? 'lg:justify-center lg:px-0' : ''
+                              } ${
+                                isActive
+                                  ? 'bg-sky-50 text-sky-900 border border-sky-200 shadow-2xs'
+                                  : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900 border border-transparent'
+                              }`}
+                            >
+                              {isActive && (
+                                <span
+                                  className="absolute right-0 top-1.5 bottom-1.5 w-[3px] rounded-l bg-sky-600"
+                                  aria-hidden="true"
+                                />
+                              )}
+                              <div className={`flex items-center gap-2.5 min-w-0 ${isSidebarCollapsed ? 'lg:justify-center' : ''}`}>
+                                <Icon className={`w-4 h-4 shrink-0 transition-colors ${isActive ? 'text-sky-700' : 'text-slate-400 group-hover:text-slate-700'}`} />
+                                <span className={`truncate ${isSidebarCollapsed ? 'lg:hidden' : ''}`}>{item.label}</span>
+                              </div>
+                              {item.count !== undefined && (
+                                <span
+                                  className={`text-[10px] font-mono font-bold tabular-nums shrink-0 ${
+                                    isSidebarCollapsed ? 'lg:hidden' : ''
+                                  } ${
+                                    isActive ? 'text-sky-700' : 'text-slate-400 group-hover:text-slate-600'
+                                  }`}
+                                >
+                                  {item.count}
+                                </span>
+                              )}
+                            </button>
+                          );
+                        })}
+                      </nav>
+                    )}
+                  </div>
+                );
+              })
+            )}
+          </div>
+
+          {/* Sidebar Footer: Operator & Cloud Account Card */}
+          <div className="border-t border-slate-200 p-2.5 bg-slate-50/80 shrink-0">
+            <div className={`flex items-center gap-2 ${isSidebarCollapsed ? 'lg:justify-center' : 'justify-between'}`}>
+              <div className={`flex items-center gap-2 min-w-0 ${isSidebarCollapsed ? 'lg:hidden' : ''}`}>
+                <div className="w-8 h-8 rounded-lg bg-sky-700 text-white flex items-center justify-center text-xs font-black shrink-0">
+                  {currentUser?.name?.trim().charAt(0) || 'م'}
+                </div>
+                <div className="min-w-0">
+                  <p className="text-[11px] font-extrabold text-slate-900 truncate">{currentUser?.name}</p>
+                  <p className="text-[10px] text-slate-500 font-semibold truncate flex items-center gap-1">
+                    <Cloud className="w-2.5 h-2.5 text-emerald-600 shrink-0" />
+                    <span className="truncate">{firebaseUser?.email || 'متصل سحابياً'}</span>
+                  </p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={handleGoogleSignOut}
+                title="إنهاء الجلسة السحابية (Google)"
+                className="p-1.5 rounded-lg border border-slate-200 bg-white hover:bg-red-50 hover:border-red-200 text-slate-500 hover:text-red-700 transition-colors cursor-pointer shrink-0"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+              </button>
+            </div>
           </div>
         </aside>
 
+        {/* Collapsed Sidebar Floating RTL Tooltip */}
+        {isSidebarCollapsed && hoveredNavTooltip && (
+          <div
+            className="hidden lg:flex fixed z-50 pointer-events-none items-center gap-2 bg-slate-900 text-white text-[11px] font-bold px-2.5 py-1.5 rounded-lg shadow-lg whitespace-nowrap"
+            style={{
+              right: '82px',
+              top: `${hoveredNavTooltip.top}px`,
+              transform: 'translateY(-50%)',
+            }}
+          >
+            <span>{hoveredNavTooltip.label}</span>
+            {hoveredNavTooltip.count && (
+              <span className="text-[10px] font-mono text-sky-300 tabular-nums">{hoveredNavTooltip.count}</span>
+            )}
+          </div>
+        )}
+
         {/* Main Content Viewport */}
-        <main className="flex-1 min-w-0 p-3 sm:p-4 space-y-3">
-          {/* Mobile Quick Horizontal Tab Bar (Visible on <lg when sidebar closed) */}
+        <main className="flex-1 min-w-0 p-2.5 sm:p-4 space-y-3">
+          {/* Mobile Quick Horizontal Tab Bar (Visible on <lg) */}
           <div className="lg:hidden flex items-center gap-1.5 overflow-x-auto pb-1 no-print">
-            {navGroups.flatMap(g => g.items).map((item) => {
+            {allAllowedItems.map((item) => {
               const Icon = item.icon;
               const isActive = activeTab === item.id;
               return (
@@ -1997,14 +2371,19 @@ export default function App() {
                   key={item.id}
                   type="button"
                   onClick={() => setActiveTab(item.id)}
-                  className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-bold border whitespace-nowrap shrink-0 cursor-pointer ${
+                  className={`flex items-center gap-1.5 px-3 py-2 rounded-lg text-[11px] font-bold border whitespace-nowrap shrink-0 cursor-pointer transition-colors min-h-[36px] ${
                     isActive
-                      ? 'bg-sky-700 text-white border-sky-700'
+                      ? 'bg-sky-700 text-white border-sky-700 shadow-2xs'
                       : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
                   }`}
                 >
                   <Icon className="w-3.5 h-3.5 shrink-0" />
                   <span>{item.label}</span>
+                  {item.count !== undefined && (
+                    <span className={`text-[10px] font-mono tabular-nums ${isActive ? 'text-sky-100' : 'text-slate-400'}`}>
+                      {item.count}
+                    </span>
+                  )}
                 </button>
               );
             })}
@@ -2067,7 +2446,7 @@ export default function App() {
                           if (res.success) {
                             logUserActivity('update', 'تشغيل الطلمبات العكرة', `تبديل يدوياً بالتناوب إلى: ${res.nextPumpName}`);
                           } else {
-                            alert(res.message);
+                            setErrorMessage(res.message || 'تعذر تبديل الطلمبة');
                           }
                         }}
                         className="btn bg-sky-700 hover:bg-sky-800 text-white flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-lg cursor-pointer transition-colors shadow-2xs whitespace-nowrap shrink-0"
@@ -2345,10 +2724,101 @@ export default function App() {
                       <button onClick={handleAutoFillFromEvents} className="btn bg-sky-50 hover:bg-sky-100 border border-sky-200 text-sky-800 text-[11px] font-bold px-2.5 py-1 rounded-md cursor-pointer">تعبئة الساعات المتوقفة</button>
                     )}
                     {userPermissions.actions.exportAndPrint && (
-                      <button onClick={handleExportPDF} className="btn bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 text-[11px] font-bold px-2.5 py-1 rounded-md cursor-pointer">تصدير PDF</button>
+                      <>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            triggerInstitutionalPrint({
+                              isEmbedded,
+                              setErrorMessage,
+                              sectionTitle: 'الطلمبات العكرة',
+                              details: `طباعة التقرير المؤسسي للطلمبات العكرة بتاريخ ${selectedDate}`,
+                            })
+                          }
+                          className="btn bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-bold px-2.5 py-1 rounded-md cursor-pointer inline-flex items-center gap-1"
+                        >
+                          <Printer className="w-3.5 h-3.5" />
+                          طباعة التقرير المؤسسي
+                        </button>
+                        <button onClick={handleExportPDF} className="btn bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 text-[11px] font-bold px-2.5 py-1 rounded-md cursor-pointer">تصدير PDF</button>
+                      </>
                     )}
                     <input type="date" value={selectedDate} onChange={(e) => setSelectedDate(e.target.value || getTodayStr())} className="bg-slate-50 border border-slate-300 text-slate-900 px-2.5 py-1 rounded-md text-[11px] font-bold outline-none focus:border-sky-600" />
                   </div>
+                </div>
+
+                {/* Printable Masthead & Raw Pumps Summary */}
+                <div className="hidden print:block mb-4">
+                  <PrintReportHeader
+                    docCode="WOLS-RAW-01"
+                    title="التقرير المؤسسي لتشغيل الطلمبات العكرة (مأخذ النيل والرئيسية)"
+                    subtitle="بيان حالة الوحدات ومعدلات الضخ والأحمال الكهربية على مدار ٢٤ ساعة"
+                    stationName={stationName}
+                    reportDate={selectedDate}
+                    preparedBy={currentUser?.name || operator}
+                    logoUrl={logoUrl}
+                  />
+                  {(() => {
+                    const isNilePump = (p: Pump) => p.category === 'nile_intake' || p.isNileIntake || p.name.includes('مأخذ النيل') || p.name.includes('مأخذ نيل') || p.name.includes('نيل');
+                    const nileCount = pumps.filter(isNilePump).length;
+                    const mainCount = pumps.length - nileCount;
+                    const runningCount = pumps.filter(p => p.status === 'running').length;
+                    let totalDailyM3 = 0;
+                    if (dailySheet?.rows) {
+                      dailySheet.rows.forEach(r => {
+                        const rowFlowLs = parseFloat(getRowTotalFlow(r)) || 0;
+                        totalDailyM3 += rowFlowLs * 3.6;
+                      });
+                    }
+                    return (
+                      <div className="space-y-3 mb-4">
+                        <div className="grid grid-cols-4 gap-2 text-center tabular-nums">
+                          <div className="border border-slate-300 rounded p-2 bg-slate-50">
+                            <span className="text-[10px] text-slate-600 font-bold block">إجمالي الطلمبات العكرة</span>
+                            <span className="text-sm font-black text-slate-900">{pumps.length} ({nileCount} مأخذ / {mainCount} رئيسية)</span>
+                          </div>
+                          <div className="border border-slate-300 rounded p-2 bg-slate-50">
+                            <span className="text-[10px] text-slate-600 font-bold block">حالة التشغيل الآن</span>
+                            <span className="text-sm font-black text-emerald-700">{runningCount} عاملة · {pumps.length - runningCount} متوقفة</span>
+                          </div>
+                          <div className="border border-slate-300 rounded p-2 bg-slate-50">
+                            <span className="text-[10px] text-slate-600 font-bold block">إجمالي السحب اليومي المقدر</span>
+                            <span className="text-sm font-black text-sky-800">{Math.round(totalDailyM3).toLocaleString()} م³</span>
+                          </div>
+                          <div className="border border-slate-300 rounded p-2 bg-slate-50">
+                            <span className="text-[10px] text-slate-600 font-bold block">أحداث التشغيل المسجلة باليوم</span>
+                            <span className="text-sm font-black text-slate-900">{events.filter(e => isTimestampOnSelectedDate(e.timestamp, selectedDate)).length} حدث</span>
+                          </div>
+                        </div>
+                        <table className="w-full text-[10px] text-center border-collapse border border-slate-400">
+                          <thead className="bg-slate-100 font-black">
+                            <tr>
+                              <th className="p-1 border border-slate-400">الطلمبة</th>
+                              <th className="p-1 border border-slate-400">القسم</th>
+                              <th className="p-1 border border-slate-400">الحالة</th>
+                              <th className="p-1 border border-slate-400">التصرف (ل/ث)</th>
+                              <th className="p-1 border border-slate-400">الضغط (بار)</th>
+                              <th className="p-1 border border-slate-400">الأمبير (أ)</th>
+                              <th className="p-1 border border-slate-400">العداد التراكمي (ساعة)</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {pumps.map(p => (
+                              <tr key={p.id}>
+                                <td className="p-1 border border-slate-300 font-bold">{p.name}</td>
+                                <td className="p-1 border border-slate-300">{isNilePump(p) ? 'مأخذ النيل' : 'رئيسية'}</td>
+                                <td className="p-1 border border-slate-300 font-bold">{p.status === 'running' ? 'تعمل' : 'متوقفة'}</td>
+                                <td className="p-1 border border-slate-300 font-mono">{p.discharge ?? '—'}</td>
+                                <td className="p-1 border border-slate-300 font-mono">{p.pressure ?? '—'}</td>
+                                <td className="p-1 border border-slate-300 font-mono">{p.amperage ?? '—'}</td>
+                                <td className="p-1 border border-slate-300 font-mono">{(getPumpLiveSeconds(p) / 3600).toFixed(1)}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    );
+                  })()}
                 </div>
 
                 <div className="overflow-x-auto rounded-lg border border-slate-300" dir="rtl">
@@ -2464,6 +2934,44 @@ export default function App() {
                     </tbody>
                   </table>
                 </div>
+
+                {/* Printable Day Events & Signatures */}
+                <div className="hidden print:block mt-4">
+                  <h3 className="text-xs font-black text-slate-900 border-b border-slate-300 pb-1 mb-2">
+                    ملخص أحداث التشغيل والإيقاف بتاريخ {selectedDate}
+                  </h3>
+                  <table className="w-full text-[10px] text-center border-collapse border border-slate-400">
+                    <thead className="bg-slate-100 font-black">
+                      <tr>
+                        <th className="p-1 border border-slate-400">الطلمبة</th>
+                        <th className="p-1 border border-slate-400">الحدث</th>
+                        <th className="p-1 border border-slate-400">التشغيل</th>
+                        <th className="p-1 border border-slate-400">الإيقاف</th>
+                        <th className="p-1 border border-slate-400">المدة</th>
+                        <th className="p-1 border border-slate-400">ملاحظات</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {events.filter(e => isTimestampOnSelectedDate(e.timestamp, selectedDate)).slice(0, 30).map(ev => {
+                        const d = getEventDetails(ev);
+                        return (
+                          <tr key={ev.id}>
+                            <td className="p-1 border border-slate-300 font-bold">{ev.pumpName}</td>
+                            <td className="p-1 border border-slate-300">{ev.type === 'start' ? 'تشغيل' : ev.type === 'stop' ? 'إيقاف' : ev.type}</td>
+                            <td className="p-1 border border-slate-300">{d.startTime}</td>
+                            <td className="p-1 border border-slate-300">{d.stopTime}</td>
+                            <td className="p-1 border border-slate-300 font-mono">{d.duration}</td>
+                            <td className="p-1 border border-slate-300">{ev.note || '—'}</td>
+                          </tr>
+                        );
+                      })}
+                      {events.filter(e => isTimestampOnSelectedDate(e.timestamp, selectedDate)).length === 0 && (
+                        <tr><td colSpan={6} className="p-2 text-slate-500">لا توجد أحداث تشغيل/إيقاف مسجلة في هذا التاريخ</td></tr>
+                      )}
+                    </tbody>
+                  </table>
+                  <PrintReportSignatures preparedBy={currentUser?.name || operator} />
+                </div>
               </section>
 
               {/* Events Log List */}
@@ -2512,27 +3020,27 @@ export default function App() {
       )}
 
       {activeTab === 'shifts' && userPermissions.tabs.shifts && (
-        <ShiftsTab stationName={stationName} setErrorMessage={setErrorMessage} selectedMonth={selectedMonth} setSelectedMonth={setSelectedMonth} handleExportShiftsPDF={handleExportShiftsPDF} isExportingPdf={isExportingPdf} selectedStationId={selectedStationId} permissions={userPermissions} />
+        <ShiftsTab stationName={stationName} setErrorMessage={setErrorMessage} selectedMonth={selectedMonth} setSelectedMonth={setSelectedMonth} handleExportShiftsPDF={handleExportShiftsPDF} isExportingPdf={isExportingPdf} selectedStationId={selectedStationId} permissions={userPermissions} logoUrl={logoUrl} operator={currentUser?.name || operator} isEmbedded={isEmbedded} />
       )}
 
       {activeTab === 'wash' && userPermissions.tabs.wash && (
-        <WashPumpsTab operator={operator} stationName={stationName} setErrorMessage={setErrorMessage} selectedStationId={selectedStationId} permissions={userPermissions} />
+        <WashPumpsTab operator={operator} stationName={stationName} setErrorMessage={setErrorMessage} selectedStationId={selectedStationId} permissions={userPermissions} logoUrl={logoUrl} isEmbedded={isEmbedded} />
       )}
 
       {activeTab === 'filtered' && userPermissions.tabs.filtered && (
-        <FilteredPumpsTab operator={operator} stationName={stationName} setErrorMessage={setErrorMessage} selectedStationId={selectedStationId} selectedDate={selectedDate} setSelectedDate={setSelectedDate} permissions={userPermissions} />
+        <FilteredPumpsTab operator={operator} stationName={stationName} setErrorMessage={setErrorMessage} selectedStationId={selectedStationId} selectedDate={selectedDate} setSelectedDate={setSelectedDate} permissions={userPermissions} logoUrl={logoUrl} isEmbedded={isEmbedded} />
       )}
 
       {activeTab === 'booster' && userPermissions.tabs.booster && (
-        <BoosterChlorinePumpsTab operator={operator} stationName={stationName} setErrorMessage={setErrorMessage} selectedStationId={selectedStationId} permissions={userPermissions} />
+        <BoosterChlorinePumpsTab operator={operator} stationName={stationName} setErrorMessage={setErrorMessage} selectedStationId={selectedStationId} permissions={userPermissions} logoUrl={logoUrl} isEmbedded={isEmbedded} />
       )}
 
       {activeTab === 'alum' && userPermissions.tabs.alum && (
-        <AlumHouseTab operator={currentUser?.name || operator} stationName={stationName} setErrorMessage={setErrorMessage} selectedStationId={selectedStationId} permissions={userPermissions} />
+        <AlumHouseTab operator={currentUser?.name || operator} stationName={stationName} setErrorMessage={setErrorMessage} selectedStationId={selectedStationId} permissions={userPermissions} logoUrl={logoUrl} isEmbedded={isEmbedded} />
       )}
 
       {activeTab === 'treatment' && userPermissions.tabs.treatment && (
-        <TreatmentUnitsTab stationName={stationName} setErrorMessage={setErrorMessage} selectedStationId={selectedStationId} permissions={userPermissions} />
+        <TreatmentUnitsTab stationName={stationName} setErrorMessage={setErrorMessage} selectedStationId={selectedStationId} permissions={userPermissions} logoUrl={logoUrl} isEmbedded={isEmbedded} operator={currentUser?.name || operator} />
       )}
 
       {activeTab === 'users' && userPermissions.tabs.users && (
@@ -2542,6 +3050,10 @@ export default function App() {
           currentUser={currentUser} 
           setErrorMessage={setErrorMessage} 
           stations={stations}
+          stationName={stationName}
+          permissions={userPermissions}
+          logoUrl={logoUrl}
+          isEmbedded={isEmbedded}
           onOpenPermissions={userPermissions.tabs.permissions ? (userId) => {
             setSelectedPermissionUserId(userId);
             setActiveTab('permissions');
@@ -2554,6 +3066,10 @@ export default function App() {
           users={users}
           stations={stations}
           selectedStationId={selectedStationId}
+          stationName={stationName}
+          permissions={userPermissions}
+          logoUrl={logoUrl}
+          isEmbedded={isEmbedded}
           currentUser={currentUser}
           onUpdateCurrentUserPermissions={(userId, nextPerms) => {
             if (currentUser && currentUser.id === userId) {
@@ -2568,9 +3084,12 @@ export default function App() {
       {activeTab === 'logs' && userPermissions.tabs.logs && (
         <LogsTab 
           selectedStationId={selectedStationId} 
+          stationName={stationName}
           currentUser={currentUser} 
           setErrorMessage={setErrorMessage}
           permissions={userPermissions}
+          logoUrl={logoUrl}
+          isEmbedded={isEmbedded}
         />
       )}
 
@@ -2581,14 +3100,22 @@ export default function App() {
           setSelectedDate={setSelectedDate}
           currentUser={currentUser}
           setErrorMessage={setErrorMessage}
+          permissions={userPermissions}
+          logoUrl={logoUrl}
+          isEmbedded={isEmbedded}
         />
       )}
 
       {activeTab === 'backup' && userPermissions.tabs.backup && (
         <BackupRestoreTab 
           selectedStationId={selectedStationId} 
+          stationName={stationName}
           stations={stations} 
           currentUser={currentUser}
+          permissions={userPermissions}
+          setErrorMessage={setErrorMessage}
+          logoUrl={logoUrl}
+          isEmbedded={isEmbedded}
         />
       )}
 

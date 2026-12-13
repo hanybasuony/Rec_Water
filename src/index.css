@@ -56,6 +56,12 @@ body,
   height: 0;
 }
 
+/* Brand Identity: WOLS Multi-Color Letters */
+.wols-letter-w { color: #0284c7; }
+.wols-letter-o { color: #059669; }
+.wols-letter-l { color: #1d4ed8; }
+.wols-letter-s { color: #d97706; }
+
 /* Printing and PDF Export Styles */
 @media print {
   @page {
@@ -96,8 +102,12 @@ body,
   }
 
   #hourlySection,
+  #filteredHourlySection,
+  #washHourlySection,
+  #boosterHourlySection,
   #printableDailyReport,
-  #printableShiftsReport {
+  #printableShiftsReport,
+  .printable-report-sheet {
     background: #ffffff !important;
     border: none !important;
     border-radius: 0 !important;
@@ -249,6 +259,12 @@ body,
   .text-brand-amber, .print-text-amber { color: #b45309 !important; }
   .text-brand-red, .print-text-red { color: #b91c1c !important; }
 
+  /* Preserve distinct corporate colors for WOLS acronym on printed sheets */
+  .wols-letter-w { color: #0284c7 !important; }
+  .wols-letter-o { color: #059669 !important; }
+  .wols-letter-l { color: #1d4ed8 !important; }
+  .wols-letter-s { color: #d97706 !important; }
+
   * {
     -webkit-print-color-adjust: exact !important;
     print-color-adjust: exact !important;
@@ -287,8 +303,12 @@ body.exporting-pdf-mode a.no-print {
 }
 
 body.exporting-pdf-mode #hourlySection,
+body.exporting-pdf-mode #filteredHourlySection,
+body.exporting-pdf-mode #washHourlySection,
+body.exporting-pdf-mode #boosterHourlySection,
 body.exporting-pdf-mode #printableDailyReport,
-body.exporting-pdf-mode #printableShiftsReport {
+body.exporting-pdf-mode #printableShiftsReport,
+body.exporting-pdf-mode .printable-report-sheet {
   background: #ffffff !important;
   border: none !important;
   border-radius: 0 !important;
@@ -443,6 +463,11 @@ body.exporting-pdf-mode .text-brand-red,
 body.exporting-pdf-mode .print-text-red {
   color: #b91c1c !important;
 }
+
+body.exporting-pdf-mode .wols-letter-w { color: #0284c7 !important; }
+body.exporting-pdf-mode .wols-letter-o { color: #059669 !important; }
+body.exporting-pdf-mode .wols-letter-l { color: #1d4ed8 !important; }
+body.exporting-pdf-mode .wols-letter-s { color: #d97706 !important; }
 
 body.exporting-pdf-mode * {
   -webkit-print-color-adjust: exact !important;

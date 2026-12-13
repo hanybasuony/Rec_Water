@@ -49,11 +49,26 @@ export interface AppUser {
   username: string;
   name: string;
   password?: string;
+  passwordHash?: string;
   role: 'admin' | 'operator';
   createdAt: number;
   stationId?: string;
   stationName?: string;
   path?: string;
+  permissions?: {
+    tabs?: Partial<Record<TabPermissionKey, boolean>>;
+    actions?: Partial<Record<ActionPermissionKey, boolean>>;
+  };
+}
+
+export interface CloudUserProfile {
+  uid: string;
+  email: string;
+  displayName: string;
+  role: 'admin' | 'operator';
+  status: 'active' | 'suspended';
+  assignedStationId: string;
+  accessScope?: 'station' | 'all';
   permissions?: {
     tabs?: Partial<Record<TabPermissionKey, boolean>>;
     actions?: Partial<Record<ActionPermissionKey, boolean>>;

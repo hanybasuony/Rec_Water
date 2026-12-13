@@ -35,6 +35,7 @@ import { db } from '../firebase';
 import { Pump, PumpEvent, DailySheet, DailySheetRow, UserPermissions } from '../types';
 import { EditableCell } from './EditableCell';
 import { AnalyticsDashboard } from './AnalyticsDashboard';
+import { PrintReportHeader, PrintReportSignatures, triggerInstitutionalPrint } from './PrintReportChrome';
 
 const DEFAULT_HOURS = [
   "8:00 ص", "9:00 ص", "10:00 ص", "11:00 ص", "12:00 م", "1:00 م", "2:00 م", "3:00 م",
@@ -61,6 +62,8 @@ interface FilteredPumpsTabProps {
   selectedDate: string;
   setSelectedDate: (date: string) => void;
   permissions?: UserPermissions;
+  logoUrl?: string;
+  isEmbedded?: boolean;
 }
 
 export function FilteredPumpsTab({
@@ -70,7 +73,9 @@ export function FilteredPumpsTab({
   selectedStationId,
   selectedDate,
   setSelectedDate,
-  permissions
+  permissions,
+  logoUrl,
+  isEmbedded
 }: FilteredPumpsTabProps) {
   const canTogglePumps = permissions?.actions.togglePumps ?? true;
   const canAddDelete = permissions?.actions.addDeleteEquipment ?? true;
@@ -857,6 +862,20 @@ export function FilteredPumpsTab({
             )}
             {canExport && (
               <>
+                <button
+                  type="button"
+                  onClick={() =>
+                    triggerInstitutionalPrint({
+                      isEmbedded,
+                      setErrorMessage,
+                      sectionTitle: 'الطلمبات المرشحة',
+                      details: `طباعة التقرير المؤسسي للطلمبات المرشحة بتاريخ ${selectedDate}`,
+                    })
+                  }
+                  className="btn bg-slate-900 hover:bg-slate-800 text-white flex items-center gap-1.5 text-xs font-bold px-2.5 py-1.5 rounded-lg cursor-pointer"
+                >
+                  <Printer className="w-3.5 h-3.5" /> طباعة التقرير المؤسسي
+                </button>
                 <button onClick={handleExportDailySheetCsv} className="btn bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-300 flex items-center gap-1.5 text-xs font-bold px-2.5 py-1.5 rounded-lg cursor-pointer">
                   <Download className="w-3.5 h-3.5" /> مخطط اليوم (CSV)
                 </button>
@@ -1011,10 +1030,96 @@ export function FilteredPumpsTab({
               <button onClick={handleAutoFillFromEvents} className="btn bg-sky-50 hover:bg-sky-100 border border-sky-200 text-sky-800 text-[11px] font-bold px-2.5 py-1 rounded-md cursor-pointer">تعبئة الساعات المتوقفة</button>
             )}
             {canExport && (
-              <button onClick={handleExportPDF} className="btn bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 text-[11px] font-bold px-2.5 py-1 rounded-md cursor-pointer">تصدير PDF</button>
+              <>
+                <button
+                  type="button"
+                  onClick={() =>
+                    triggerInstitutionalPrint({
+                      isEmbedded,
+                      setErrorMessage,
+                      sectionTitle: 'الطلمبات المرشحة',
+                      details: `طباعة التقرير المؤسسي للطلمبات المرشحة بتاريخ ${selectedDate}`,
+                    })
+                  }
+                  className="btn bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-bold px-2.5 py-1 rounded-md cursor-pointer inline-flex items-center gap-1"
+                >
+                  <Printer className="w-3.5 h-3.5" />
+                  طباعة التقرير المؤسسي
+                </button>
+                <button onClick={handleExportPDF} className="btn bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 text-[11px] font-bold px-2.5 py-1 rounded-md cursor-pointer">تصدير PDF</button>
+              </>
             )}
             <input type="date" value={selectedDate} onChange={(e) => setSelectedDate(e.target.value || getTodayStr())} className="bg-slate-50 border border-slate-300 text-slate-900 px-2.5 py-1 rounded-md text-[11px] font-bold outline-none focus:border-sky-600" />
           </div>
+        </div>
+
+        {/* Printable Institutional Header & Filtered Pumps Summary */}
+        <div className="hidden print:block mb-4">
+          <PrintReportHeader
+            docCode="WOLS-FLT-01"
+            title="التقرير المؤسسي لتشغيل الطلمبات المرشحة وضخ الشبكة"
+            subtitle="حالة وحدات الضخ المرشحة ومعدلات التصرف والأحمال الكهربية على مدار ٢٤ ساعة"
+            stationName={stationName}
+            reportDate={selectedDate}
+            preparedBy={operator}
+            logoUrl={logoUrl}
+          />
+          {(() => {
+            const runningCount = pumps.filter(p => p.status === 'running').length;
+            let totalDailyM3 = 0;
+            if (dailySheet?.rows) {
+              dailySheet.rows.forEach(r => {
+                totalDailyM3 += (parseFloat(getRowTotalFlow(r)) || 0) * 3.6;
+              });
+            }
+            const dayEventsCount = events.filter(e => isTimestampOnSelectedDate(e.timestamp, selectedDate)).length;
+            return (
+              <div className="space-y-3 mb-4">
+                <div className="grid grid-cols-4 gap-2 text-center tabular-nums">
+                  <div className="border border-slate-300 rounded p-2 bg-slate-50">
+                    <span className="text-[10px] text-slate-600 font-bold block">إجمالي الطلمبات المرشحة</span>
+                    <span className="text-sm font-black text-slate-900">{pumps.length} وحدة</span>
+                  </div>
+                  <div className="border border-slate-300 rounded p-2 bg-slate-50">
+                    <span className="text-[10px] text-slate-600 font-bold block">حالة التشغيل الحالية</span>
+                    <span className="text-sm font-black text-emerald-700">{runningCount} عاملة · {pumps.length - runningCount} متوقفة</span>
+                  </div>
+                  <div className="border border-slate-300 rounded p-2 bg-slate-50">
+                    <span className="text-[10px] text-slate-600 font-bold block">إجمالي الضخ اليومي للشبكة</span>
+                    <span className="text-sm font-black text-sky-800">{Math.round(totalDailyM3).toLocaleString()} م³</span>
+                  </div>
+                  <div className="border border-slate-300 rounded p-2 bg-slate-50">
+                    <span className="text-[10px] text-slate-600 font-bold block">أحداث اليوم المسجلة</span>
+                    <span className="text-sm font-black text-slate-900">{dayEventsCount} حدث</span>
+                  </div>
+                </div>
+                <table className="w-full text-[10px] text-center border-collapse border border-slate-400">
+                  <thead className="bg-slate-100 font-black">
+                    <tr>
+                      <th className="p-1 border border-slate-400">اسم الطلمبة</th>
+                      <th className="p-1 border border-slate-400">الحالة</th>
+                      <th className="p-1 border border-slate-400">التصرف (ل/ث)</th>
+                      <th className="p-1 border border-slate-400">الضغط (بار)</th>
+                      <th className="p-1 border border-slate-400">الأمبير (أ)</th>
+                      <th className="p-1 border border-slate-400">العداد التراكمي (ساعة)</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {pumps.map(p => (
+                      <tr key={p.id}>
+                        <td className="p-1 border border-slate-300 font-bold">{p.name}</td>
+                        <td className="p-1 border border-slate-300 font-bold">{p.status === 'running' ? 'تعمل' : 'متوقفة'}</td>
+                        <td className="p-1 border border-slate-300 font-mono">{p.discharge ?? '—'}</td>
+                        <td className="p-1 border border-slate-300 font-mono">{p.pressure ?? '—'}</td>
+                        <td className="p-1 border border-slate-300 font-mono">{p.amperage ?? '—'}</td>
+                        <td className="p-1 border border-slate-300 font-mono">{(getPumpLiveSeconds(p) / 3600).toFixed(1)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            );
+          })()}
         </div>
 
         <div className="overflow-x-auto rounded-lg border border-slate-300" dir="rtl">
@@ -1129,6 +1234,44 @@ export function FilteredPumpsTab({
               )}
             </tbody>
           </table>
+        </div>
+
+        {/* Printable Day Events & Official Signatures */}
+        <div className="hidden print:block mt-4">
+          <h3 className="text-xs font-black text-slate-900 border-b border-slate-300 pb-1 mb-2">
+            ملخص أحداث تشغيل الطلمبات المرشحة بتاريخ {selectedDate}
+          </h3>
+          <table className="w-full text-[10px] text-center border-collapse border border-slate-400">
+            <thead className="bg-slate-100 font-black">
+              <tr>
+                <th className="p-1 border border-slate-400">الطلمبة</th>
+                <th className="p-1 border border-slate-400">الحدث</th>
+                <th className="p-1 border border-slate-400">التشغيل</th>
+                <th className="p-1 border border-slate-400">الإيقاف</th>
+                <th className="p-1 border border-slate-400">المدة</th>
+                <th className="p-1 border border-slate-400">ملاحظات</th>
+              </tr>
+            </thead>
+            <tbody>
+              {events.filter(e => isTimestampOnSelectedDate(e.timestamp, selectedDate)).slice(0, 30).map(ev => {
+                const d = getEventDetails(ev);
+                return (
+                  <tr key={ev.id}>
+                    <td className="p-1 border border-slate-300 font-bold">{ev.pumpName}</td>
+                    <td className="p-1 border border-slate-300">{ev.type === 'start' ? 'تشغيل' : ev.type === 'stop' ? 'إيقاف' : ev.type}</td>
+                    <td className="p-1 border border-slate-300">{d.startTime}</td>
+                    <td className="p-1 border border-slate-300">{d.stopTime}</td>
+                    <td className="p-1 border border-slate-300 font-mono">{d.duration}</td>
+                    <td className="p-1 border border-slate-300">{ev.note || '—'}</td>
+                  </tr>
+                );
+              })}
+              {events.filter(e => isTimestampOnSelectedDate(e.timestamp, selectedDate)).length === 0 && (
+                <tr><td colSpan={6} className="p-2 text-slate-500">لا توجد أحداث تشغيل/إيقاف مسجلة في هذا التاريخ</td></tr>
+              )}
+            </tbody>
+          </table>
+          <PrintReportSignatures preparedBy={operator} />
         </div>
       </section>
 

@@ -1,8 +1,525 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+    // 1. Global Safety Net
     match /{document=**} {
-      allow read, write: if true;
+      allow read, write: if false;
+    }
+
+    // 2. Hardened Global Helpers
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email == 'belalhamdi5@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function hasCloudProfile() {
+      return isVerifiedUser() && exists(/databases/$(database)/documents/cloud_users/$(request.auth.uid));
+    }
+
+    function cloudProfile() {
+      return get(/databases/$(database)/documents/cloud_users/$(request.auth.uid)).data;
+    }
+
+    function isActiveCloudMember() {
+      return hasCloudProfile() && cloudProfile().status == 'active';
+    }
+
+    function hasStationAccess(stationId) {
+      return isAdmin() || (
+        isActiveCloudMember() && (
+          cloudProfile().assignedStationId == stationId ||
+          ('accessScope' in cloudProfile() && cloudProfile().accessScope == 'all')
+        )
+      );
+    }
+
+    function stationExists(stationId) {
+      return exists(/databases/$(database)/documents/stations/$(stationId));
+    }
+
+    // 3. Entity Validation Blueprints
+    function isValidCloudUser(data) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'role', 'status', 'assignedStationId', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'role', 'status', 'assignedStationId', 'accessScope', 'permissions', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 254
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && data.role in ['admin', 'operator']
+        && data.status in ['active', 'suspended']
+        && isValidId(data.assignedStationId)
+        && (!('accessScope' in data) || data.accessScope in ['station', 'all'])
+        && (!('permissions' in data) || data.permissions is map)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidStation(data) {
+      return data.keys().hasAll(['id', 'name', 'operator', 'createdAt'])
+        && data.keys().hasOnly([
+          'id', 'name', 'operator', 'createdAt', 'stationName',
+          'lastRawRotationDate', 'lastRawRotationTimestamp',
+          'lastFilteredRotationDate', 'lastFilteredRotationTimestamp'
+        ])
+        && isValidId(data.id)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 160
+        && data.operator is string && data.operator.size() <= 120
+        && data.createdAt is number
+        && (!('stationName' in data) || (data.stationName is string && data.stationName.size() <= 160))
+        && (!('lastRawRotationDate' in data) || (data.lastRawRotationDate is string && data.lastRawRotationDate.size() <= 20))
+        && (!('lastRawRotationTimestamp' in data) || data.lastRawRotationTimestamp is number)
+        && (!('lastFilteredRotationDate' in data) || (data.lastFilteredRotationDate is string && data.lastFilteredRotationDate.size() <= 20))
+        && (!('lastFilteredRotationTimestamp' in data) || data.lastFilteredRotationTimestamp is number);
+    }
+
+    function isValidStationUser(data) {
+      return data.keys().hasAll(['id', 'username', 'name', 'role', 'createdAt'])
+        && data.keys().hasOnly(['id', 'username', 'name', 'password', 'passwordHash', 'role', 'createdAt', 'stationId', 'stationName', 'permissions'])
+        && isValidId(data.id)
+        && data.username is string && data.username.size() >= 1 && data.username.size() <= 80
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.role in ['admin', 'operator']
+        && data.createdAt is number
+        && (!('password' in data) || (data.password is string && data.password.size() <= 128))
+        && (!('passwordHash' in data) || (data.passwordHash is string && data.passwordHash.size() <= 128))
+        && (!('stationId' in data) || (data.stationId is string && data.stationId.size() <= 128))
+        && (!('stationName' in data) || (data.stationName is string && data.stationName.size() <= 160))
+        && (!('permissions' in data) || data.permissions is map);
+    }
+
+    function isValidPump(data) {
+      return data.keys().hasAll(['id', 'name', 'status', 'totalSeconds'])
+        && data.keys().hasOnly([
+          'id', 'name', 'status', 'currentStart', 'totalSeconds',
+          'order', 'discharge', 'pressure', 'amperage', 'category', 'isNileIntake'
+        ])
+        && isValidId(data.id)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.status in ['running', 'stopped', 'maintenance', 'out_of_service']
+        && data.totalSeconds is number && data.totalSeconds >= 0
+        && (!('currentStart' in data) || data.currentStart == null || data.currentStart is number)
+        && (!('order' in data) || data.order is number)
+        && (!('discharge' in data) || data.discharge == null || data.discharge is number)
+        && (!('pressure' in data) || data.pressure == null || data.pressure is number)
+        && (!('amperage' in data) || data.amperage == null || data.amperage is number)
+        && (!('category' in data) || data.category in ['main', 'nile_intake'])
+        && (!('isNileIntake' in data) || data.isNileIntake is bool);
+    }
+
+    function isValidChlorineInjector(data) {
+      return data.keys().hasAll(['id', 'name', 'status', 'totalSeconds'])
+        && data.keys().hasOnly(['id', 'name', 'status', 'currentStart', 'totalSeconds', 'dose', 'order'])
+        && isValidId(data.id)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.status in ['running', 'stopped']
+        && data.totalSeconds is number && data.totalSeconds >= 0
+        && (!('currentStart' in data) || data.currentStart == null || data.currentStart is number)
+        && (!('dose' in data) || data.dose == null || data.dose is number)
+        && (!('order' in data) || data.order is number);
+    }
+
+    function isValidChlorineCylinder(data) {
+      return data.keys().hasAll(['id', 'code', 'capacityKg', 'currentGasWeightKg', 'status'])
+        && data.keys().hasOnly([
+          'id', 'code', 'capacityKg', 'emptyWeightKg', 'currentGasWeightKg',
+          'status', 'leakCheckStatus', 'position', 'lastRefillDate', 'notes', 'order'
+        ])
+        && isValidId(data.id)
+        && data.code is string && data.code.size() >= 1 && data.code.size() <= 80
+        && data.capacityKg is number
+        && data.currentGasWeightKg is number
+        && data.status in ['in_service', 'full', 'empty', 'standby', 'maintenance']
+        && (!('emptyWeightKg' in data) || data.emptyWeightKg == null || data.emptyWeightKg is number)
+        && (!('leakCheckStatus' in data) || data.leakCheckStatus in ['safe', 'checked', 'warning', 'leak'])
+        && (!('position' in data) || (data.position is string && data.position.size() <= 80))
+        && (!('lastRefillDate' in data) || (data.lastRefillDate is string && data.lastRefillDate.size() <= 40))
+        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 500))
+        && (!('order' in data) || data.order is number);
+    }
+
+    function isValidAlumDoc(data) {
+      return data.keys().hasAll(['id', 'name', 'status'])
+        && data.keys().hasOnly([
+          'id', 'name', 'status', 'currentStart', 'totalSeconds',
+          'doseLh', 'strokePercent', 'pressureBar', 'flowM3h', 'amperage',
+          'capacityM3', 'currentVolumeM3', 'concentrationPercent',
+          'capacityLiters', 'currentLiters', 'mixerStatus', 'notes', 'order'
+        ])
+        && isValidId(data.id)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.status is string && data.status.size() <= 40
+        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 500))
+        && (!('order' in data) || data.order is number);
+    }
+
+    function isValidTreatmentUnit(data) {
+      return data.keys().hasAll(['id', 'name', 'type', 'status'])
+        && data.keys().hasOnly([
+          'id', 'name', 'type', 'status', 'turbidityIn', 'turbidityOut',
+          'lossOfHead', 'filtrationRate', 'alumDose', 'sludgeBlowdown',
+          'lastMaintenance', 'lastBackwashTime', 'backwashCount', 'notes', 'order',
+          'backwashStartTime', 'backwashEndTime', 'backwashStartTimestamp',
+          'activeStartTimestamp', 'backwashBlowerId', 'backwashBlowerName',
+          'backwashWashPumpId', 'backwashWashPumpName', 'backwashNotes',
+          'backwashWaterVolume', 'backwashFlowRate', 'maintenanceNotes', 'stopNotes',
+          'clarifierFlow', 'operatingHours', 'sludgeSolidsPercent',
+          'manualHourlySludgeRate', 'calculatedSludgeDry', 'calculatedSludgeWet',
+          'clarifierShape', 'clarifierLength', 'clarifierWidth',
+          'clarifierDiameter', 'clarifierDepth', 'clarifierVolume',
+          'purgeStartTime', 'purgeEndTime', 'purgeSludgeVolume'
+        ])
+        && isValidId(data.id)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.type in ['sand_filter', 'gravel_filter', 'clarifier', 'clarifier_rect']
+        && data.status in ['active', 'backwashing', 'maintenance', 'out_of_service']
+        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 500));
+    }
+
+    function isValidEvent(data) {
+      return data.keys().hasAll(['id', 'timestamp'])
+        && data.keys().hasOnly([
+          'id', 'pumpId', 'pumpName', 'unitId', 'unitName', 'unitCategory',
+          'type', 'timestamp', 'operator', 'note', 'isInjector'
+        ])
+        && isValidId(data.id)
+        && data.timestamp is number
+        && (!('pumpId' in data) || (data.pumpId is string && data.pumpId.size() <= 128))
+        && (!('pumpName' in data) || (data.pumpName is string && data.pumpName.size() <= 120))
+        && (!('unitId' in data) || (data.unitId is string && data.unitId.size() <= 128))
+        && (!('unitName' in data) || (data.unitName is string && data.unitName.size() <= 120))
+        && (!('unitCategory' in data) || data.unitCategory in ['dosing', 'lifting', 'raw_tank', 'solution_tank'])
+        && (!('type' in data) || (data.type is string && data.type.size() <= 32))
+        && (!('operator' in data) || (data.operator is string && data.operator.size() <= 120))
+        && (!('note' in data) || (data.note is string && data.note.size() <= 500))
+        && (!('isInjector' in data) || data.isInjector is bool);
+    }
+
+    function isValidDailySheet(data) {
+      return data.keys().hasAll(['dateStr', 'rows'])
+        && data.keys().hasOnly(['dateStr', 'rows'])
+        && data.dateStr is string && data.dateStr.size() >= 4 && data.dateStr.size() <= 20
+        && data.rows is list && data.rows.size() <= 32
+        && (data.rows.size() == 0 || data.rows[0] is map);
+    }
+
+    function isValidMonthlyShift(data) {
+      return data.keys().hasAll(['yearMonth', 'days', 'operators'])
+        && data.keys().hasOnly(['yearMonth', 'days', 'operators', 'operators1', 'operators2', 'operators3'])
+        && data.yearMonth is string && data.yearMonth.size() >= 4 && data.yearMonth.size() <= 20
+        && data.days is map
+        && data.operators is list && data.operators.size() <= 100
+        && (data.operators.size() == 0 || data.operators[0] is string);
+    }
+
+    function isValidActivityLog(data) {
+      return data.keys().hasAll(['id', 'userId', 'username', 'name', 'role', 'stationId', 'action', 'target', 'details', 'timestamp'])
+        && data.keys().hasOnly(['id', 'userId', 'username', 'name', 'role', 'stationId', 'stationName', 'action', 'target', 'details', 'timestamp'])
+        && isValidId(data.id)
+        && data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128
+        && data.username is string && data.username.size() >= 1 && data.username.size() <= 80
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.role in ['admin', 'operator']
+        && isValidId(data.stationId)
+        && (!('stationName' in data) || (data.stationName is string && data.stationName.size() <= 160))
+        && data.action is string && data.action.size() >= 1 && data.action.size() <= 32
+        && data.target is string && data.target.size() >= 1 && data.target.size() <= 120
+        && data.details is string && data.details.size() <= 1000
+        && data.timestamp is number;
+    }
+
+    // 4. Connection Health Check Document
+    match /test/connection {
+      allow get: if isVerifiedUser();
+      allow write: if false;
+    }
+
+    // 5. Cloud Auth User Profiles (PII Isolated to Owner or Admin)
+    match /cloud_users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin() || (isVerifiedUser() && existing().uid == request.auth.uid);
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidCloudUser(incoming())
+        && incoming().uid == request.auth.uid
+        && incoming().role == 'operator'
+        && incoming().status == 'active'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isValidCloudUser(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            isOwner(userId)
+            && incoming().uid == existing().uid
+            && incoming().email == existing().email
+            && incoming().role == existing().role
+            && incoming().status == existing().status
+            && incoming().assignedStationId == existing().assignedStationId
+            && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    // 6. Admin Role Sentinels
+    match /admins/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow write: if false;
+    }
+
+    // 7. Collection Group Rule for Admin-Only Station User Management
+    match /{path=**}/users/{userId} {
+      allow list: if isAdmin();
+    }
+
+    // 8. Stations Master Collection & 23 Scoped Subcollections
+    match /stations/{stationId} {
+      allow get: if isValidId(stationId) && hasStationAccess(stationId);
+      allow list: if isAdmin() || (
+        isActiveCloudMember()
+        && (
+          ('accessScope' in cloudProfile() && cloudProfile().accessScope == 'all') ||
+          cloudProfile().assignedStationId == existing().id
+        )
+      );
+      allow create: if isValidId(stationId) && isAdmin() && isValidStation(incoming()) && incoming().id == stationId;
+      allow update: if isValidId(stationId)
+        && isValidStation(incoming())
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && (
+          isAdmin() ||
+          (
+            hasStationAccess(stationId)
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'lastRawRotationDate', 'lastRawRotationTimestamp',
+              'lastFilteredRotationDate', 'lastFilteredRotationTimestamp'
+            ])
+          )
+        );
+      allow delete: if isValidId(stationId) && isAdmin();
+
+      // Station Users (Credentials & Permissions) - Restricted Strictly to Admins
+      match /users/{userId} {
+        allow get: if isValidId(stationId) && isValidId(userId) && isAdmin();
+        allow list: if isAdmin();
+        allow create: if isValidId(stationId) && isValidId(userId) && isAdmin() && stationExists(stationId) && isValidStationUser(incoming());
+        allow update: if isValidId(stationId) && isValidId(userId) && isAdmin() && isValidStationUser(incoming()) && incoming().createdAt == existing().createdAt;
+        allow delete: if isValidId(stationId) && isValidId(userId) && isAdmin();
+      }
+
+      // Pumps Collections (Raw, Filtered, Wash, Booster)
+      match /pumps/{pumpId} {
+        allow get: if isValidId(stationId) && isValidId(pumpId) && hasStationAccess(stationId);
+        allow list: if hasStationAccess(stationId);
+        allow create: if isValidId(stationId) && isValidId(pumpId) && hasStationAccess(stationId) && stationExists(stationId) && isValidPump(incoming());
+        allow update: if isValidId(stationId) && isValidId(pumpId) && hasStationAccess(stationId) && isValidPump(incoming()) && incoming().id == existing().id;
+        allow delete: if isValidId(stationId) && isValidId(pumpId) && hasStationAccess(stationId);
+      }
+
+      match /filteredPumps/{pumpId} {
+        allow get: if isValidId(stationId) && isValidId(pumpId) && hasStationAccess(stationId);
+        allow list: if hasStationAccess(stationId);
+        allow create: if isValidId(stationId) && isValidId(pumpId) && hasStationAccess(stationId) && stationExists(stationId) && isValidPump(incoming());
+        allow update: if isValidId(stationId) && isValidId(pumpId) && hasStationAccess(stationId) && isValidPump(incoming()) && incoming().id == existing().id;
+        allow delete: if isValidId(stationId) && isValidId(pumpId) && hasStationAccess(stationId);
+      }
+
+      match /washPumps/{pumpId} {
+        allow get: if isValidId(stationId) && isValidId(pumpId) && hasStationAccess(stationId);
+        allow list: if hasStationAccess(stationId);
+        allow create: if isValidId(stationId) && isValidId(pumpId) && hasStationAccess(stationId) && stationExists(stationId) && isValidPump(incoming());
+        allow update: if isValidId(stationId) && isValidId(pumpId) && hasStationAccess(stationId) && isValidPump(incoming()) && incoming().id == existing().id;
+        allow delete: if isValidId(stationId) && isValidId(pumpId) && hasStationAccess(stationId);
+      }
+
+      match /boosterPumps/{pumpId} {
+        allow get: if isValidId(stationId) && isValidId(pumpId) && hasStationAccess(stationId);
+        allow list: if hasStationAccess(stationId);
+        allow create: if isValidId(stationId) && isValidId(pumpId) && hasStationAccess(stationId) && stationExists(stationId) && isValidPump(incoming());
+        allow update: if isValidId(stationId) && isValidId(pumpId) && hasStationAccess(stationId) && isValidPump(incoming()) && incoming().id == existing().id;
+        allow delete: if isValidId(stationId) && isValidId(pumpId) && hasStationAccess(stationId);
+      }
+
+      // Chlorine Equipment
+      match /boosterInjectors/{injectorId} {
+        allow get: if isValidId(stationId) && isValidId(injectorId) && hasStationAccess(stationId);
+        allow list: if hasStationAccess(stationId);
+        allow create: if isValidId(stationId) && isValidId(injectorId) && hasStationAccess(stationId) && stationExists(stationId) && isValidChlorineInjector(incoming());
+        allow update: if isValidId(stationId) && isValidId(injectorId) && hasStationAccess(stationId) && isValidChlorineInjector(incoming()) && incoming().id == existing().id;
+        allow delete: if isValidId(stationId) && isValidId(injectorId) && hasStationAccess(stationId);
+      }
+
+      match /chlorineCylinders/{cylinderId} {
+        allow get: if isValidId(stationId) && isValidId(cylinderId) && hasStationAccess(stationId);
+        allow list: if hasStationAccess(stationId);
+        allow create: if isValidId(stationId) && isValidId(cylinderId) && hasStationAccess(stationId) && stationExists(stationId) && isValidChlorineCylinder(incoming());
+        allow update: if isValidId(stationId) && isValidId(cylinderId) && hasStationAccess(stationId) && isValidChlorineCylinder(incoming()) && incoming().id == existing().id;
+        allow delete: if isValidId(stationId) && isValidId(cylinderId) && hasStationAccess(stationId);
+      }
+
+      // Alum House Equipment & Tanks
+      match /alumDosingPumps/{pumpId} {
+        allow get: if isValidId(stationId) && isValidId(pumpId) && hasStationAccess(stationId);
+        allow list: if hasStationAccess(stationId);
+        allow create: if isValidId(stationId) && isValidId(pumpId) && hasStationAccess(stationId) && stationExists(stationId) && isValidAlumDoc(incoming());
+        allow update: if isValidId(stationId) && isValidId(pumpId) && hasStationAccess(stationId) && isValidAlumDoc(incoming()) && incoming().id == existing().id;
+        allow delete: if isValidId(stationId) && isValidId(pumpId) && hasStationAccess(stationId);
+      }
+
+      match /alumLiftingPumps/{pumpId} {
+        allow get: if isValidId(stationId) && isValidId(pumpId) && hasStationAccess(stationId);
+        allow list: if hasStationAccess(stationId);
+        allow create: if isValidId(stationId) && isValidId(pumpId) && hasStationAccess(stationId) && stationExists(stationId) && isValidAlumDoc(incoming());
+        allow update: if isValidId(stationId) && isValidId(pumpId) && hasStationAccess(stationId) && isValidAlumDoc(incoming()) && incoming().id == existing().id;
+        allow delete: if isValidId(stationId) && isValidId(pumpId) && hasStationAccess(stationId);
+      }
+
+      match /alumRawTanks/{tankId} {
+        allow get: if isValidId(stationId) && isValidId(tankId) && hasStationAccess(stationId);
+        allow list: if hasStationAccess(stationId);
+        allow create: if isValidId(stationId) && isValidId(tankId) && hasStationAccess(stationId) && stationExists(stationId) && isValidAlumDoc(incoming());
+        allow update: if isValidId(stationId) && isValidId(tankId) && hasStationAccess(stationId) && isValidAlumDoc(incoming()) && incoming().id == existing().id;
+        allow delete: if isValidId(stationId) && isValidId(tankId) && hasStationAccess(stationId);
+      }
+
+      match /alumSolutionTanks/{tankId} {
+        allow get: if isValidId(stationId) && isValidId(tankId) && hasStationAccess(stationId);
+        allow list: if hasStationAccess(stationId);
+        allow create: if isValidId(stationId) && isValidId(tankId) && hasStationAccess(stationId) && stationExists(stationId) && isValidAlumDoc(incoming());
+        allow update: if isValidId(stationId) && isValidId(tankId) && hasStationAccess(stationId) && isValidAlumDoc(incoming()) && incoming().id == existing().id;
+        allow delete: if isValidId(stationId) && isValidId(tankId) && hasStationAccess(stationId);
+      }
+
+      // Treatment Units (Filters & Clarifiers)
+      match /treatmentUnits/{unitId} {
+        allow get: if isValidId(stationId) && isValidId(unitId) && hasStationAccess(stationId);
+        allow list: if hasStationAccess(stationId);
+        allow create: if isValidId(stationId) && isValidId(unitId) && hasStationAccess(stationId) && stationExists(stationId) && isValidTreatmentUnit(incoming());
+        allow update: if isValidId(stationId) && isValidId(unitId) && hasStationAccess(stationId) && isValidTreatmentUnit(incoming()) && incoming().id == existing().id;
+        allow delete: if isValidId(stationId) && isValidId(unitId) && hasStationAccess(stationId);
+      }
+
+      // Operational Event Logs (Immutable Updates)
+      match /events/{eventId} {
+        allow get: if isValidId(stationId) && isValidId(eventId) && hasStationAccess(stationId);
+        allow list: if hasStationAccess(stationId);
+        allow create: if isValidId(stationId) && isValidId(eventId) && hasStationAccess(stationId) && stationExists(stationId) && isValidEvent(incoming());
+        allow update: if false;
+        allow delete: if isValidId(stationId) && isValidId(eventId) && hasStationAccess(stationId);
+      }
+
+      match /filteredEvents/{eventId} {
+        allow get: if isValidId(stationId) && isValidId(eventId) && hasStationAccess(stationId);
+        allow list: if hasStationAccess(stationId);
+        allow create: if isValidId(stationId) && isValidId(eventId) && hasStationAccess(stationId) && stationExists(stationId) && isValidEvent(incoming());
+        allow update: if false;
+        allow delete: if isValidId(stationId) && isValidId(eventId) && hasStationAccess(stationId);
+      }
+
+      match /washEvents/{eventId} {
+        allow get: if isValidId(stationId) && isValidId(eventId) && hasStationAccess(stationId);
+        allow list: if hasStationAccess(stationId);
+        allow create: if isValidId(stationId) && isValidId(eventId) && hasStationAccess(stationId) && stationExists(stationId) && isValidEvent(incoming());
+        allow update: if false;
+        allow delete: if isValidId(stationId) && isValidId(eventId) && hasStationAccess(stationId);
+      }
+
+      match /boosterEvents/{eventId} {
+        allow get: if isValidId(stationId) && isValidId(eventId) && hasStationAccess(stationId);
+        allow list: if hasStationAccess(stationId);
+        allow create: if isValidId(stationId) && isValidId(eventId) && hasStationAccess(stationId) && stationExists(stationId) && isValidEvent(incoming());
+        allow update: if false;
+        allow delete: if isValidId(stationId) && isValidId(eventId) && hasStationAccess(stationId);
+      }
+
+      match /alumEvents/{eventId} {
+        allow get: if isValidId(stationId) && isValidId(eventId) && hasStationAccess(stationId);
+        allow list: if hasStationAccess(stationId);
+        allow create: if isValidId(stationId) && isValidId(eventId) && hasStationAccess(stationId) && stationExists(stationId) && isValidEvent(incoming());
+        allow update: if false;
+        allow delete: if isValidId(stationId) && isValidId(eventId) && hasStationAccess(stationId);
+      }
+
+      // 24-Hour Daily Sheets
+      match /daily_sheets/{dateStr} {
+        allow get: if isValidId(stationId) && isValidId(dateStr) && hasStationAccess(stationId);
+        allow list: if hasStationAccess(stationId);
+        allow create: if isValidId(stationId) && isValidId(dateStr) && hasStationAccess(stationId) && stationExists(stationId) && isValidDailySheet(incoming());
+        allow update: if isValidId(stationId) && isValidId(dateStr) && hasStationAccess(stationId) && isValidDailySheet(incoming()) && incoming().dateStr == existing().dateStr;
+        allow delete: if isValidId(stationId) && isValidId(dateStr) && isAdmin();
+      }
+
+      match /filtered_daily_sheets/{dateStr} {
+        allow get: if isValidId(stationId) && isValidId(dateStr) && hasStationAccess(stationId);
+        allow list: if hasStationAccess(stationId);
+        allow create: if isValidId(stationId) && isValidId(dateStr) && hasStationAccess(stationId) && stationExists(stationId) && isValidDailySheet(incoming());
+        allow update: if isValidId(stationId) && isValidId(dateStr) && hasStationAccess(stationId) && isValidDailySheet(incoming()) && incoming().dateStr == existing().dateStr;
+        allow delete: if isValidId(stationId) && isValidId(dateStr) && isAdmin();
+      }
+
+      match /wash_daily_sheets/{dateStr} {
+        allow get: if isValidId(stationId) && isValidId(dateStr) && hasStationAccess(stationId);
+        allow list: if hasStationAccess(stationId);
+        allow create: if isValidId(stationId) && isValidId(dateStr) && hasStationAccess(stationId) && stationExists(stationId) && isValidDailySheet(incoming());
+        allow update: if isValidId(stationId) && isValidId(dateStr) && hasStationAccess(stationId) && isValidDailySheet(incoming()) && incoming().dateStr == existing().dateStr;
+        allow delete: if isValidId(stationId) && isValidId(dateStr) && isAdmin();
+      }
+
+      match /booster_daily_sheets/{dateStr} {
+        allow get: if isValidId(stationId) && isValidId(dateStr) && hasStationAccess(stationId);
+        allow list: if hasStationAccess(stationId);
+        allow create: if isValidId(stationId) && isValidId(dateStr) && hasStationAccess(stationId) && stationExists(stationId) && isValidDailySheet(incoming());
+        allow update: if isValidId(stationId) && isValidId(dateStr) && hasStationAccess(stationId) && isValidDailySheet(incoming()) && incoming().dateStr == existing().dateStr;
+        allow delete: if isValidId(stationId) && isValidId(dateStr) && isAdmin();
+      }
+
+      // Monthly Shifts Schedule
+      match /monthly_shifts/{yearMonth} {
+        allow get: if isValidId(stationId) && isValidId(yearMonth) && hasStationAccess(stationId);
+        allow list: if hasStationAccess(stationId);
+        allow create: if isValidId(stationId) && isValidId(yearMonth) && hasStationAccess(stationId) && stationExists(stationId) && isValidMonthlyShift(incoming());
+        allow update: if isValidId(stationId) && isValidId(yearMonth) && hasStationAccess(stationId) && isValidMonthlyShift(incoming()) && incoming().yearMonth == existing().yearMonth;
+        allow delete: if isValidId(stationId) && isValidId(yearMonth) && isAdmin();
+      }
+
+      // Activity Audit Logs (Immutable Updates, Admin-Only Delete)
+      match /activityLogs/{logId} {
+        allow get: if isValidId(stationId) && isValidId(logId) && hasStationAccess(stationId);
+        allow list: if hasStationAccess(stationId);
+        allow create: if isValidId(stationId) && isValidId(logId) && hasStationAccess(stationId) && stationExists(stationId) && isValidActivityLog(incoming()) && incoming().stationId == stationId;
+        allow update: if false;
+        allow delete: if isValidId(stationId) && isValidId(logId) && isAdmin();
+      }
     }
   }
 }
