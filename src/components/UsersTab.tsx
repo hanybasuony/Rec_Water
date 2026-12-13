@@ -615,7 +615,7 @@ export function UsersTab({
       )}
 
       {/* Printable Institutional Users Directory (No Passwords) */}
-      <div id="printableUsersReport" className="hidden print:block printable-report-sheet bg-white text-slate-900 p-2" dir="rtl">
+      <div id="printableUsersReport" className="hidden print:block printable-report-sheet bg-white text-slate-900 p-0" dir="rtl">
         <PrintReportHeader
           docCode="WOLS-USR-01"
           title="الدليل المؤسسي لحسابات المستخدمين والمناوبين"
@@ -626,65 +626,70 @@ export function UsersTab({
           classification="وثيقة أمن وحوكمة الحسابات"
         />
 
-        <div className="grid grid-cols-4 gap-2 text-center tabular-nums mb-4">
-          <div className="border border-slate-300 rounded p-2 bg-slate-50">
-            <span className="text-[10px] text-slate-600 font-bold block">إجمالي الحسابات المسجلة</span>
-            <span className="text-sm font-black text-sky-900">{users.length}</span>
+        <div className="border border-slate-800 divide-x divide-x-reverse divide-slate-800 grid grid-cols-4 print-grid-cols-4 text-center tabular-nums mb-4 bg-white">
+          <div className="p-2">
+            <span className="text-[9.5px] text-slate-600 font-bold block">إجمالي الحسابات المسجلة</span>
+            <span className="text-sm font-black text-slate-900">{users.length}</span>
           </div>
-          <div className="border border-slate-300 rounded p-2 bg-slate-50">
-            <span className="text-[10px] text-slate-600 font-bold block">حسابات الإدارة العليا</span>
-            <span className="text-sm font-black text-amber-800">{users.filter(u => u.role === 'admin').length}</span>
+          <div className="p-2">
+            <span className="text-[9.5px] text-slate-600 font-bold block">حسابات الإدارة العليا</span>
+            <span className="text-sm font-black text-slate-900">{users.filter(u => u.role === 'admin').length}</span>
           </div>
-          <div className="border border-slate-300 rounded p-2 bg-slate-50">
-            <span className="text-[10px] text-slate-600 font-bold block">حسابات مسؤولي الورديات</span>
-            <span className="text-sm font-black text-emerald-800">{users.filter(u => u.role !== 'admin').length}</span>
+          <div className="p-2">
+            <span className="text-[9.5px] text-slate-600 font-bold block">حسابات مسؤولي الورديات</span>
+            <span className="text-sm font-black text-slate-900">{users.filter(u => u.role !== 'admin').length}</span>
           </div>
-          <div className="border border-slate-300 rounded p-2 bg-slate-50">
-            <span className="text-[10px] text-slate-600 font-bold block">المحطات المشمولة بالنظام</span>
+          <div className="p-2">
+            <span className="text-[9.5px] text-slate-600 font-bold block">المحطات المشمولة بالنظام</span>
             <span className="text-sm font-black text-slate-900">{stations.length}</span>
           </div>
         </div>
 
-        <table className="w-full text-center border-collapse border border-slate-400 text-[10px] tabular-nums">
-          <thead className="bg-slate-100 font-black">
-            <tr>
-              <th className="p-1.5 border border-slate-400 w-8">#</th>
-              <th className="p-1.5 border border-slate-400 text-right">الاسم بالكامل</th>
-              <th className="p-1.5 border border-slate-400">اسم المستخدم</th>
-              <th className="p-1.5 border border-slate-400">المستوى الوظيفي</th>
-              <th className="p-1.5 border border-slate-400">المحطة المختصة</th>
-              <th className="p-1.5 border border-slate-400">نطاق الشاشات</th>
-              <th className="p-1.5 border border-slate-400">نطاق العمليات</th>
-              <th className="p-1.5 border border-slate-400">تاريخ الإنشاء</th>
-            </tr>
-          </thead>
-          <tbody>
-            {users.map((u, idx) => {
-              const uPerms = resolveUserPermissions(u);
-              const uCounts = countEnabledPermissions(uPerms);
-              const uStation =
-                u.role === 'admin'
-                  ? 'مدير عام المنطقة'
-                  : u.stationName || stations.find(s => s.id === (u.stationId || selectedStationId))?.name || 'المحطة الرئيسية';
-              return (
-                <tr key={`print-user-${u.id}`}>
-                  <td className="p-1.5 border border-slate-300 font-mono">{idx + 1}</td>
-                  <td className="p-1.5 border border-slate-300 text-right font-bold">{u.name}</td>
-                  <td className="p-1.5 border border-slate-300 font-mono" dir="ltr">{u.username}</td>
-                  <td className="p-1.5 border border-slate-300 font-bold">
-                    {u.role === 'admin' ? 'مدير النظام' : 'مسؤول وردية'}
-                  </td>
-                  <td className="p-1.5 border border-slate-300">{uStation}</td>
-                  <td className="p-1.5 border border-slate-300 font-mono">{uCounts.tabsEnabled} / {uCounts.tabsTotal}</td>
-                  <td className="p-1.5 border border-slate-300 font-mono">{uCounts.actionsEnabled} / {uCounts.actionsTotal}</td>
-                  <td className="p-1.5 border border-slate-300 font-mono">
-                    {u.createdAt ? new Date(u.createdAt).toLocaleDateString('ar-EG') : '—'}
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+        <div className="mb-4">
+          <h3 className="text-xs font-black text-slate-900 border-b-2 border-slate-900 pb-1 mb-2">
+            أولاً: بيان الحسابات المعتمدة وصلاحياتها ({users.length} حساب)
+          </h3>
+          <table className="w-full text-center border-collapse border border-slate-700 text-[10px] tabular-nums bg-white">
+            <thead>
+              <tr className="font-black text-slate-900 border-b-2 border-slate-900">
+                <th className="p-1.5 border border-slate-700 w-8">#</th>
+                <th className="p-1.5 border border-slate-700 text-right">الاسم بالكامل</th>
+                <th className="p-1.5 border border-slate-700">اسم المستخدم</th>
+                <th className="p-1.5 border border-slate-700">المستوى الوظيفي</th>
+                <th className="p-1.5 border border-slate-700">المحطة المختصة</th>
+                <th className="p-1.5 border border-slate-700">نطاق الشاشات</th>
+                <th className="p-1.5 border border-slate-700">نطاق العمليات</th>
+                <th className="p-1.5 border border-slate-700">تاريخ الإنشاء</th>
+              </tr>
+            </thead>
+            <tbody>
+              {users.map((u, idx) => {
+                const uPerms = resolveUserPermissions(u);
+                const uCounts = countEnabledPermissions(uPerms);
+                const uStation =
+                  u.role === 'admin'
+                    ? 'مدير عام المنطقة'
+                    : u.stationName || stations.find(s => s.id === (u.stationId || selectedStationId))?.name || 'المحطة الرئيسية';
+                return (
+                  <tr key={`print-user-${u.id}`}>
+                    <td className="p-1.5 border border-slate-600 font-mono">{idx + 1}</td>
+                    <td className="p-1.5 border border-slate-600 text-right font-bold">{u.name}</td>
+                    <td className="p-1.5 border border-slate-600 font-mono" dir="ltr">{u.username}</td>
+                    <td className="p-1.5 border border-slate-600 font-bold">
+                      {u.role === 'admin' ? 'مدير النظام' : 'مسؤول وردية'}
+                    </td>
+                    <td className="p-1.5 border border-slate-600">{uStation}</td>
+                    <td className="p-1.5 border border-slate-600 font-mono">{uCounts.tabsEnabled} / {uCounts.tabsTotal}</td>
+                    <td className="p-1.5 border border-slate-600 font-mono">{uCounts.actionsEnabled} / {uCounts.actionsTotal}</td>
+                    <td className="p-1.5 border border-slate-600 font-mono">
+                      {u.createdAt ? new Date(u.createdAt).toLocaleDateString('ar-EG') : '—'}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
 
         <PrintReportSignatures
           preparedBy={currentUser?.name}

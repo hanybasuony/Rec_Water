@@ -51,7 +51,7 @@ export function BrandMark({
   if (variant === 'print') {
     return (
       <div className="flex items-center gap-3">
-        <div className="w-14 h-14 rounded-full overflow-hidden bg-white border border-slate-400 p-0.5 flex items-center justify-center shrink-0">
+        <div className="w-14 h-14 rounded-full overflow-hidden bg-white border-[1.5px] border-slate-800 p-0.5 flex items-center justify-center shrink-0">
           <img
             src={effectiveLogo}
             alt="شعار الشركة"
@@ -60,7 +60,7 @@ export function BrandMark({
           />
         </div>
         <div className="text-right">
-          <p className="text-[10px] font-extrabold text-emerald-700 leading-tight">
+          <p className="text-[10px] font-extrabold text-slate-700 leading-tight">
             {subtitle || 'الشركة القابضة لمياه الشرب والصرف الصحي'}
           </p>
           <div className="flex flex-wrap items-center gap-2 mt-0.5">
@@ -73,7 +73,7 @@ export function BrandMark({
               <span className="wols-letter-l" style={{ color: '#1d4ed8' }}>L</span>
               <span className="wols-letter-s" style={{ color: '#d97706' }}>S</span>
             </span>
-            <span className="text-slate-400 font-bold text-xs" aria-hidden="true">·</span>
+            <span className="text-slate-400 font-bold text-xs" aria-hidden="true">|</span>
             <span className="text-sm font-black text-slate-900 leading-tight">
               نظام سجلات تشغيل محطات مياه الشرب
             </span>

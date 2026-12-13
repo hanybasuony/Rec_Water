@@ -578,34 +578,34 @@ export function AdminReportTab({
           classification="وثيقة رقابة إدارية عليا"
         />
 
-        <div className="grid grid-cols-5 gap-2 text-center tabular-nums mb-3">
-          <div className="border border-slate-300 rounded p-1.5 bg-slate-50">
-            <span className="text-[9px] text-slate-600 font-bold block">المحطات المشمولة</span>
-            <span className="text-xs font-black text-sky-900">
+        <div className="border border-slate-800 divide-x divide-x-reverse divide-slate-800 grid grid-cols-5 print-grid-cols-5 text-center tabular-nums mb-4 bg-white">
+          <div className="p-2">
+            <span className="text-[9px] text-slate-700 font-bold block">المحطات المشمولة</span>
+            <span className="text-xs font-black text-slate-900">
               {displayedDetails.length} / {stations.length}
             </span>
           </div>
-          <div className="border border-slate-300 rounded p-1.5 bg-slate-50">
-            <span className="text-[9px] text-slate-600 font-bold block">إجمالي المياه العكرة</span>
-            <span className="text-xs font-black text-cyan-800">
+          <div className="p-2">
+            <span className="text-[9px] text-slate-700 font-bold block">إجمالي المياه العكرة</span>
+            <span className="text-xs font-black text-slate-900">
               {totalRawWaterAllStations.toLocaleString('ar-EG')} م³
             </span>
           </div>
-          <div className="border border-slate-300 rounded p-1.5 bg-slate-50">
-            <span className="text-[9px] text-slate-600 font-bold block">إجمالي المياه المرشحة</span>
-            <span className="text-xs font-black text-emerald-800">
+          <div className="p-2">
+            <span className="text-[9px] text-slate-700 font-bold block">إجمالي المياه المرشحة</span>
+            <span className="text-xs font-black text-slate-900">
               {totalFilteredWaterAllStations.toLocaleString('ar-EG')} م³
             </span>
           </div>
-          <div className="border border-slate-300 rounded p-1.5 bg-slate-50">
-            <span className="text-[9px] text-slate-600 font-bold block">المضخات العاملة</span>
-            <span className="text-xs font-black text-amber-800">
+          <div className="p-2">
+            <span className="text-[9px] text-slate-700 font-bold block">المضخات العاملة</span>
+            <span className="text-xs font-black text-slate-900">
               {totalRunningPumpsAllStations} / {totalPumpsAllStations}
             </span>
           </div>
-          <div className="border border-slate-300 rounded p-1.5 bg-slate-50">
-            <span className="text-[9px] text-slate-600 font-bold block">أسطوانات الكلور / الشبة</span>
-            <span className="text-xs font-black text-purple-800">
+          <div className="p-2">
+            <span className="text-[9px] text-slate-700 font-bold block">أسطوانات الكلور / الشبة</span>
+            <span className="text-xs font-black text-slate-900">
               {totalChlorineCylindersAllStations} كلور · {totalActiveAlumPumpsAllStations} شبة
             </span>
           </div>
@@ -613,7 +613,7 @@ export function AdminReportTab({
       </div>
 
       {/* Main Aggregation Data Table (comparison) */}
-      <div className="bg-white border border-slate-200 rounded-xl shadow-2xs overflow-hidden print:border-black print:shadow-none print:bg-white print:text-black">
+      <div className="bg-white border border-slate-200 rounded-xl shadow-2xs overflow-hidden print:rounded-none print:border-slate-800 print:shadow-none print:bg-transparent print:text-slate-900">
         <div className="px-3.5 py-2.5 bg-slate-50 border-b border-slate-200 flex flex-col sm:flex-row gap-2 items-center justify-between print:hidden">
           <h3 className="text-xs font-extrabold text-slate-900 flex items-center gap-1.5">
             <Activity className="w-4 h-4 text-sky-700" />
@@ -708,7 +708,7 @@ export function AdminReportTab({
             <div className="hidden md:block print:block overflow-x-auto">
               <table className="w-full text-right border-collapse text-xs print:text-black">
                 <thead>
-                  <tr className="bg-slate-100 border-b border-slate-200 text-slate-700 font-extrabold print:bg-gray-100 print:text-black print:border-black">
+                  <tr className="bg-slate-100 border-b border-slate-200 text-slate-700 font-extrabold print:bg-transparent print:text-slate-900 print:border-b-2 print:border-slate-900">
                     <th className="py-2.5 px-3 w-40">المحطة</th>
                     <th className="py-2.5 px-3 text-center">المضخات العاملة</th>
                     <th className="py-2.5 px-3 text-center">المياه العكرة (م³)</th>
@@ -779,7 +779,7 @@ export function AdminReportTab({
                   ))}
 
                   {activeStationId === 'all' && (
-                    <tr className="bg-slate-100 font-extrabold border-t-2 border-slate-300 print:bg-gray-200 print:text-black print:border-black tabular-nums">
+                    <tr className="bg-slate-100 font-extrabold border-t-2 border-slate-300 print:bg-transparent print-total-row print:text-slate-900 print:border-t-2 print:border-slate-900 tabular-nums">
                       <td className="py-2.5 px-3 text-right text-xs text-slate-900 print:text-black">
                         الإجمالي العام لكافة المحطات:
                       </td>
@@ -941,21 +941,21 @@ export function AdminReportTab({
       )}
 
       {/* Diagnostic Summary & Corporate Signatures block for printing */}
-      <div className="hidden print:block printable-report-sheet text-slate-900 bg-white p-2 mt-4 font-sans text-right" dir="rtl">
+      <div className="hidden print:block printable-report-sheet text-slate-900 bg-white p-0 mt-4 font-sans text-right" dir="rtl">
         {displayedDetails.length > 0 && (
           <div className="mb-4 avoid-break">
-            <h3 className="text-xs font-black border-b border-slate-300 pb-1 mb-2">
+            <h3 className="text-xs font-black border-b-2 border-slate-900 pb-1 mb-2 text-slate-900">
               ثانياً: التقييم التشخيصي وكفاءة الترشيح وسلامة عنابر الكلور لكل موقع
             </h3>
-            <table className="w-full text-center border-collapse border border-slate-400 text-[10px] tabular-nums">
-              <thead className="bg-slate-100 font-black">
+            <table className="w-full text-center border-collapse border border-slate-700 text-[10px] tabular-nums bg-white">
+              <thead className="font-black">
                 <tr>
-                  <th className="p-1 border border-slate-400 text-right">المحطة</th>
-                  <th className="p-1 border border-slate-400">كفاءة الترشيح</th>
-                  <th className="p-1 border border-slate-400">فاقد الغسيل (م³)</th>
-                  <th className="p-1 border border-slate-400">السجل اليومي</th>
-                  <th className="p-1 border border-slate-400">استقرار الجهد</th>
-                  <th className="p-1 border border-slate-400">سلامة الكلور</th>
+                  <th className="p-1.5 border border-slate-700 text-right">المحطة</th>
+                  <th className="p-1.5 border border-slate-700">كفاءة الترشيح</th>
+                  <th className="p-1.5 border border-slate-700">فاقد الغسيل (م³)</th>
+                  <th className="p-1.5 border border-slate-700">السجل اليومي</th>
+                  <th className="p-1.5 border border-slate-700">استقرار الجهد</th>
+                  <th className="p-1.5 border border-slate-700">سلامة الكلور</th>
                 </tr>
               </thead>
               <tbody>

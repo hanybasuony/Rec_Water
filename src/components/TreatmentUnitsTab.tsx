@@ -2283,7 +2283,7 @@ export function TreatmentUnitsTab({ stationName, setErrorMessage, selectedStatio
       )}
 
       {/* Printable Treatment Units Institutional Report */}
-      <div id="printableTreatmentReport" className="hidden print:block printable-report-sheet bg-white text-slate-900 p-2" dir="rtl">
+      <div id="printableTreatmentReport" className="hidden print:block printable-report-sheet bg-white text-slate-900 p-0 text-right" dir="rtl">
         <PrintReportHeader
           docCode="WOLS-TRT-01"
           title="التقرير المؤسسي لكفاءة وحدات المعالجة (المرشحات والمروبات)"
@@ -2293,30 +2293,30 @@ export function TreatmentUnitsTab({ stationName, setErrorMessage, selectedStatio
           logoUrl={logoUrl}
         />
 
-        <div className="grid grid-cols-6 gap-2 text-center tabular-nums mb-4">
-          <div className="border border-slate-300 rounded p-2 bg-slate-50">
-            <span className="text-[9px] text-slate-600 font-bold block">رملية</span>
-            <span className="text-sm font-black text-sky-800">{totalSand}</span>
+        <div className="border border-slate-800 divide-x divide-x-reverse divide-slate-800 grid grid-cols-6 print-grid-cols-6 text-center tabular-nums mb-4 bg-white">
+          <div className="p-2">
+            <span className="text-[9px] text-slate-700 font-bold block">رملية</span>
+            <span className="text-sm font-black text-slate-900">{totalSand}</span>
           </div>
-          <div className="border border-slate-300 rounded p-2 bg-slate-50">
-            <span className="text-[9px] text-slate-600 font-bold block">زلطية</span>
-            <span className="text-sm font-black text-amber-800">{totalGravel}</span>
+          <div className="p-2">
+            <span className="text-[9px] text-slate-700 font-bold block">زلطية</span>
+            <span className="text-sm font-black text-slate-900">{totalGravel}</span>
           </div>
-          <div className="border border-slate-300 rounded p-2 bg-slate-50">
-            <span className="text-[9px] text-slate-600 font-bold block">مروبات</span>
-            <span className="text-sm font-black text-rose-800">{totalClarifiers}</span>
+          <div className="p-2">
+            <span className="text-[9px] text-slate-700 font-bold block">مروبات</span>
+            <span className="text-sm font-black text-slate-900">{totalClarifiers}</span>
           </div>
-          <div className="border border-slate-300 rounded p-2 bg-slate-50">
-            <span className="text-[9px] text-slate-600 font-bold block">نشطة (تشغيل)</span>
-            <span className="text-sm font-black text-emerald-700">{activeUnits}</span>
+          <div className="p-2">
+            <span className="text-[9px] text-slate-700 font-bold block">نشطة (تشغيل)</span>
+            <span className="text-sm font-black text-slate-900">{activeUnits}</span>
           </div>
-          <div className="border border-slate-300 rounded p-2 bg-slate-50">
-            <span className="text-[9px] text-slate-600 font-bold block">قيد الغسيل</span>
-            <span className="text-sm font-black text-sky-700">{backwashingUnits}</span>
+          <div className="p-2">
+            <span className="text-[9px] text-slate-700 font-bold block">قيد الغسيل</span>
+            <span className="text-sm font-black text-slate-900">{backwashingUnits}</span>
           </div>
-          <div className="border border-slate-300 rounded p-2 bg-slate-50">
-            <span className="text-[9px] text-slate-600 font-bold block">توقف / صيانة</span>
-            <span className="text-sm font-black text-red-700">{stoppedUnits}</span>
+          <div className="p-2">
+            <span className="text-[9px] text-slate-700 font-bold block">توقف / صيانة</span>
+            <span className="text-sm font-black text-slate-900">{stoppedUnits}</span>
           </div>
         </div>
 
@@ -2328,19 +2328,19 @@ export function TreatmentUnitsTab({ stationName, setErrorMessage, selectedStatio
           return (
             <div className="space-y-4 text-[10px]">
               <div>
-                <h3 className="text-xs font-black border-b border-slate-300 pb-1 mb-1.5">أولاً: المرشحات الرملية والزلطية ({filters.length})</h3>
-                <table className="w-full text-center border-collapse border border-slate-400 tabular-nums">
-                  <thead className="bg-slate-100 font-black">
+                <h3 className="text-xs font-black border-b-2 border-slate-900 pb-1 mb-1.5">أولاً: المرشحات الرملية والزلطية ({filters.length})</h3>
+                <table className="w-full text-center border-collapse border border-slate-700 tabular-nums bg-white">
+                  <thead className="font-black">
                     <tr>
-                      <th className="p-1 border border-slate-400">المرشح</th>
-                      <th className="p-1 border border-slate-400">النوع</th>
-                      <th className="p-1 border border-slate-400">الحالة</th>
-                      <th className="p-1 border border-slate-400">عكارة دخول (NTU)</th>
-                      <th className="p-1 border border-slate-400">عكارة خروج (NTU)</th>
-                      <th className="p-1 border border-slate-400">فقد الضغط (م)</th>
-                      <th className="p-1 border border-slate-400">معدل الترشيح (م/س)</th>
-                      <th className="p-1 border border-slate-400">مرات الغسيل</th>
-                      <th className="p-1 border border-slate-400">آخر غسيل</th>
+                      <th className="p-1.5 border border-slate-700 text-right">المرشح</th>
+                      <th className="p-1.5 border border-slate-700">النوع</th>
+                      <th className="p-1.5 border border-slate-700">الحالة</th>
+                      <th className="p-1.5 border border-slate-700">عكارة دخول (NTU)</th>
+                      <th className="p-1.5 border border-slate-700">عكارة خروج (NTU)</th>
+                      <th className="p-1.5 border border-slate-700">فقد الضغط (م)</th>
+                      <th className="p-1.5 border border-slate-700">معدل الترشيح (م/س)</th>
+                      <th className="p-1.5 border border-slate-700">مرات الغسيل</th>
+                      <th className="p-1.5 border border-slate-700">آخر غسيل</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -2352,38 +2352,38 @@ export function TreatmentUnitsTab({ stationName, setErrorMessage, selectedStatio
                       const lastWash = formatLastBackwashDateTime(u.lastBackwashTimestamp) || u.lastMaintenance || '—';
                       return (
                         <tr key={u.id}>
-                          <td className="p-1 border border-slate-300 font-bold">{u.name}</td>
-                          <td className="p-1 border border-slate-300">{u.type === 'sand_filter' ? 'مرشح رملي' : 'مرشح زلطي'}</td>
-                          <td className="p-1 border border-slate-300 font-bold">{statusAr(u.status)}</td>
-                          <td className="p-1 border border-slate-300 font-mono">{turbIn}</td>
-                          <td className="p-1 border border-slate-300 font-mono font-bold">{turbOut}</td>
-                          <td className="p-1 border border-slate-300 font-mono">{loss}</td>
-                          <td className="p-1 border border-slate-300 font-mono">{u.filtrationRate ?? '—'}</td>
-                          <td className="p-1 border border-slate-300 font-mono">{u.backwashCount ?? 0}</td>
-                          <td className="p-1 border border-slate-300 font-mono">{lastWash}</td>
+                          <td className="p-1 border border-slate-600 text-right font-bold">{u.name}</td>
+                          <td className="p-1 border border-slate-600">{u.type === 'sand_filter' ? 'مرشح رملي' : 'مرشح زلطي'}</td>
+                          <td className="p-1 border border-slate-600 font-bold">{statusAr(u.status)}</td>
+                          <td className="p-1 border border-slate-600 font-mono">{turbIn}</td>
+                          <td className="p-1 border border-slate-600 font-mono font-bold">{turbOut}</td>
+                          <td className="p-1 border border-slate-600 font-mono">{loss}</td>
+                          <td className="p-1 border border-slate-600 font-mono">{u.filtrationRate ?? '—'}</td>
+                          <td className="p-1 border border-slate-600 font-mono">{u.backwashCount ?? 0}</td>
+                          <td className="p-1 border border-slate-600 font-mono">{lastWash}</td>
                         </tr>
                       );
                     })}
                     {filters.length === 0 && (
-                      <tr><td colSpan={9} className="p-2 text-slate-500">لا توجد مرشحات مضافة</td></tr>
+                      <tr><td colSpan={9} className="p-2 text-slate-600">لا توجد مرشحات مضافة</td></tr>
                     )}
                   </tbody>
                 </table>
               </div>
 
               <div>
-                <h3 className="text-xs font-black border-b border-slate-300 pb-1 mb-1.5">ثانياً: المروبات وأحواض الترسيب ({clarifiers.length})</h3>
-                <table className="w-full text-center border-collapse border border-slate-400 tabular-nums">
-                  <thead className="bg-slate-100 font-black">
+                <h3 className="text-xs font-black border-b-2 border-slate-900 pb-1 mb-1.5">ثانياً: المروبات وأحواض الترسيب ({clarifiers.length})</h3>
+                <table className="w-full text-center border-collapse border border-slate-700 tabular-nums bg-white">
+                  <thead className="font-black">
                     <tr>
-                      <th className="p-1 border border-slate-400">المروب</th>
-                      <th className="p-1 border border-slate-400">الشكل / الحجم (م³)</th>
-                      <th className="p-1 border border-slate-400">الحالة</th>
-                      <th className="p-1 border border-slate-400">عكارة دخول/خروج (NTU)</th>
-                      <th className="p-1 border border-slate-400">جرعة الشبة (PPM)</th>
-                      <th className="p-1 border border-slate-400">سحب الروبة / التطهير</th>
-                      <th className="p-1 border border-slate-400">بدء / انتهاء التطهير</th>
-                      <th className="p-1 border border-slate-400">كمية الروبة (م³)</th>
+                      <th className="p-1.5 border border-slate-700 text-right">المروب</th>
+                      <th className="p-1.5 border border-slate-700">الشكل / الحجم (م³)</th>
+                      <th className="p-1.5 border border-slate-700">الحالة</th>
+                      <th className="p-1.5 border border-slate-700">عكارة دخول/خروج (NTU)</th>
+                      <th className="p-1.5 border border-slate-700">جرعة الشبة (PPM)</th>
+                      <th className="p-1.5 border border-slate-700">سحب الروبة / التطهير</th>
+                      <th className="p-1.5 border border-slate-700">بدء / انتهاء التطهير</th>
+                      <th className="p-1.5 border border-slate-700">كمية الروبة (م³)</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -2398,19 +2398,19 @@ export function TreatmentUnitsTab({ stationName, setErrorMessage, selectedStatio
                       const blowLabel = u.sludgeBlowdownStatus === 'open' ? 'مفتوح' : u.sludgeBlowdownStatus === 'scheduled' ? 'مجدول' : 'مغلق';
                       return (
                         <tr key={u.id}>
-                          <td className="p-1 border border-slate-300 font-bold">{u.name}</td>
-                          <td className="p-1 border border-slate-300 font-mono">{shape === 'rectangular' ? 'مستطيل' : 'دائري'} ({vol ?? '—'})</td>
-                          <td className="p-1 border border-slate-300 font-bold">{statusAr(u.status)}</td>
-                          <td className="p-1 border border-slate-300 font-mono">{turbIn} / {turbOut}</td>
-                          <td className="p-1 border border-slate-300 font-mono">{alum}</td>
-                          <td className="p-1 border border-slate-300">{blowLabel}</td>
-                          <td className="p-1 border border-slate-300 font-mono">{u.purgeStartTime || '—'} ← {u.purgeEndTime || '—'}</td>
-                          <td className="p-1 border border-slate-300 font-mono">{purge ? purge.calculatedVolume : (u.calculatedSludgeWet ?? '—')}</td>
+                          <td className="p-1 border border-slate-600 text-right font-bold">{u.name}</td>
+                          <td className="p-1 border border-slate-600 font-mono">{shape === 'rectangular' ? 'مستطيل' : 'دائري'} ({vol ?? '—'})</td>
+                          <td className="p-1 border border-slate-600 font-bold">{statusAr(u.status)}</td>
+                          <td className="p-1 border border-slate-600 font-mono">{turbIn} / {turbOut}</td>
+                          <td className="p-1 border border-slate-600 font-mono">{alum}</td>
+                          <td className="p-1 border border-slate-600">{blowLabel}</td>
+                          <td className="p-1 border border-slate-600 font-mono">{u.purgeStartTime || '—'} ← {u.purgeEndTime || '—'}</td>
+                          <td className="p-1 border border-slate-600 font-mono">{purge ? purge.calculatedVolume : (u.calculatedSludgeWet ?? '—')}</td>
                         </tr>
                       );
                     })}
                     {clarifiers.length === 0 && (
-                      <tr><td colSpan={8} className="p-2 text-slate-500">لا توجد مروبات مضافة</td></tr>
+                      <tr><td colSpan={8} className="p-2 text-slate-600">لا توجد مروبات مضافة</td></tr>
                     )}
                   </tbody>
                 </table>

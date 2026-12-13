@@ -695,7 +695,7 @@ export function BackupRestoreTab({
       )}
 
       {/* Printable Database Inventory & Backup Audit Report */}
-      <div id="printableBackupReport" className="hidden print:block printable-report-sheet bg-white text-slate-900 p-2" dir="rtl">
+      <div id="printableBackupReport" className="hidden print:block printable-report-sheet bg-white text-slate-900 p-0" dir="rtl">
         <PrintReportHeader
           docCode="WOLS-BKP-01"
           title="تقرير جرد قواعد البيانات وحالة النسخ الاحتياطي للمحطة"
@@ -706,62 +706,67 @@ export function BackupRestoreTab({
           classification="وثيقة أرشفة وسلامة البيانات"
         />
 
-        <div className="grid grid-cols-3 gap-2 text-center tabular-nums mb-4">
-          <div className="border border-slate-300 rounded p-2 bg-slate-50">
-            <span className="text-[10px] text-slate-600 font-bold block">عدد مجموعات البيانات</span>
-            <span className="text-sm font-black text-sky-900">{SUB_COLLECTIONS.length} مجموعة</span>
+        <div className="border border-slate-800 divide-x divide-x-reverse divide-slate-800 grid grid-cols-3 print-grid-cols-3 text-center tabular-nums mb-4 bg-white">
+          <div className="p-2">
+            <span className="text-[9.5px] text-slate-600 font-bold block">عدد مجموعات البيانات</span>
+            <span className="text-sm font-black text-slate-900">{SUB_COLLECTIONS.length} مجموعة</span>
           </div>
-          <div className="border border-slate-300 rounded p-2 bg-slate-50">
-            <span className="text-[10px] text-slate-600 font-bold block">إجمالي السجلات المرصودة</span>
-            <span className="text-sm font-black text-emerald-800">
+          <div className="p-2">
+            <span className="text-[9.5px] text-slate-600 font-bold block">إجمالي السجلات المرصودة</span>
+            <span className="text-sm font-black text-slate-900">
               {collectionCounts
                 ? (Object.values(collectionCounts) as number[]).reduce((acc, v) => acc + v, 0).toLocaleString('ar-EG')
                 : '—'}{' '}
               سجل
             </span>
           </div>
-          <div className="border border-slate-300 rounded p-2 bg-slate-50">
-            <span className="text-[10px] text-slate-600 font-bold block">إجمالي المحطات بالمنظومة</span>
+          <div className="p-2">
+            <span className="text-[9.5px] text-slate-600 font-bold block">إجمالي المحطات بالمنظومة</span>
             <span className="text-sm font-black text-slate-900">{stations.length} محطة</span>
           </div>
         </div>
 
-        <table className="w-full text-center border-collapse border border-slate-400 text-[10px] tabular-nums mb-4">
-          <thead className="bg-slate-100 font-black">
-            <tr>
-              <th className="p-1.5 border border-slate-400 w-10">#</th>
-              <th className="p-1.5 border border-slate-400 text-right">اسم المجموعة التشغيلية</th>
-              <th className="p-1.5 border border-slate-400">المعرف الفني</th>
-              <th className="p-1.5 border border-slate-400">عدد السجلات الفعلي</th>
-              <th className="p-1.5 border border-slate-400">حالة الأرشفة</th>
-            </tr>
-          </thead>
-          <tbody>
-            {SUB_COLLECTIONS.map((sub, idx) => {
-              const count = collectionCounts ? collectionCounts[sub.id] ?? 0 : null;
-              return (
-                <tr key={`bkp-row-${sub.id}`}>
-                  <td className="p-1 border border-slate-300 font-mono">{idx + 1}</td>
-                  <td className="p-1 border border-slate-300 text-right font-bold">{sub.name}</td>
-                  <td className="p-1 border border-slate-300 font-mono" dir="ltr">{sub.id}</td>
-                  <td className="p-1 border border-slate-300 font-mono font-bold">
-                    {count !== null ? count.toLocaleString('ar-EG') : '—'}
-                  </td>
-                  <td className="p-1 border border-slate-300">
-                    {count === null ? 'غير ممسوح' : count > 0 ? 'مفعلة وتحتوي بيانات' : 'فارغة حالياً'}
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+        <div className="mb-4">
+          <h3 className="text-xs font-black text-slate-900 border-b-2 border-slate-900 pb-1 mb-2">
+            أولاً: جرد المجموعات الفرعية والسجلات السحابية ({SUB_COLLECTIONS.length} مجموعة)
+          </h3>
+          <table className="w-full text-center border-collapse border border-slate-700 text-[10px] tabular-nums bg-white">
+            <thead>
+              <tr className="font-black text-slate-900 border-b-2 border-slate-900">
+                <th className="p-1.5 border border-slate-700 w-10">#</th>
+                <th className="p-1.5 border border-slate-700 text-right">اسم المجموعة التشغيلية</th>
+                <th className="p-1.5 border border-slate-700">المعرف الفني</th>
+                <th className="p-1.5 border border-slate-700">عدد السجلات الفعلي</th>
+                <th className="p-1.5 border border-slate-700">حالة الأرشفة</th>
+              </tr>
+            </thead>
+            <tbody>
+              {SUB_COLLECTIONS.map((sub, idx) => {
+                const count = collectionCounts ? collectionCounts[sub.id] ?? 0 : null;
+                return (
+                  <tr key={`bkp-row-${sub.id}`}>
+                    <td className="p-1 border border-slate-600 font-mono">{idx + 1}</td>
+                    <td className="p-1 border border-slate-600 text-right font-bold">{sub.name}</td>
+                    <td className="p-1 border border-slate-600 font-mono" dir="ltr">{sub.id}</td>
+                    <td className="p-1 border border-slate-600 font-mono font-bold">
+                      {count !== null ? count.toLocaleString('ar-EG') : '—'}
+                    </td>
+                    <td className="p-1 border border-slate-600">
+                      {count === null ? 'غير ممسوح' : count > 0 ? 'مفعلة وتحتوي بيانات' : 'فارغة حالياً'}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
 
         {backupPreview && (
-          <div className="border border-slate-400 rounded p-2.5 bg-slate-50 text-[10px] mb-4 avoid-break">
-            <h4 className="font-black text-xs mb-1">بيانات ملف النسخة الاحتياطية المحمل للفحص:</h4>
+          <div className="border border-slate-800 p-2.5 bg-white text-[10px] mb-4 avoid-break">
+            <h4 className="font-black text-xs text-slate-900 border-b border-slate-800 pb-1 mb-1">بيانات ملف النسخة الاحتياطية المحمل للفحص:</h4>
             <p>
-              تاريخ التصدير: <strong className="font-mono">{new Date(backupPreview.backupDate).toLocaleString('ar-EG')}</strong> ·
-              المُصدّر: <strong>{backupPreview.exportedBy || 'مجهول'}</strong> ·
+              تاريخ التصدير: <strong className="font-mono">{new Date(backupPreview.backupDate).toLocaleString('ar-EG')}</strong> |
+              المُصدّر: <strong>{backupPreview.exportedBy || 'مجهول'}</strong> |
               عدد المحطات بالملف: <strong className="font-mono">{backupPreview.stations?.length || 0}</strong>
             </p>
           </div>

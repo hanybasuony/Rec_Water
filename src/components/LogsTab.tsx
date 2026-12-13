@@ -426,7 +426,7 @@ export function LogsTab({
       )}
 
       {/* Printable Institutional Activity & Audit Log Report */}
-      <div id="printableLogsReport" className="hidden print:block printable-report-sheet bg-white text-slate-900 p-2" dir="rtl">
+      <div id="printableLogsReport" className="hidden print:block printable-report-sheet bg-white text-slate-900 p-0" dir="rtl">
         <PrintReportHeader
           docCode="WOLS-LOG-01"
           title="تقرير سجل النشاطات والمراقبة الرقمية للمحطة"
@@ -437,64 +437,69 @@ export function LogsTab({
           classification="وثيقة تدقيق ومراقبة تشغيلية"
         />
 
-        <div className="grid grid-cols-4 gap-2 text-center tabular-nums mb-3">
-          <div className="border border-slate-300 rounded p-2 bg-slate-50">
-            <span className="text-[10px] text-slate-600 font-bold block">السجلات المطابقة للطباعة</span>
-            <span className="text-sm font-black text-sky-900">{filteredLogs.length}</span>
+        <div className="border border-slate-800 divide-x divide-x-reverse divide-slate-800 grid grid-cols-4 print-grid-cols-4 text-center tabular-nums mb-4 bg-white">
+          <div className="p-2">
+            <span className="text-[9.5px] text-slate-600 font-bold block">السجلات المطابقة للطباعة</span>
+            <span className="text-sm font-black text-slate-900">{filteredLogs.length}</span>
           </div>
-          <div className="border border-slate-300 rounded p-2 bg-slate-50">
-            <span className="text-[10px] text-slate-600 font-bold block">عمليات التعديل والتحديث</span>
-            <span className="text-sm font-black text-amber-800">{totalEdits}</span>
+          <div className="p-2">
+            <span className="text-[9.5px] text-slate-600 font-bold block">عمليات التعديل والتحديث</span>
+            <span className="text-sm font-black text-slate-900">{totalEdits}</span>
           </div>
-          <div className="border border-slate-300 rounded p-2 bg-slate-50">
-            <span className="text-[10px] text-slate-600 font-bold block">تسجيلات الدخول</span>
-            <span className="text-sm font-black text-emerald-800">{totalLogins}</span>
+          <div className="p-2">
+            <span className="text-[9.5px] text-slate-600 font-bold block">تسجيلات الدخول</span>
+            <span className="text-sm font-black text-slate-900">{totalLogins}</span>
           </div>
-          <div className="border border-slate-300 rounded p-2 bg-slate-50">
-            <span className="text-[10px] text-slate-600 font-bold block">عمليات الحذف المسجلة</span>
-            <span className="text-sm font-black text-rose-800">{totalDeletions}</span>
+          <div className="p-2">
+            <span className="text-[9.5px] text-slate-600 font-bold block">عمليات الحذف المسجلة</span>
+            <span className="text-sm font-black text-slate-900">{totalDeletions}</span>
           </div>
         </div>
 
-        <table className="w-full text-right border-collapse border border-slate-400 text-[9.5px] tabular-nums">
-          <thead className="bg-slate-100 font-black">
-            <tr>
-              <th className="p-1.5 border border-slate-400 text-center w-8">#</th>
-              <th className="p-1.5 border border-slate-400 text-center w-16">الإجراء</th>
-              <th className="p-1.5 border border-slate-400 w-28">المستخدم</th>
-              <th className="p-1.5 border border-slate-400 text-center w-16">المستوى</th>
-              <th className="p-1.5 border border-slate-400 w-28">التبويب المستهدف</th>
-              <th className="p-1.5 border border-slate-400">تفاصيل العملية والحدث</th>
-              <th className="p-1.5 border border-slate-400 text-center w-28">التاريخ والوقت</th>
-            </tr>
-          </thead>
-          <tbody>
-            {filteredLogs.length === 0 ? (
-              <tr>
-                <td colSpan={7} className="p-3 text-center text-slate-500">لا توجد سجلات مطابقة لمعايير التصفية الحالية.</td>
+        <div className="mb-4">
+          <h3 className="text-xs font-black text-slate-900 border-b-2 border-slate-900 pb-1 mb-2">
+            أولاً: سجل الأحداث والعمليات الرقمية ({filteredLogs.length} سجل)
+          </h3>
+          <table className="w-full text-right border-collapse border border-slate-700 text-[9.5px] tabular-nums bg-white">
+            <thead>
+              <tr className="font-black text-slate-900 border-b-2 border-slate-900">
+                <th className="p-1.5 border border-slate-700 text-center w-8">#</th>
+                <th className="p-1.5 border border-slate-700 text-center w-16">الإجراء</th>
+                <th className="p-1.5 border border-slate-700 w-28">المستخدم</th>
+                <th className="p-1.5 border border-slate-700 text-center w-16">المستوى</th>
+                <th className="p-1.5 border border-slate-700 w-28">التبويب المستهدف</th>
+                <th className="p-1.5 border border-slate-700">تفاصيل العملية والحدث</th>
+                <th className="p-1.5 border border-slate-700 text-center w-28">التاريخ والوقت</th>
               </tr>
-            ) : (
-              filteredLogs.slice(0, 150).map((log, idx) => (
-                <tr key={`print-log-${log.id}`}>
-                  <td className="p-1 border border-slate-300 text-center font-mono">{idx + 1}</td>
-                  <td className="p-1 border border-slate-300 text-center font-bold">{log.action}</td>
-                  <td className="p-1 border border-slate-300 font-bold">{log.name}</td>
-                  <td className="p-1 border border-slate-300 text-center">{log.role === 'admin' ? 'مدير' : 'مناوب'}</td>
-                  <td className="p-1 border border-slate-300 font-semibold">{log.target}</td>
-                  <td className="p-1 border border-slate-300">{log.details}</td>
-                  <td className="p-1 border border-slate-300 text-center font-mono">
-                    {new Date(log.timestamp).toLocaleString('ar-EG', {
-                      month: '2-digit',
-                      day: '2-digit',
-                      hour: '2-digit',
-                      minute: '2-digit',
-                    })}
-                  </td>
+            </thead>
+            <tbody>
+              {filteredLogs.length === 0 ? (
+                <tr>
+                  <td colSpan={7} className="p-3 text-center text-slate-600 border border-slate-600">لا توجد سجلات مطابقة لمعايير التصفية الحالية.</td>
                 </tr>
-              ))
-            )}
-          </tbody>
-        </table>
+              ) : (
+                filteredLogs.slice(0, 150).map((log, idx) => (
+                  <tr key={`print-log-${log.id}`}>
+                    <td className="p-1 border border-slate-600 text-center font-mono">{idx + 1}</td>
+                    <td className="p-1 border border-slate-600 text-center font-bold">{log.action}</td>
+                    <td className="p-1 border border-slate-600 font-bold">{log.name}</td>
+                    <td className="p-1 border border-slate-600 text-center">{log.role === 'admin' ? 'مدير' : 'مناوب'}</td>
+                    <td className="p-1 border border-slate-600 font-semibold">{log.target}</td>
+                    <td className="p-1 border border-slate-600">{log.details}</td>
+                    <td className="p-1 border border-slate-600 text-center font-mono">
+                      {new Date(log.timestamp).toLocaleString('ar-EG', {
+                        month: '2-digit',
+                        day: '2-digit',
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      })}
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
 
         <PrintReportSignatures
           preparedBy={currentUser.name}

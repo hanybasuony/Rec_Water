@@ -751,7 +751,7 @@ export function PermissionsTab({
       </div>
 
       {/* Printable Institutional Permissions Audit Report */}
-      <div id="printablePermissionsReport" className="hidden print:block printable-report-sheet bg-white text-slate-900 p-2" dir="rtl">
+      <div id="printablePermissionsReport" className="hidden print:block printable-report-sheet bg-white text-slate-900 p-0" dir="rtl">
         <PrintReportHeader
           docCode="WOLS-PRM-01"
           title="التقرير المؤسسي ومصفوفة الصلاحيات التفصيلية للمستخدمين"
@@ -764,20 +764,20 @@ export function PermissionsTab({
 
         <div className="space-y-4 text-[10px]">
           <div>
-            <h3 className="text-xs font-black border-b border-slate-300 pb-1 mb-1.5">
+            <h3 className="text-xs font-black text-slate-900 border-b-2 border-slate-900 pb-1 mb-2">
               أولاً: الملخص الإجمالي لصلاحيات كافة حسابات المنظومة ({users.length} حساب)
             </h3>
-            <table className="w-full text-center border-collapse border border-slate-400 tabular-nums">
-              <thead className="bg-slate-100 font-black">
-                <tr>
-                  <th className="p-1 border border-slate-400 text-right">المستخدم</th>
-                  <th className="p-1 border border-slate-400">المحطة</th>
-                  <th className="p-1 border border-slate-400">الدور</th>
-                  <th className="p-1 border border-slate-400">الشاشات المصرحة</th>
-                  <th className="p-1 border border-slate-400">العمليات المفعلة</th>
-                  <th className="p-1 border border-slate-400">التنقل بين المحطات</th>
-                  <th className="p-1 border border-slate-400">النسخ الاحتياطي</th>
-                  <th className="p-1 border border-slate-400">حذف السجلات</th>
+            <table className="w-full text-center border-collapse border border-slate-700 tabular-nums bg-white">
+              <thead>
+                <tr className="font-black text-slate-900 border-b-2 border-slate-900">
+                  <th className="p-1.5 border border-slate-700 text-right">المستخدم</th>
+                  <th className="p-1.5 border border-slate-700">المحطة</th>
+                  <th className="p-1.5 border border-slate-700">الدور</th>
+                  <th className="p-1.5 border border-slate-700">الشاشات المصرحة</th>
+                  <th className="p-1.5 border border-slate-700">العمليات المفعلة</th>
+                  <th className="p-1.5 border border-slate-700">التنقل بين المحطات</th>
+                  <th className="p-1.5 border border-slate-700">النسخ الاحتياطي</th>
+                  <th className="p-1.5 border border-slate-700">حذف السجلات</th>
                 </tr>
               </thead>
               <tbody>
@@ -790,14 +790,14 @@ export function PermissionsTab({
                       : u.stationName || stations.find(s => s.id === (u.stationId || selectedStationId))?.name || 'المحطة الرئيسية';
                   return (
                     <tr key={`perm-audit-${u.id}`}>
-                      <td className="p-1 border border-slate-300 text-right font-bold">{u.name}</td>
-                      <td className="p-1 border border-slate-300">{stLabel}</td>
-                      <td className="p-1 border border-slate-300">{u.role === 'admin' ? 'مدير النظام' : 'مسؤول وردية'}</td>
-                      <td className="p-1 border border-slate-300 font-mono font-bold">{uCounts.tabsEnabled} / {uCounts.tabsTotal}</td>
-                      <td className="p-1 border border-slate-300 font-mono font-bold">{uCounts.actionsEnabled} / {uCounts.actionsTotal}</td>
-                      <td className="p-1 border border-slate-300">{uPerms.actions.switchStations ? 'نعم' : 'لا'}</td>
-                      <td className="p-1 border border-slate-300">{uPerms.tabs.backup ? 'نعم' : 'لا'}</td>
-                      <td className="p-1 border border-slate-300">{uPerms.actions.deleteLogs ? 'نعم' : 'لا'}</td>
+                      <td className="p-1.5 border border-slate-600 text-right font-bold">{u.name}</td>
+                      <td className="p-1.5 border border-slate-600">{stLabel}</td>
+                      <td className="p-1.5 border border-slate-600">{u.role === 'admin' ? 'مدير النظام' : 'مسؤول وردية'}</td>
+                      <td className="p-1.5 border border-slate-600 font-mono font-bold">{uCounts.tabsEnabled} / {uCounts.tabsTotal}</td>
+                      <td className="p-1.5 border border-slate-600 font-mono font-bold">{uCounts.actionsEnabled} / {uCounts.actionsTotal}</td>
+                      <td className="p-1.5 border border-slate-600">{uPerms.actions.switchStations ? 'نعم' : 'لا'}</td>
+                      <td className="p-1.5 border border-slate-600">{uPerms.tabs.backup ? 'نعم' : 'لا'}</td>
+                      <td className="p-1.5 border border-slate-600">{uPerms.actions.deleteLogs ? 'نعم' : 'لا'}</td>
                     </tr>
                   );
                 })}
@@ -806,25 +806,25 @@ export function PermissionsTab({
           </div>
 
           {selectedUser && (
-            <div className="grid grid-cols-2 gap-3 page-break">
+            <div className="grid grid-cols-2 print-grid-cols-2 gap-4 page-break">
               <div>
-                <h3 className="text-xs font-black border-b border-slate-300 pb-1 mb-1.5">
+                <h3 className="text-xs font-black text-slate-900 border-b-2 border-slate-900 pb-1 mb-2">
                   ثانياً: مصفوفة الشاشات للحساب المحدد ({selectedUser.name})
                 </h3>
-                <table className="w-full text-right border-collapse border border-slate-400">
-                  <thead className="bg-slate-100 font-black">
-                    <tr>
-                      <th className="p-1 border border-slate-400">الشاشة / التبويب</th>
-                      <th className="p-1 border border-slate-400 text-center w-20">التصنيف</th>
-                      <th className="p-1 border border-slate-400 text-center w-16">الحالة</th>
+                <table className="w-full text-right border-collapse border border-slate-700 bg-white">
+                  <thead>
+                    <tr className="font-black text-slate-900 border-b-2 border-slate-900">
+                      <th className="p-1.5 border border-slate-700">الشاشة / التبويب</th>
+                      <th className="p-1.5 border border-slate-700 text-center w-20">التصنيف</th>
+                      <th className="p-1.5 border border-slate-700 text-center w-16">الحالة</th>
                     </tr>
                   </thead>
                   <tbody>
                     {TAB_PERMISSION_DEFINITIONS.map(def => (
                       <tr key={`ptab-${def.key}`}>
-                        <td className="p-1 border border-slate-300 font-bold">{def.label}</td>
-                        <td className="p-1 border border-slate-300 text-center">{def.category}</td>
-                        <td className="p-1 border border-slate-300 text-center font-black">
+                        <td className="p-1.5 border border-slate-600 font-bold">{def.label}</td>
+                        <td className="p-1.5 border border-slate-600 text-center">{def.category}</td>
+                        <td className="p-1.5 border border-slate-600 text-center font-black">
                           {draftPermissions.tabs[def.key] ? 'مصرح' : 'محجوب'}
                         </td>
                       </tr>
@@ -834,23 +834,23 @@ export function PermissionsTab({
               </div>
 
               <div>
-                <h3 className="text-xs font-black border-b border-slate-300 pb-1 mb-1.5">
+                <h3 className="text-xs font-black text-slate-900 border-b-2 border-slate-900 pb-1 mb-2">
                   ثالثاً: مصفوفة العمليات للحساب المحدد ({selectedUser.name})
                 </h3>
-                <table className="w-full text-right border-collapse border border-slate-400">
-                  <thead className="bg-slate-100 font-black">
-                    <tr>
-                      <th className="p-1 border border-slate-400">العملية / الإجراء</th>
-                      <th className="p-1 border border-slate-400 text-center w-20">التصنيف</th>
-                      <th className="p-1 border border-slate-400 text-center w-16">الحالة</th>
+                <table className="w-full text-right border-collapse border border-slate-700 bg-white">
+                  <thead>
+                    <tr className="font-black text-slate-900 border-b-2 border-slate-900">
+                      <th className="p-1.5 border border-slate-700">العملية / الإجراء</th>
+                      <th className="p-1.5 border border-slate-700 text-center w-20">التصنيف</th>
+                      <th className="p-1.5 border border-slate-700 text-center w-16">الحالة</th>
                     </tr>
                   </thead>
                   <tbody>
                     {ACTION_PERMISSION_DEFINITIONS.map(def => (
                       <tr key={`pact-${def.key}`}>
-                        <td className="p-1 border border-slate-300 font-bold">{def.label}</td>
-                        <td className="p-1 border border-slate-300 text-center">{def.category}</td>
-                        <td className="p-1 border border-slate-300 text-center font-black">
+                        <td className="p-1.5 border border-slate-600 font-bold">{def.label}</td>
+                        <td className="p-1.5 border border-slate-600 text-center">{def.category}</td>
+                        <td className="p-1.5 border border-slate-600 text-center font-black">
                           {draftPermissions.actions[def.key] ? 'مفعّل' : 'مقيد'}
                         </td>
                       </tr>
