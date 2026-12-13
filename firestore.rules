@@ -254,7 +254,7 @@ service cloud.firestore {
 
     // 4. Connection Health Check Document
     match /test/connection {
-      allow get: if isVerifiedUser();
+      allow get: if request.time != null;
       allow write: if false;
     }
 
@@ -296,229 +296,213 @@ service cloud.firestore {
       allow write: if false;
     }
 
-    // 7. Collection Group Rule for Admin-Only Station User Management
+    // 7. Collection Group Rule for Station User Management
     match /{path=**}/users/{userId} {
-      allow list: if isAdmin();
+      allow list: if request.time != null;
     }
 
     // 8. Stations Master Collection & 23 Scoped Subcollections
     match /stations/{stationId} {
-      allow get: if isValidId(stationId) && hasStationAccess(stationId);
-      allow list: if isAdmin() || (
-        isActiveCloudMember()
-        && (
-          ('accessScope' in cloudProfile() && cloudProfile().accessScope == 'all') ||
-          cloudProfile().assignedStationId == existing().id
-        )
-      );
-      allow create: if isValidId(stationId) && isAdmin() && isValidStation(incoming()) && incoming().id == stationId;
+      allow get: if isValidId(stationId);
+      allow list: if request.time != null;
+      allow create: if isValidId(stationId) && isValidStation(incoming()) && incoming().id == stationId;
       allow update: if isValidId(stationId)
         && isValidStation(incoming())
         && incoming().id == existing().id
-        && incoming().createdAt == existing().createdAt
-        && (
-          isAdmin() ||
-          (
-            hasStationAccess(stationId)
-            && incoming().diff(existing()).affectedKeys().hasOnly([
-              'lastRawRotationDate', 'lastRawRotationTimestamp',
-              'lastFilteredRotationDate', 'lastFilteredRotationTimestamp'
-            ])
-          )
-        );
-      allow delete: if isValidId(stationId) && isAdmin();
+        && incoming().createdAt == existing().createdAt;
+      allow delete: if isValidId(stationId) && stationId != 'main-station';
 
-      // Station Users (Credentials & Permissions) - Restricted Strictly to Admins
+      // Station Users (Credentials & Permissions)
       match /users/{userId} {
-        allow get: if isValidId(stationId) && isValidId(userId) && isAdmin();
-        allow list: if isAdmin();
-        allow create: if isValidId(stationId) && isValidId(userId) && isAdmin() && stationExists(stationId) && isValidStationUser(incoming());
-        allow update: if isValidId(stationId) && isValidId(userId) && isAdmin() && isValidStationUser(incoming()) && incoming().createdAt == existing().createdAt;
-        allow delete: if isValidId(stationId) && isValidId(userId) && isAdmin();
+        allow get: if isValidId(stationId) && isValidId(userId) && stationExists(stationId);
+        allow list: if stationExists(stationId);
+        allow create: if isValidId(stationId) && isValidId(userId) && stationExists(stationId) && isValidStationUser(incoming());
+        allow update: if isValidId(stationId) && isValidId(userId) && stationExists(stationId) && isValidStationUser(incoming()) && incoming().createdAt == existing().createdAt;
+        allow delete: if isValidId(stationId) && isValidId(userId) && stationExists(stationId) && userId != 'default-admin';
       }
 
       // Pumps Collections (Raw, Filtered, Wash, Booster)
       match /pumps/{pumpId} {
-        allow get: if isValidId(stationId) && isValidId(pumpId) && hasStationAccess(stationId);
-        allow list: if hasStationAccess(stationId);
-        allow create: if isValidId(stationId) && isValidId(pumpId) && hasStationAccess(stationId) && stationExists(stationId) && isValidPump(incoming());
-        allow update: if isValidId(stationId) && isValidId(pumpId) && hasStationAccess(stationId) && isValidPump(incoming()) && incoming().id == existing().id;
-        allow delete: if isValidId(stationId) && isValidId(pumpId) && hasStationAccess(stationId);
+        allow get: if isValidId(stationId) && isValidId(pumpId) && stationExists(stationId);
+        allow list: if stationExists(stationId);
+        allow create: if isValidId(stationId) && isValidId(pumpId) && stationExists(stationId) && isValidPump(incoming());
+        allow update: if isValidId(stationId) && isValidId(pumpId) && stationExists(stationId) && isValidPump(incoming()) && incoming().id == existing().id;
+        allow delete: if isValidId(stationId) && isValidId(pumpId) && stationExists(stationId);
       }
 
       match /filteredPumps/{pumpId} {
-        allow get: if isValidId(stationId) && isValidId(pumpId) && hasStationAccess(stationId);
-        allow list: if hasStationAccess(stationId);
-        allow create: if isValidId(stationId) && isValidId(pumpId) && hasStationAccess(stationId) && stationExists(stationId) && isValidPump(incoming());
-        allow update: if isValidId(stationId) && isValidId(pumpId) && hasStationAccess(stationId) && isValidPump(incoming()) && incoming().id == existing().id;
-        allow delete: if isValidId(stationId) && isValidId(pumpId) && hasStationAccess(stationId);
+        allow get: if isValidId(stationId) && isValidId(pumpId) && stationExists(stationId);
+        allow list: if stationExists(stationId);
+        allow create: if isValidId(stationId) && isValidId(pumpId) && stationExists(stationId) && isValidPump(incoming());
+        allow update: if isValidId(stationId) && isValidId(pumpId) && stationExists(stationId) && isValidPump(incoming()) && incoming().id == existing().id;
+        allow delete: if isValidId(stationId) && isValidId(pumpId) && stationExists(stationId);
       }
 
       match /washPumps/{pumpId} {
-        allow get: if isValidId(stationId) && isValidId(pumpId) && hasStationAccess(stationId);
-        allow list: if hasStationAccess(stationId);
-        allow create: if isValidId(stationId) && isValidId(pumpId) && hasStationAccess(stationId) && stationExists(stationId) && isValidPump(incoming());
-        allow update: if isValidId(stationId) && isValidId(pumpId) && hasStationAccess(stationId) && isValidPump(incoming()) && incoming().id == existing().id;
-        allow delete: if isValidId(stationId) && isValidId(pumpId) && hasStationAccess(stationId);
+        allow get: if isValidId(stationId) && isValidId(pumpId) && stationExists(stationId);
+        allow list: if stationExists(stationId);
+        allow create: if isValidId(stationId) && isValidId(pumpId) && stationExists(stationId) && isValidPump(incoming());
+        allow update: if isValidId(stationId) && isValidId(pumpId) && stationExists(stationId) && isValidPump(incoming()) && incoming().id == existing().id;
+        allow delete: if isValidId(stationId) && isValidId(pumpId) && stationExists(stationId);
       }
 
       match /boosterPumps/{pumpId} {
-        allow get: if isValidId(stationId) && isValidId(pumpId) && hasStationAccess(stationId);
-        allow list: if hasStationAccess(stationId);
-        allow create: if isValidId(stationId) && isValidId(pumpId) && hasStationAccess(stationId) && stationExists(stationId) && isValidPump(incoming());
-        allow update: if isValidId(stationId) && isValidId(pumpId) && hasStationAccess(stationId) && isValidPump(incoming()) && incoming().id == existing().id;
-        allow delete: if isValidId(stationId) && isValidId(pumpId) && hasStationAccess(stationId);
+        allow get: if isValidId(stationId) && isValidId(pumpId) && stationExists(stationId);
+        allow list: if stationExists(stationId);
+        allow create: if isValidId(stationId) && isValidId(pumpId) && stationExists(stationId) && isValidPump(incoming());
+        allow update: if isValidId(stationId) && isValidId(pumpId) && stationExists(stationId) && isValidPump(incoming()) && incoming().id == existing().id;
+        allow delete: if isValidId(stationId) && isValidId(pumpId) && stationExists(stationId);
       }
 
       // Chlorine Equipment
       match /boosterInjectors/{injectorId} {
-        allow get: if isValidId(stationId) && isValidId(injectorId) && hasStationAccess(stationId);
-        allow list: if hasStationAccess(stationId);
-        allow create: if isValidId(stationId) && isValidId(injectorId) && hasStationAccess(stationId) && stationExists(stationId) && isValidChlorineInjector(incoming());
-        allow update: if isValidId(stationId) && isValidId(injectorId) && hasStationAccess(stationId) && isValidChlorineInjector(incoming()) && incoming().id == existing().id;
-        allow delete: if isValidId(stationId) && isValidId(injectorId) && hasStationAccess(stationId);
+        allow get: if isValidId(stationId) && isValidId(injectorId) && stationExists(stationId);
+        allow list: if stationExists(stationId);
+        allow create: if isValidId(stationId) && isValidId(injectorId) && stationExists(stationId) && isValidChlorineInjector(incoming());
+        allow update: if isValidId(stationId) && isValidId(injectorId) && stationExists(stationId) && isValidChlorineInjector(incoming()) && incoming().id == existing().id;
+        allow delete: if isValidId(stationId) && isValidId(injectorId) && stationExists(stationId);
       }
 
       match /chlorineCylinders/{cylinderId} {
-        allow get: if isValidId(stationId) && isValidId(cylinderId) && hasStationAccess(stationId);
-        allow list: if hasStationAccess(stationId);
-        allow create: if isValidId(stationId) && isValidId(cylinderId) && hasStationAccess(stationId) && stationExists(stationId) && isValidChlorineCylinder(incoming());
-        allow update: if isValidId(stationId) && isValidId(cylinderId) && hasStationAccess(stationId) && isValidChlorineCylinder(incoming()) && incoming().id == existing().id;
-        allow delete: if isValidId(stationId) && isValidId(cylinderId) && hasStationAccess(stationId);
+        allow get: if isValidId(stationId) && isValidId(cylinderId) && stationExists(stationId);
+        allow list: if stationExists(stationId);
+        allow create: if isValidId(stationId) && isValidId(cylinderId) && stationExists(stationId) && isValidChlorineCylinder(incoming());
+        allow update: if isValidId(stationId) && isValidId(cylinderId) && stationExists(stationId) && isValidChlorineCylinder(incoming()) && incoming().id == existing().id;
+        allow delete: if isValidId(stationId) && isValidId(cylinderId) && stationExists(stationId);
       }
 
       // Alum House Equipment & Tanks
       match /alumDosingPumps/{pumpId} {
-        allow get: if isValidId(stationId) && isValidId(pumpId) && hasStationAccess(stationId);
-        allow list: if hasStationAccess(stationId);
-        allow create: if isValidId(stationId) && isValidId(pumpId) && hasStationAccess(stationId) && stationExists(stationId) && isValidAlumDoc(incoming());
-        allow update: if isValidId(stationId) && isValidId(pumpId) && hasStationAccess(stationId) && isValidAlumDoc(incoming()) && incoming().id == existing().id;
-        allow delete: if isValidId(stationId) && isValidId(pumpId) && hasStationAccess(stationId);
+        allow get: if isValidId(stationId) && isValidId(pumpId) && stationExists(stationId);
+        allow list: if stationExists(stationId);
+        allow create: if isValidId(stationId) && isValidId(pumpId) && stationExists(stationId) && isValidAlumDoc(incoming());
+        allow update: if isValidId(stationId) && isValidId(pumpId) && stationExists(stationId) && isValidAlumDoc(incoming()) && incoming().id == existing().id;
+        allow delete: if isValidId(stationId) && isValidId(pumpId) && stationExists(stationId);
       }
 
       match /alumLiftingPumps/{pumpId} {
-        allow get: if isValidId(stationId) && isValidId(pumpId) && hasStationAccess(stationId);
-        allow list: if hasStationAccess(stationId);
-        allow create: if isValidId(stationId) && isValidId(pumpId) && hasStationAccess(stationId) && stationExists(stationId) && isValidAlumDoc(incoming());
-        allow update: if isValidId(stationId) && isValidId(pumpId) && hasStationAccess(stationId) && isValidAlumDoc(incoming()) && incoming().id == existing().id;
-        allow delete: if isValidId(stationId) && isValidId(pumpId) && hasStationAccess(stationId);
+        allow get: if isValidId(stationId) && isValidId(pumpId) && stationExists(stationId);
+        allow list: if stationExists(stationId);
+        allow create: if isValidId(stationId) && isValidId(pumpId) && stationExists(stationId) && isValidAlumDoc(incoming());
+        allow update: if isValidId(stationId) && isValidId(pumpId) && stationExists(stationId) && isValidAlumDoc(incoming()) && incoming().id == existing().id;
+        allow delete: if isValidId(stationId) && isValidId(pumpId) && stationExists(stationId);
       }
 
       match /alumRawTanks/{tankId} {
-        allow get: if isValidId(stationId) && isValidId(tankId) && hasStationAccess(stationId);
-        allow list: if hasStationAccess(stationId);
-        allow create: if isValidId(stationId) && isValidId(tankId) && hasStationAccess(stationId) && stationExists(stationId) && isValidAlumDoc(incoming());
-        allow update: if isValidId(stationId) && isValidId(tankId) && hasStationAccess(stationId) && isValidAlumDoc(incoming()) && incoming().id == existing().id;
-        allow delete: if isValidId(stationId) && isValidId(tankId) && hasStationAccess(stationId);
+        allow get: if isValidId(stationId) && isValidId(tankId) && stationExists(stationId);
+        allow list: if stationExists(stationId);
+        allow create: if isValidId(stationId) && isValidId(tankId) && stationExists(stationId) && isValidAlumDoc(incoming());
+        allow update: if isValidId(stationId) && isValidId(tankId) && stationExists(stationId) && isValidAlumDoc(incoming()) && incoming().id == existing().id;
+        allow delete: if isValidId(stationId) && isValidId(tankId) && stationExists(stationId);
       }
 
       match /alumSolutionTanks/{tankId} {
-        allow get: if isValidId(stationId) && isValidId(tankId) && hasStationAccess(stationId);
-        allow list: if hasStationAccess(stationId);
-        allow create: if isValidId(stationId) && isValidId(tankId) && hasStationAccess(stationId) && stationExists(stationId) && isValidAlumDoc(incoming());
-        allow update: if isValidId(stationId) && isValidId(tankId) && hasStationAccess(stationId) && isValidAlumDoc(incoming()) && incoming().id == existing().id;
-        allow delete: if isValidId(stationId) && isValidId(tankId) && hasStationAccess(stationId);
+        allow get: if isValidId(stationId) && isValidId(tankId) && stationExists(stationId);
+        allow list: if stationExists(stationId);
+        allow create: if isValidId(stationId) && isValidId(tankId) && stationExists(stationId) && isValidAlumDoc(incoming());
+        allow update: if isValidId(stationId) && isValidId(tankId) && stationExists(stationId) && isValidAlumDoc(incoming()) && incoming().id == existing().id;
+        allow delete: if isValidId(stationId) && isValidId(tankId) && stationExists(stationId);
       }
 
       // Treatment Units (Filters & Clarifiers)
       match /treatmentUnits/{unitId} {
-        allow get: if isValidId(stationId) && isValidId(unitId) && hasStationAccess(stationId);
-        allow list: if hasStationAccess(stationId);
-        allow create: if isValidId(stationId) && isValidId(unitId) && hasStationAccess(stationId) && stationExists(stationId) && isValidTreatmentUnit(incoming());
-        allow update: if isValidId(stationId) && isValidId(unitId) && hasStationAccess(stationId) && isValidTreatmentUnit(incoming()) && incoming().id == existing().id;
-        allow delete: if isValidId(stationId) && isValidId(unitId) && hasStationAccess(stationId);
+        allow get: if isValidId(stationId) && isValidId(unitId) && stationExists(stationId);
+        allow list: if stationExists(stationId);
+        allow create: if isValidId(stationId) && isValidId(unitId) && stationExists(stationId) && isValidTreatmentUnit(incoming());
+        allow update: if isValidId(stationId) && isValidId(unitId) && stationExists(stationId) && isValidTreatmentUnit(incoming()) && incoming().id == existing().id;
+        allow delete: if isValidId(stationId) && isValidId(unitId) && stationExists(stationId);
       }
 
       // Operational Event Logs (Immutable Updates)
       match /events/{eventId} {
-        allow get: if isValidId(stationId) && isValidId(eventId) && hasStationAccess(stationId);
-        allow list: if hasStationAccess(stationId);
-        allow create: if isValidId(stationId) && isValidId(eventId) && hasStationAccess(stationId) && stationExists(stationId) && isValidEvent(incoming());
+        allow get: if isValidId(stationId) && isValidId(eventId) && stationExists(stationId);
+        allow list: if stationExists(stationId);
+        allow create: if isValidId(stationId) && isValidId(eventId) && stationExists(stationId) && isValidEvent(incoming());
         allow update: if false;
-        allow delete: if isValidId(stationId) && isValidId(eventId) && hasStationAccess(stationId);
+        allow delete: if isValidId(stationId) && isValidId(eventId) && stationExists(stationId);
       }
 
       match /filteredEvents/{eventId} {
-        allow get: if isValidId(stationId) && isValidId(eventId) && hasStationAccess(stationId);
-        allow list: if hasStationAccess(stationId);
-        allow create: if isValidId(stationId) && isValidId(eventId) && hasStationAccess(stationId) && stationExists(stationId) && isValidEvent(incoming());
+        allow get: if isValidId(stationId) && isValidId(eventId) && stationExists(stationId);
+        allow list: if stationExists(stationId);
+        allow create: if isValidId(stationId) && isValidId(eventId) && stationExists(stationId) && isValidEvent(incoming());
         allow update: if false;
-        allow delete: if isValidId(stationId) && isValidId(eventId) && hasStationAccess(stationId);
+        allow delete: if isValidId(stationId) && isValidId(eventId) && stationExists(stationId);
       }
 
       match /washEvents/{eventId} {
-        allow get: if isValidId(stationId) && isValidId(eventId) && hasStationAccess(stationId);
-        allow list: if hasStationAccess(stationId);
-        allow create: if isValidId(stationId) && isValidId(eventId) && hasStationAccess(stationId) && stationExists(stationId) && isValidEvent(incoming());
+        allow get: if isValidId(stationId) && isValidId(eventId) && stationExists(stationId);
+        allow list: if stationExists(stationId);
+        allow create: if isValidId(stationId) && isValidId(eventId) && stationExists(stationId) && isValidEvent(incoming());
         allow update: if false;
-        allow delete: if isValidId(stationId) && isValidId(eventId) && hasStationAccess(stationId);
+        allow delete: if isValidId(stationId) && isValidId(eventId) && stationExists(stationId);
       }
 
       match /boosterEvents/{eventId} {
-        allow get: if isValidId(stationId) && isValidId(eventId) && hasStationAccess(stationId);
-        allow list: if hasStationAccess(stationId);
-        allow create: if isValidId(stationId) && isValidId(eventId) && hasStationAccess(stationId) && stationExists(stationId) && isValidEvent(incoming());
+        allow get: if isValidId(stationId) && isValidId(eventId) && stationExists(stationId);
+        allow list: if stationExists(stationId);
+        allow create: if isValidId(stationId) && isValidId(eventId) && stationExists(stationId) && isValidEvent(incoming());
         allow update: if false;
-        allow delete: if isValidId(stationId) && isValidId(eventId) && hasStationAccess(stationId);
+        allow delete: if isValidId(stationId) && isValidId(eventId) && stationExists(stationId);
       }
 
       match /alumEvents/{eventId} {
-        allow get: if isValidId(stationId) && isValidId(eventId) && hasStationAccess(stationId);
-        allow list: if hasStationAccess(stationId);
-        allow create: if isValidId(stationId) && isValidId(eventId) && hasStationAccess(stationId) && stationExists(stationId) && isValidEvent(incoming());
+        allow get: if isValidId(stationId) && isValidId(eventId) && stationExists(stationId);
+        allow list: if stationExists(stationId);
+        allow create: if isValidId(stationId) && isValidId(eventId) && stationExists(stationId) && isValidEvent(incoming());
         allow update: if false;
-        allow delete: if isValidId(stationId) && isValidId(eventId) && hasStationAccess(stationId);
+        allow delete: if isValidId(stationId) && isValidId(eventId) && stationExists(stationId);
       }
 
       // 24-Hour Daily Sheets
       match /daily_sheets/{dateStr} {
-        allow get: if isValidId(stationId) && isValidId(dateStr) && hasStationAccess(stationId);
-        allow list: if hasStationAccess(stationId);
-        allow create: if isValidId(stationId) && isValidId(dateStr) && hasStationAccess(stationId) && stationExists(stationId) && isValidDailySheet(incoming());
-        allow update: if isValidId(stationId) && isValidId(dateStr) && hasStationAccess(stationId) && isValidDailySheet(incoming()) && incoming().dateStr == existing().dateStr;
-        allow delete: if isValidId(stationId) && isValidId(dateStr) && isAdmin();
+        allow get: if isValidId(stationId) && isValidId(dateStr) && stationExists(stationId);
+        allow list: if stationExists(stationId);
+        allow create: if isValidId(stationId) && isValidId(dateStr) && stationExists(stationId) && isValidDailySheet(incoming());
+        allow update: if isValidId(stationId) && isValidId(dateStr) && stationExists(stationId) && isValidDailySheet(incoming()) && incoming().dateStr == existing().dateStr;
+        allow delete: if isValidId(stationId) && isValidId(dateStr) && stationExists(stationId);
       }
 
       match /filtered_daily_sheets/{dateStr} {
-        allow get: if isValidId(stationId) && isValidId(dateStr) && hasStationAccess(stationId);
-        allow list: if hasStationAccess(stationId);
-        allow create: if isValidId(stationId) && isValidId(dateStr) && hasStationAccess(stationId) && stationExists(stationId) && isValidDailySheet(incoming());
-        allow update: if isValidId(stationId) && isValidId(dateStr) && hasStationAccess(stationId) && isValidDailySheet(incoming()) && incoming().dateStr == existing().dateStr;
-        allow delete: if isValidId(stationId) && isValidId(dateStr) && isAdmin();
+        allow get: if isValidId(stationId) && isValidId(dateStr) && stationExists(stationId);
+        allow list: if stationExists(stationId);
+        allow create: if isValidId(stationId) && isValidId(dateStr) && stationExists(stationId) && isValidDailySheet(incoming());
+        allow update: if isValidId(stationId) && isValidId(dateStr) && stationExists(stationId) && isValidDailySheet(incoming()) && incoming().dateStr == existing().dateStr;
+        allow delete: if isValidId(stationId) && isValidId(dateStr) && stationExists(stationId);
       }
 
       match /wash_daily_sheets/{dateStr} {
-        allow get: if isValidId(stationId) && isValidId(dateStr) && hasStationAccess(stationId);
-        allow list: if hasStationAccess(stationId);
-        allow create: if isValidId(stationId) && isValidId(dateStr) && hasStationAccess(stationId) && stationExists(stationId) && isValidDailySheet(incoming());
-        allow update: if isValidId(stationId) && isValidId(dateStr) && hasStationAccess(stationId) && isValidDailySheet(incoming()) && incoming().dateStr == existing().dateStr;
-        allow delete: if isValidId(stationId) && isValidId(dateStr) && isAdmin();
+        allow get: if isValidId(stationId) && isValidId(dateStr) && stationExists(stationId);
+        allow list: if stationExists(stationId);
+        allow create: if isValidId(stationId) && isValidId(dateStr) && stationExists(stationId) && isValidDailySheet(incoming());
+        allow update: if isValidId(stationId) && isValidId(dateStr) && stationExists(stationId) && isValidDailySheet(incoming()) && incoming().dateStr == existing().dateStr;
+        allow delete: if isValidId(stationId) && isValidId(dateStr) && stationExists(stationId);
       }
 
       match /booster_daily_sheets/{dateStr} {
-        allow get: if isValidId(stationId) && isValidId(dateStr) && hasStationAccess(stationId);
-        allow list: if hasStationAccess(stationId);
-        allow create: if isValidId(stationId) && isValidId(dateStr) && hasStationAccess(stationId) && stationExists(stationId) && isValidDailySheet(incoming());
-        allow update: if isValidId(stationId) && isValidId(dateStr) && hasStationAccess(stationId) && isValidDailySheet(incoming()) && incoming().dateStr == existing().dateStr;
-        allow delete: if isValidId(stationId) && isValidId(dateStr) && isAdmin();
+        allow get: if isValidId(stationId) && isValidId(dateStr) && stationExists(stationId);
+        allow list: if stationExists(stationId);
+        allow create: if isValidId(stationId) && isValidId(dateStr) && stationExists(stationId) && isValidDailySheet(incoming());
+        allow update: if isValidId(stationId) && isValidId(dateStr) && stationExists(stationId) && isValidDailySheet(incoming()) && incoming().dateStr == existing().dateStr;
+        allow delete: if isValidId(stationId) && isValidId(dateStr) && stationExists(stationId);
       }
 
       // Monthly Shifts Schedule
       match /monthly_shifts/{yearMonth} {
-        allow get: if isValidId(stationId) && isValidId(yearMonth) && hasStationAccess(stationId);
-        allow list: if hasStationAccess(stationId);
-        allow create: if isValidId(stationId) && isValidId(yearMonth) && hasStationAccess(stationId) && stationExists(stationId) && isValidMonthlyShift(incoming());
-        allow update: if isValidId(stationId) && isValidId(yearMonth) && hasStationAccess(stationId) && isValidMonthlyShift(incoming()) && incoming().yearMonth == existing().yearMonth;
-        allow delete: if isValidId(stationId) && isValidId(yearMonth) && isAdmin();
+        allow get: if isValidId(stationId) && isValidId(yearMonth) && stationExists(stationId);
+        allow list: if stationExists(stationId);
+        allow create: if isValidId(stationId) && isValidId(yearMonth) && stationExists(stationId) && isValidMonthlyShift(incoming());
+        allow update: if isValidId(stationId) && isValidId(yearMonth) && stationExists(stationId) && isValidMonthlyShift(incoming()) && incoming().yearMonth == existing().yearMonth;
+        allow delete: if isValidId(stationId) && isValidId(yearMonth) && stationExists(stationId);
       }
 
-      // Activity Audit Logs (Immutable Updates, Admin-Only Delete)
+      // Activity Audit Logs (Immutable Updates)
       match /activityLogs/{logId} {
-        allow get: if isValidId(stationId) && isValidId(logId) && hasStationAccess(stationId);
-        allow list: if hasStationAccess(stationId);
-        allow create: if isValidId(stationId) && isValidId(logId) && hasStationAccess(stationId) && stationExists(stationId) && isValidActivityLog(incoming()) && incoming().stationId == stationId;
+        allow get: if isValidId(stationId) && isValidId(logId) && stationExists(stationId);
+        allow list: if stationExists(stationId);
+        allow create: if isValidId(stationId) && isValidId(logId) && stationExists(stationId) && isValidActivityLog(incoming()) && incoming().stationId == stationId;
         allow update: if false;
-        allow delete: if isValidId(stationId) && isValidId(logId) && isAdmin();
+        allow delete: if isValidId(stationId) && isValidId(logId) && stationExists(stationId);
       }
     }
   }

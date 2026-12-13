@@ -45,12 +45,6 @@ import {
   Cloud
 } from 'lucide-react';
 import { 
-  onAuthStateChanged,
-  signInWithPopup,
-  signOut,
-  type User as FirebaseUser
-} from 'firebase/auth';
-import { 
   collection, 
   doc, 
   onSnapshot, 
@@ -61,13 +55,10 @@ import {
   orderBy, 
   limit,
   getDocs,
-  getDoc,
-  collectionGroup,
-  serverTimestamp,
-  where
+  collectionGroup
 } from 'firebase/firestore';
-import { db, auth, googleProvider, handleFirestoreError, OperationType } from './firebase';
-import { Pump, PumpEvent, HourlyLog, DailySheet, DailySheetRow, Station, AppUser, CloudUserProfile, TabPermissionKey } from './types';
+import { db } from './firebase';
+import { Pump, PumpEvent, HourlyLog, DailySheet, DailySheetRow, Station, AppUser, TabPermissionKey } from './types';
 import { EditableCell } from './components/EditableCell';
 import { AnalyticsDashboard } from './components/AnalyticsDashboard';
 import { DailyReportTab } from './components/DailyReportTab';
@@ -123,12 +114,7 @@ const formatDateTime = (timestamp: number) => {
 
 
 export default function App() {
-  // Firebase Cloud Auth states
-  const [authReady, setAuthReady] = useState<boolean>(false);
-  const [firebaseUser, setFirebaseUser] = useState<FirebaseUser | null>(null);
-  const [cloudProfile, setCloudProfile] = useState<CloudUserProfile | null>(null);
-  const [cloudProfileReady, setCloudProfileReady] = useState<boolean>(false);
-  const [isAdminSentinel, setIsAdminSentinel] = useState<boolean>(false);
+  const [stationsLoaded, setStationsLoaded] = useState<boolean>(false);
 
   const [currentUser, setCurrentUser] = useState<AppUser | null>(() => {
     const saved = localStorage.getItem('currentUser');
@@ -217,12 +203,8 @@ export default function App() {
   const [isStationSelectorOpen, setIsStationSelectorOpen] = useState<boolean>(false);
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState<boolean>(false);
 
-  const isFirebaseAdmin = Boolean(
-    firebaseUser?.emailVerified &&
-      (firebaseUser.email?.toLowerCase() === 'belalhamdi5@gmail.com' ||
-        isAdminSentinel ||
-        cloudProfile?.role === 'admin')
-  );
+  const activeStationExists = stations.some(s => s.id === selectedStationId);
+  const mainStationExists = stations.some(s => s.id === 'main-station');
 
   // Sync draft inputs when stationName / operator update from Firestore
   useEffect(() => {
@@ -246,150 +228,6 @@ export default function App() {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, []);
 
-  // Firebase Auth listener
-  useEffect(() => {
-    const unsubAuth = onAuthStateChanged(auth, (fbUser) => {
-      setFirebaseUser(fbUser);
-      setAuthReady(true);
-      if (!fbUser) {
-        setCloudProfile(null);
-        setIsAdminSentinel(false);
-        setCloudProfileReady(true);
-        setStations([]);
-        setUsers([]);
-        setPumps([]);
-        setEvents([]);
-      } else {
-        setCloudProfileReady(false);
-      }
-    });
-    return () => unsubAuth();
-  }, []);
-
-  // Cloud User Profile + Admin Sentinel listener
-  useEffect(() => {
-    if (!authReady || !firebaseUser) return;
-    if (!firebaseUser.emailVerified) {
-      setCloudProfile(null);
-      setIsAdminSentinel(false);
-      setCloudProfileReady(true);
-      return;
-    }
-
-    let cancelled = false;
-    let unsubProfile: (() => void) | null = null;
-
-    const initProfile = async () => {
-      try {
-        const adminDocRef = doc(db, 'admins', firebaseUser.uid);
-        try {
-          const adminSnap = await getDoc(adminDocRef);
-          if (!cancelled) {
-            setIsAdminSentinel(adminSnap.exists());
-          }
-        } catch {
-          if (!cancelled) setIsAdminSentinel(false);
-        }
-
-        const profileRef = doc(db, 'cloud_users', firebaseUser.uid);
-        const existingSnap = await getDoc(profileRef);
-
-        if (!existingSnap.exists()) {
-          const newProfile = {
-            uid: firebaseUser.uid,
-            email: firebaseUser.email || '',
-            displayName: firebaseUser.displayName || firebaseUser.email?.split('@')[0] || 'مستخدم سحابي',
-            role: 'operator' as const,
-            status: 'active' as const,
-            assignedStationId: 'main-station',
-            createdAt: serverTimestamp(),
-            updatedAt: serverTimestamp(),
-          };
-          await setDoc(profileRef, newProfile);
-        }
-
-        if (cancelled) return;
-
-        unsubProfile = onSnapshot(
-          profileRef,
-          (snap) => {
-            if (snap.exists()) {
-              setCloudProfile(snap.data() as CloudUserProfile);
-            } else {
-              setCloudProfile(null);
-            }
-            setCloudProfileReady(true);
-          },
-          (error) => {
-            setCloudProfileReady(true);
-            handleFirestoreError(error, OperationType.GET, `cloud_users/${firebaseUser.uid}`);
-          }
-        );
-      } catch (err: any) {
-        console.error('Error initializing cloud user profile:', err);
-        setCloudProfileReady(true);
-        setErrorMessage(`تعذر تحميل ملف الحساب السحابي: ${err?.message || err}`);
-      }
-    };
-
-    initProfile();
-    return () => {
-      cancelled = true;
-      if (unsubProfile) unsubProfile();
-    };
-  }, [authReady, firebaseUser?.uid, firebaseUser?.emailVerified]);
-
-  const handleGoogleSignIn = async () => {
-    try {
-      setErrorMessage('');
-      await signInWithPopup(auth, googleProvider);
-    } catch (err: any) {
-      const code = err?.code || '';
-      if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
-        return;
-      }
-      if (code === 'auth/popup-blocked') {
-        setErrorMessage('حظر المتصفح نافذة تسجيل الدخول. يرجى السماح بالنوافذ المنبثقة لهذا الموقع ثم المحاولة مجدداً.');
-        return;
-      }
-      if (code === 'auth/unauthorized-domain') {
-        const host = typeof window !== 'undefined' ? window.location.hostname : '';
-        setErrorMessage(
-          `نطاق التشغيل الحالي (${host}) غير مُدرج ضمن النطاقات المصرح بها في مصادقة Firebase. يرجى تأكيد إعداد Firebase أو إضافة هذا النطاق في Authorized Domains بلوحة تحكم Firebase.`
-        );
-        return;
-      }
-      setErrorMessage(`تعذر تسجيل الدخول بحساب Google: ${err?.message || err}`);
-    }
-  };
-
-  const handleGoogleSignOut = async () => {
-    try {
-      setErrorMessage('');
-      setCurrentUser(null);
-      localStorage.removeItem('currentUser');
-      await signOut(auth);
-    } catch (err: any) {
-      setErrorMessage(`حدث خطأ أثناء إنهاء الجلسة السحابية: ${err?.message || err}`);
-    }
-  };
-
-  // Enforce assigned station for restricted cloud operators
-  useEffect(() => {
-    if (
-      authReady &&
-      firebaseUser?.emailVerified &&
-      cloudProfileReady &&
-      !isFirebaseAdmin &&
-      cloudProfile?.accessScope !== 'all' &&
-      cloudProfile?.assignedStationId &&
-      selectedStationId !== cloudProfile.assignedStationId
-    ) {
-      setSelectedStationId(cloudProfile.assignedStationId);
-      localStorage.setItem('selectedStationId', cloudProfile.assignedStationId);
-    }
-  }, [authReady, firebaseUser, cloudProfileReady, isFirebaseAdmin, cloudProfile, selectedStationId]);
-
   useEffect(() => {
     const timer = setInterval(() => {
       setTick(t => t + 1);
@@ -397,26 +235,17 @@ export default function App() {
     return () => clearInterval(timer);
   }, []);
 
-  // Real-time listener for Stations (gated behind verified Firebase Auth & Cloud Profile)
+  // Real-time listener for Stations (direct Firestore connection)
   useEffect(() => {
-    if (!authReady || !firebaseUser?.emailVerified || !cloudProfileReady) {
-      return;
-    }
-
-    const canListAllStations = isFirebaseAdmin || cloudProfile?.accessScope === 'all';
-    const stationsQuery = canListAllStations
-      ? collection(db, 'stations')
-      : query(collection(db, 'stations'), where('id', '==', cloudProfile?.assignedStationId || 'main-station'));
-
-    const unsubscribe = onSnapshot(stationsQuery, (snapshot) => {
+    const unsubscribe = onSnapshot(collection(db, 'stations'), (snapshot) => {
       const list: Station[] = [];
       snapshot.forEach((d) => {
         list.push({ id: d.id, ...d.data() } as Station);
       });
       setStations(list);
+      setStationsLoaded(true);
 
-      // Only admins can seed the default main-station if empty
-      if (snapshot.empty && isFirebaseAdmin) {
+      if (snapshot.empty) {
         const defaultId = 'main-station';
         setDoc(doc(db, 'stations', defaultId), {
           id: defaultId,
@@ -426,27 +255,35 @@ export default function App() {
         }).catch((err) => console.error('Failed seeding main-station:', err));
         localStorage.setItem('selectedStationId', defaultId);
         setSelectedStationId(defaultId);
+      } else {
+        const fallbackId = list.find(s => s.id === 'main-station')?.id || list[0].id;
+        setSelectedStationId(prev => {
+          if (list.some(s => s.id === prev)) return prev;
+          localStorage.setItem('selectedStationId', fallbackId);
+          return fallbackId;
+        });
       }
     }, (error) => {
       console.error("Stations listener error:", error);
+      setStationsLoaded(true);
       setErrorMessage(`خطأ في جلب قائمة المحطات: ${error.message}`);
     });
     return () => unsubscribe();
-  }, [authReady, firebaseUser?.uid, firebaseUser?.emailVerified, cloudProfileReady, isFirebaseAdmin, cloudProfile?.accessScope, cloudProfile?.assignedStationId]);
+  }, []);
 
   // Continuous background timer for Filter Backwash Automation & 24h Daily Pump Rotation
   useEffect(() => {
-    if (!authReady || !firebaseUser?.emailVerified || !cloudProfileReady || !currentUser || !selectedStationId) return;
+    if (!currentUser || !selectedStationId || !activeStationExists) return;
     const interval = setInterval(() => {
       processBackwashAutomationForStation(selectedStationId);
       processDailyPumpRotation(selectedStationId);
     }, 2000);
     return () => clearInterval(interval);
-  }, [authReady, firebaseUser?.emailVerified, cloudProfileReady, currentUser?.id, selectedStationId]);
+  }, [currentUser?.id, selectedStationId, activeStationExists]);
 
   // Real-time listener for Pumps
   useEffect(() => {
-    if (!authReady || !firebaseUser?.emailVerified || !cloudProfileReady || !selectedStationId) {
+    if (!selectedStationId || !activeStationExists) {
       return;
     }
 
@@ -462,7 +299,7 @@ export default function App() {
       });
       setPumps(list);
 
-      if (snapshot.empty && stations.some(s => s.id === selectedStationId)) {
+      if (snapshot.empty) {
         const p1Id = uid();
         const p2Id = uid();
         setDoc(doc(db, 'stations', selectedStationId, 'pumps', p1Id), {
@@ -486,11 +323,11 @@ export default function App() {
       setErrorMessage(`خطأ في جلب بيانات الطلمبات العكرة: ${error.message}`);
     });
     return () => unsubscribe();
-  }, [authReady, firebaseUser?.emailVerified, cloudProfileReady, selectedStationId, stations.length]);
+  }, [selectedStationId, activeStationExists]);
 
   // Real-time listener for Events
   useEffect(() => {
-    if (!authReady || !firebaseUser?.emailVerified || !cloudProfileReady || !selectedStationId) {
+    if (!selectedStationId || !activeStationExists) {
       return;
     }
 
@@ -505,11 +342,11 @@ export default function App() {
       setErrorMessage(`خطأ في جلب سجل الأحداث: ${error.message}`);
     });
     return () => unsubscribe();
-  }, [authReady, firebaseUser?.emailVerified, cloudProfileReady, selectedStationId]);
+  }, [selectedStationId, activeStationExists]);
 
   // Real-time listener for Station settings
   useEffect(() => {
-    if (!authReady || !firebaseUser?.emailVerified || !cloudProfileReady || !selectedStationId) {
+    if (!selectedStationId || !activeStationExists) {
       return;
     }
 
@@ -520,32 +357,25 @@ export default function App() {
         if (!localStorage.getItem('currentUser')) {
           setOperator(data.operator || '');
         }
-      } else if (isFirebaseAdmin) {
-        setDoc(doc(db, 'stations', selectedStationId), {
-          id: selectedStationId,
-          name: 'المحطة الرئيسية',
-          operator: 'مشغل افتراضي',
-          createdAt: Date.now()
-        }).catch(() => {});
       }
     }, (error) => {
       setErrorMessage(`خطأ في جلب إعدادات المحطة: ${error.message}`);
     });
     return () => unsubscribe();
-  }, [authReady, firebaseUser?.emailVerified, cloudProfileReady, selectedStationId, isFirebaseAdmin]);
+  }, [selectedStationId, activeStationExists]);
 
-  // Real-time listener for Users (Admin-only per hardened Firestore rules)
+  // Real-time listener for Users (direct Firestore authentication & management)
   useEffect(() => {
-    if (!authReady || !firebaseUser?.emailVerified || !cloudProfileReady || !isFirebaseAdmin) {
-      setUsers([]);
+    if (!stationsLoaded || !selectedStationId || !activeStationExists) {
       return;
     }
 
     let unsubscribe: () => void = () => {};
 
     const userPerms = resolveUserPermissions(currentUser);
-    const canManageAllUsers =
-      isFirebaseAdmin || currentUser?.role === 'admin' || userPerms.tabs.users || userPerms.tabs.permissions;
+    const canManageAllUsers = Boolean(
+      currentUser && (currentUser.role === 'admin' || userPerms.tabs.users || userPerms.tabs.permissions)
+    );
 
     if (canManageAllUsers) {
       // Admin or user with users/permissions management sees ALL users from all stations across the system
@@ -836,12 +666,14 @@ export default function App() {
         }
       };
 
-      const unsubAdmin = onSnapshot(defaultAdminRef, (adminSnap) => {
-        adminSnapData = adminSnap.exists() ? adminSnap.data() : null;
-        handleUpdate(adminSnapData, stationSnapshot);
-      }, (error) => {
-        console.error("Default admin doc listener error:", error);
-      });
+      const unsubAdmin = mainStationExists
+        ? onSnapshot(defaultAdminRef, (adminSnap) => {
+            adminSnapData = adminSnap.exists() ? adminSnap.data() : null;
+            handleUpdate(adminSnapData, stationSnapshot);
+          }, (error) => {
+            console.error("Default admin doc listener error:", error);
+          })
+        : () => {};
 
       const unsubUsers = onSnapshot(collection(db, 'stations', selectedStationId, 'users'), (snapshot) => {
         stationSnapshot = snapshot;
@@ -858,7 +690,7 @@ export default function App() {
     }
 
     return () => unsubscribe();
-  }, [authReady, firebaseUser?.emailVerified, cloudProfileReady, isFirebaseAdmin, selectedStationId, currentUser, stations]);
+  }, [stationsLoaded, selectedStationId, activeStationExists, mainStationExists, currentUser, stations]);
 
   // Automatically sync active operator with logged-in user
   useEffect(() => {
@@ -1012,7 +844,7 @@ export default function App() {
 
   // Real-time listener for the 24-hour Daily Sheet log
   useEffect(() => {
-    if (!authReady || !firebaseUser?.emailVerified || !cloudProfileReady || !selectedStationId) {
+    if (!selectedStationId || !activeStationExists) {
       return;
     }
 
@@ -1045,7 +877,7 @@ export default function App() {
       setErrorMessage(`خطأ في جلب مخطط التشغيل اليومي: ${error.message}`);
     });
     return () => unsubscribe();
-  }, [authReady, firebaseUser?.emailVerified, cloudProfileReady, selectedDate, selectedStationId]);
+  }, [selectedDate, selectedStationId, activeStationExists]);
 
   // Operational Handlers
   const getPumpLiveSeconds = (pump: Pump) => {
@@ -1823,18 +1655,7 @@ export default function App() {
     }
   };
 
-  if (authReady && firebaseUser?.emailVerified && !cloudProfileReady) {
-    return (
-      <div className="min-h-screen bg-slate-100 flex items-center justify-center p-4" dir="rtl">
-        <div className="bg-white border border-slate-200 rounded-2xl px-6 py-5 shadow-sm text-center space-y-2 max-w-xs w-full">
-          <div className="w-8 h-8 rounded-full border-3 border-sky-100 border-t-sky-700 animate-spin mx-auto" />
-          <p className="text-xs font-extrabold text-slate-800">جاري التحقق من صلاحيات الاتصال السحابي...</p>
-        </div>
-      </div>
-    );
-  }
-
-  if (!authReady || !firebaseUser?.emailVerified || !currentUser) {
+  if (!currentUser) {
     return (
       <>
         {errorMessage && (
@@ -1848,15 +1669,10 @@ export default function App() {
           setSelectedStationId={setSelectedStationId}
           stations={stations}
           users={users}
+          stationsLoaded={stationsLoaded}
           onLogin={handleLogin}
           setErrorMessage={setErrorMessage}
           logoUrl={logoUrl}
-          authReady={authReady}
-          firebaseUser={firebaseUser}
-          cloudProfile={cloudProfile}
-          isFirebaseAdmin={isFirebaseAdmin}
-          onGoogleSignIn={handleGoogleSignIn}
-          onGoogleSignOut={handleGoogleSignOut}
         />
       </>
     );
@@ -2321,7 +2137,7 @@ export default function App() {
             )}
           </div>
 
-          {/* Sidebar Footer: Operator & Cloud Account Card */}
+          {/* Sidebar Footer: Operator & Database Status Card */}
           <div className="border-t border-slate-200 p-2.5 bg-slate-50/80 shrink-0">
             <div className={`flex items-center gap-2 ${isSidebarCollapsed ? 'lg:justify-center' : 'justify-between'}`}>
               <div className={`flex items-center gap-2 min-w-0 ${isSidebarCollapsed ? 'lg:hidden' : ''}`}>
@@ -2332,15 +2148,15 @@ export default function App() {
                   <p className="text-[11px] font-extrabold text-slate-900 truncate">{currentUser?.name}</p>
                   <p className="text-[10px] text-slate-500 font-semibold truncate flex items-center gap-1">
                     <Cloud className="w-2.5 h-2.5 text-emerald-600 shrink-0" />
-                    <span className="truncate">{firebaseUser?.email || 'متصل سحابياً'}</span>
+                    <span className="truncate">{stationName || 'متصل بقاعدة البيانات'}</span>
                   </p>
                 </div>
               </div>
 
               <button
                 type="button"
-                onClick={handleGoogleSignOut}
-                title="إنهاء الجلسة السحابية (Google)"
+                onClick={handleLogout}
+                title="تسجيل خروج"
                 className="p-1.5 rounded-lg border border-slate-200 bg-white hover:bg-red-50 hover:border-red-200 text-slate-500 hover:text-red-700 transition-colors cursor-pointer shrink-0"
               >
                 <LogOut className="w-3.5 h-3.5" />
