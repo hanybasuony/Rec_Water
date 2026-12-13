@@ -352,6 +352,13 @@ export default function App() {
         setErrorMessage('حظر المتصفح نافذة تسجيل الدخول. يرجى السماح بالنوافذ المنبثقة لهذا الموقع ثم المحاولة مجدداً.');
         return;
       }
+      if (code === 'auth/unauthorized-domain') {
+        const host = typeof window !== 'undefined' ? window.location.hostname : '';
+        setErrorMessage(
+          `نطاق التشغيل الحالي (${host}) غير مُدرج ضمن النطاقات المصرح بها في مصادقة Firebase. يرجى تأكيد إعداد Firebase أو إضافة هذا النطاق في Authorized Domains بلوحة تحكم Firebase.`
+        );
+        return;
+      }
       setErrorMessage(`تعذر تسجيل الدخول بحساب Google: ${err?.message || err}`);
     }
   };
