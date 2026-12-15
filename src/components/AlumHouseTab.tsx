@@ -1077,27 +1077,27 @@ export function AlumHouseTab({ operator, stationName, setErrorMessage, selectedS
             لا توجد أحداث مسجلة بعد في عنبر الشبة.
           </div>
         ) : (
-          <div className="overflow-x-auto rounded-lg border border-slate-200">
+          <div className="overflow-x-auto rounded-lg border-2 border-sky-900/70">
             <table className="w-full text-xs text-right border-collapse tabular-nums">
               <thead>
-                <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-bold">
-                  <th className="py-2 px-3">الوقت والتاريخ</th>
-                  <th className="py-2 px-3">الوحدة / الخزان</th>
-                  <th className="py-2 px-3">نوع العملية</th>
-                  <th className="py-2 px-3">المُشغّل</th>
-                  <th className="py-2 px-3">تفاصيل البيان</th>
+                <tr className="bg-sky-100/80 border-b-2 border-sky-800 text-sky-950 font-black">
+                  <th className="py-2.5 px-3 border-l border-slate-300">الوقت والتاريخ</th>
+                  <th className="py-2.5 px-3 border-l border-slate-300">الوحدة / الخزان</th>
+                  <th className="py-2.5 px-3 border-l border-slate-300">نوع العملية</th>
+                  <th className="py-2.5 px-3 border-l border-slate-300">المُشغّل</th>
+                  <th className="py-2.5 px-3">تفاصيل البيان</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-slate-300">
                 {events.slice(0, 15).map((evt) => (
                   <tr key={evt.id} className="hover:bg-slate-50 transition-colors">
-                    <td className="py-2 px-3 font-mono text-slate-600 whitespace-nowrap">
+                    <td className="py-2 px-3 font-mono font-semibold text-slate-700 border-l border-slate-200 whitespace-nowrap">
                       {new Date(evt.timestamp).toLocaleString('ar-EG')}
                     </td>
-                    <td className="py-2 px-3 font-bold text-slate-900 whitespace-nowrap">
+                    <td className="py-2 px-3 font-extrabold text-slate-950 border-l border-slate-200 whitespace-nowrap">
                       {evt.unitName}
                     </td>
-                    <td className="py-2 px-3 whitespace-nowrap">
+                    <td className="py-2 px-3 border-l border-slate-200 whitespace-nowrap">
                       <span className={`px-2 py-0.5 rounded text-[10px] font-bold border ${
                         evt.type === 'start' ? 'bg-teal-50 text-teal-800 border-teal-200' :
                         evt.type === 'stop' ? 'bg-red-50 text-red-700 border-red-200' :
@@ -1106,10 +1106,10 @@ export function AlumHouseTab({ operator, stationName, setErrorMessage, selectedS
                         {evt.type === 'start' ? 'تشغيل' : evt.type === 'stop' ? 'إيقاف' : evt.type === 'mix_start' ? 'بدء الخلاط' : evt.type === 'mix_stop' ? 'إيقاف الخلاط' : 'تحديث'}
                       </span>
                     </td>
-                    <td className="py-2 px-3 text-slate-800 font-bold whitespace-nowrap">
+                    <td className="py-2 px-3 text-slate-900 font-bold border-l border-slate-200 whitespace-nowrap">
                       {evt.operator}
                     </td>
-                    <td className="py-2 px-3 text-slate-600">
+                    <td className="py-2 px-3 text-slate-700 font-medium">
                       {evt.note}
                     </td>
                   </tr>
@@ -1130,38 +1130,38 @@ export function AlumHouseTab({ operator, stationName, setErrorMessage, selectedS
           preparedBy={operator}
           logoUrl={logoUrl}
         >
-          <div className="border border-sky-900 border-t-2 border-t-teal-700 divide-x divide-x-reverse divide-slate-300 grid grid-cols-4 print-grid-cols-4 text-center tabular-nums mb-4 bg-white">
+          <div className="border-2 border-sky-950 border-t-[3px] border-t-teal-700 divide-x divide-x-reverse divide-slate-500 grid grid-cols-4 print-grid-cols-4 text-center tabular-nums mb-4 bg-white">
             <div className="p-2">
-              <span className="text-[10px] text-sky-900 font-extrabold block">طلمبات حقن الشبة بالخدمة</span>
-              <span className="text-sm font-black text-teal-700">{activeDosingCount} / {dosingPumps.length}</span>
+              <span className="text-[10.5px] text-sky-950 font-black block">طلمبات حقن الشبة بالخدمة</span>
+              <span className="text-sm font-black text-teal-800">{activeDosingCount} / {dosingPumps.length}</span>
             </div>
             <div className="p-2">
-              <span className="text-[10px] text-sky-900 font-extrabold block">طلمبات رفع الشبة بالخدمة</span>
-              <span className="text-sm font-black text-sky-800">{activeLiftingCount} / {liftingPumps.length}</span>
+              <span className="text-[10.5px] text-sky-950 font-black block">طلمبات رفع الشبة بالخدمة</span>
+              <span className="text-sm font-black text-sky-900">{activeLiftingCount} / {liftingPumps.length}</span>
             </div>
             <div className="p-2">
-              <span className="text-[10px] text-sky-900 font-extrabold block">إجمالي رصيد الشبة الخام</span>
-              <span className="text-sm font-black text-amber-700">{totalRawVolume.toFixed(1)} م³</span>
+              <span className="text-[10.5px] text-sky-950 font-black block">إجمالي رصيد الشبة الخام</span>
+              <span className="text-sm font-black text-amber-800">{totalRawVolume.toFixed(1)} م³</span>
             </div>
             <div className="p-2">
-              <span className="text-[10px] text-sky-900 font-extrabold block">محلول الشبة الجاهز</span>
-              <span className="text-sm font-black text-emerald-700">{totalSolutionLiters.toLocaleString('ar-EG')} لتر</span>
+              <span className="text-[10.5px] text-sky-950 font-black block">محلول الشبة الجاهز</span>
+              <span className="text-sm font-black text-emerald-800">{totalSolutionLiters.toLocaleString('ar-EG')} لتر</span>
             </div>
           </div>
 
-          <div className="space-y-3 text-[10px]">
+          <div className="space-y-3 text-[10.5px]">
             <div className="grid grid-cols-2 print-grid-cols-2 gap-3">
               <div>
-                <h3 className="text-xs font-black text-teal-900 border-b-2 border-teal-700 pb-1 mb-1.5">أولاً: طلمبات حقن الشبة</h3>
-                <table className="w-full text-center border-collapse border border-sky-900 tabular-nums bg-white">
-                  <thead className="font-black">
-                    <tr>
-                      <th className="p-1.5 border border-slate-300 text-right">الطلمبة</th>
-                      <th className="p-1.5 border border-slate-300">الحالة</th>
-                      <th className="p-1.5 border border-slate-300">الحقن (ل/س)</th>
-                      <th className="p-1.5 border border-slate-300">الشوط %</th>
-                      <th className="p-1.5 border border-slate-300">الضغط (بار)</th>
-                      <th className="p-1.5 border border-slate-300">العداد (س)</th>
+                <h3 className="text-[13px] font-black text-teal-950 border-b-2 border-teal-800 pb-1 mb-1.5">أولاً: طلمبات حقن الشبة</h3>
+                <table className="w-full text-center border-collapse border-2 border-sky-950 tabular-nums bg-white">
+                  <thead className="font-black text-sky-950">
+                    <tr className="border-b-2 border-sky-950">
+                      <th className="p-1.5 border border-slate-400 text-right">الطلمبة</th>
+                      <th className="p-1.5 border border-slate-400">الحالة</th>
+                      <th className="p-1.5 border border-slate-400">الحقن (ل/س)</th>
+                      <th className="p-1.5 border border-slate-400">الشوط %</th>
+                      <th className="p-1.5 border border-slate-400">الضغط (بار)</th>
+                      <th className="p-1.5 border border-slate-400">العداد (س)</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -1169,12 +1169,12 @@ export function AlumHouseTab({ operator, stationName, setErrorMessage, selectedS
                       const sec = (p.totalSeconds || 0) + (p.status === 'running' && p.currentStart ? (Date.now() - p.currentStart) / 1000 : 0);
                       return (
                         <tr key={p.id}>
-                          <td className="p-1 border border-slate-300 text-right font-bold text-slate-900">{p.name}</td>
-                          <td className={`p-1 border border-slate-300 font-extrabold ${p.status === 'running' ? 'text-emerald-700' : 'text-slate-400'}`}>{p.status === 'running' ? 'تحقن' : 'متوقفة'}</td>
-                          <td className="p-1 border border-slate-300 font-mono font-bold text-teal-700">{p.doseLh ?? 0}</td>
-                          <td className="p-1 border border-slate-300 font-mono text-indigo-700">{p.strokePercent ?? 0}%</td>
-                          <td className="p-1 border border-slate-300 font-mono text-sky-800">{p.pressureBar ?? 0}</td>
-                          <td className="p-1 border border-slate-300 font-mono font-bold text-slate-800">{(sec / 3600).toFixed(1)}</td>
+                          <td className="p-1.5 border border-slate-400 text-right font-extrabold text-slate-950">{p.name}</td>
+                          <td className={`p-1.5 border border-slate-400 font-extrabold ${p.status === 'running' ? 'text-emerald-800' : 'text-slate-600'}`}>{p.status === 'running' ? 'تحقن' : 'متوقفة'}</td>
+                          <td className="p-1.5 border border-slate-400 font-mono font-extrabold text-teal-800">{p.doseLh ?? 0}</td>
+                          <td className="p-1.5 border border-slate-400 font-mono font-bold text-indigo-800">{p.strokePercent ?? 0}%</td>
+                          <td className="p-1.5 border border-slate-400 font-mono font-bold text-sky-900">{p.pressureBar ?? 0}</td>
+                          <td className="p-1.5 border border-slate-400 font-mono font-extrabold text-slate-900">{(sec / 3600).toFixed(1)}</td>
                         </tr>
                       );
                     })}
@@ -1183,16 +1183,16 @@ export function AlumHouseTab({ operator, stationName, setErrorMessage, selectedS
               </div>
 
               <div>
-                <h3 className="text-xs font-black text-teal-900 border-b-2 border-teal-700 pb-1 mb-1.5">ثانياً: طلمبات رفع الشبة</h3>
-                <table className="w-full text-center border-collapse border border-sky-900 tabular-nums bg-white">
-                  <thead className="font-black">
-                    <tr>
-                      <th className="p-1.5 border border-slate-300 text-right">الطلمبة</th>
-                      <th className="p-1.5 border border-slate-300">الحالة</th>
-                      <th className="p-1.5 border border-slate-300">التصرف (م³/س)</th>
-                      <th className="p-1.5 border border-slate-300">الضغط (بار)</th>
-                      <th className="p-1.5 border border-slate-300">الأمبير</th>
-                      <th className="p-1.5 border border-slate-300">العداد (س)</th>
+                <h3 className="text-[13px] font-black text-teal-950 border-b-2 border-teal-800 pb-1 mb-1.5">ثانياً: طلمبات رفع الشبة</h3>
+                <table className="w-full text-center border-collapse border-2 border-sky-950 tabular-nums bg-white">
+                  <thead className="font-black text-sky-950">
+                    <tr className="border-b-2 border-sky-950">
+                      <th className="p-1.5 border border-slate-400 text-right">الطلمبة</th>
+                      <th className="p-1.5 border border-slate-400">الحالة</th>
+                      <th className="p-1.5 border border-slate-400">التصرف (م³/س)</th>
+                      <th className="p-1.5 border border-slate-400">الضغط (بار)</th>
+                      <th className="p-1.5 border border-slate-400">الأمبير</th>
+                      <th className="p-1.5 border border-slate-400">العداد (س)</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -1200,12 +1200,12 @@ export function AlumHouseTab({ operator, stationName, setErrorMessage, selectedS
                       const sec = (p.totalSeconds || 0) + (p.status === 'running' && p.currentStart ? (Date.now() - p.currentStart) / 1000 : 0);
                       return (
                         <tr key={p.id}>
-                          <td className="p-1 border border-slate-300 text-right font-bold text-slate-900">{p.name}</td>
-                          <td className={`p-1 border border-slate-300 font-extrabold ${p.status === 'running' ? 'text-emerald-700' : 'text-slate-400'}`}>{p.status === 'running' ? 'تعمل' : 'متوقفة'}</td>
-                          <td className="p-1 border border-slate-300 font-mono font-bold text-sky-800">{p.flowM3h ?? 0}</td>
-                          <td className="p-1 border border-slate-300 font-mono text-indigo-700">{p.pressureBar ?? 0}</td>
-                          <td className="p-1 border border-slate-300 font-mono text-amber-700">{p.amperage ?? 0}</td>
-                          <td className="p-1 border border-slate-300 font-mono font-bold text-slate-800">{(sec / 3600).toFixed(1)}</td>
+                          <td className="p-1.5 border border-slate-400 text-right font-extrabold text-slate-950">{p.name}</td>
+                          <td className={`p-1.5 border border-slate-400 font-extrabold ${p.status === 'running' ? 'text-emerald-800' : 'text-slate-600'}`}>{p.status === 'running' ? 'تعمل' : 'متوقفة'}</td>
+                          <td className="p-1.5 border border-slate-400 font-mono font-extrabold text-sky-900">{p.flowM3h ?? 0}</td>
+                          <td className="p-1.5 border border-slate-400 font-mono font-bold text-indigo-800">{p.pressureBar ?? 0}</td>
+                          <td className="p-1.5 border border-slate-400 font-mono font-bold text-amber-800">{p.amperage ?? 0}</td>
+                          <td className="p-1.5 border border-slate-400 font-mono font-extrabold text-slate-900">{(sec / 3600).toFixed(1)}</td>
                         </tr>
                       );
                     })}
@@ -1216,16 +1216,16 @@ export function AlumHouseTab({ operator, stationName, setErrorMessage, selectedS
 
             <div className="grid grid-cols-2 print-grid-cols-2 gap-3">
               <div>
-                <h3 className="text-xs font-black text-teal-900 border-b-2 border-teal-700 pb-1 mb-1.5">ثالثاً: خزانات الشبة الخام</h3>
-                <table className="w-full text-center border-collapse border border-sky-900 tabular-nums bg-white">
-                  <thead className="font-black">
-                    <tr>
-                      <th className="p-1.5 border border-slate-300 text-right">الخزان</th>
-                      <th className="p-1.5 border border-slate-300">السعة (م³)</th>
-                      <th className="p-1.5 border border-slate-300">المتاح (م³)</th>
-                      <th className="p-1.5 border border-slate-300">الامتلاء</th>
-                      <th className="p-1.5 border border-slate-300">التركيز</th>
-                      <th className="p-1.5 border border-slate-300 text-right">ملاحظات</th>
+                <h3 className="text-[13px] font-black text-teal-950 border-b-2 border-teal-800 pb-1 mb-1.5">ثالثاً: خزانات الشبة الخام</h3>
+                <table className="w-full text-center border-collapse border-2 border-sky-950 tabular-nums bg-white">
+                  <thead className="font-black text-sky-950">
+                    <tr className="border-b-2 border-sky-950">
+                      <th className="p-1.5 border border-slate-400 text-right">الخزان</th>
+                      <th className="p-1.5 border border-slate-400">السعة (م³)</th>
+                      <th className="p-1.5 border border-slate-400">المتاح (م³)</th>
+                      <th className="p-1.5 border border-slate-400">الامتلاء</th>
+                      <th className="p-1.5 border border-slate-400">التركيز</th>
+                      <th className="p-1.5 border border-slate-400 text-right">ملاحظات</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -1235,12 +1235,12 @@ export function AlumHouseTab({ operator, stationName, setErrorMessage, selectedS
                       const pct = Math.min(100, Math.max(0, (cur / cap) * 100));
                       return (
                         <tr key={t.id}>
-                          <td className="p-1 border border-slate-300 text-right font-bold text-slate-900">{t.name}</td>
-                          <td className="p-1 border border-slate-300 font-mono text-slate-700">{cap}</td>
-                          <td className="p-1 border border-slate-300 font-mono font-bold text-amber-700">{cur.toFixed(1)}</td>
-                          <td className={`p-1 border border-slate-300 font-mono font-bold ${pct < 25 ? 'text-rose-700' : 'text-emerald-700'}`}>{pct.toFixed(0)}%</td>
-                          <td className="p-1 border border-slate-300 font-mono text-indigo-700">{t.concentrationPercent ?? 48}%</td>
-                          <td className="p-1 border border-slate-300 text-right text-slate-600">{t.notes || '—'}</td>
+                          <td className="p-1.5 border border-slate-400 text-right font-extrabold text-slate-950">{t.name}</td>
+                          <td className="p-1.5 border border-slate-400 font-mono font-semibold text-slate-800">{cap}</td>
+                          <td className="p-1.5 border border-slate-400 font-mono font-extrabold text-amber-800">{cur.toFixed(1)}</td>
+                          <td className={`p-1.5 border border-slate-400 font-mono font-extrabold ${pct < 25 ? 'text-rose-800' : 'text-emerald-800'}`}>{pct.toFixed(0)}%</td>
+                          <td className="p-1.5 border border-slate-400 font-mono font-bold text-indigo-800">{t.concentrationPercent ?? 48}%</td>
+                          <td className="p-1.5 border border-slate-400 text-right font-semibold text-slate-700">{t.notes || '—'}</td>
                         </tr>
                       );
                     })}
@@ -1249,25 +1249,25 @@ export function AlumHouseTab({ operator, stationName, setErrorMessage, selectedS
               </div>
 
               <div>
-                <h3 className="text-xs font-black text-teal-900 border-b-2 border-teal-700 pb-1 mb-1.5">رابعاً: خزانات محلول الشبة</h3>
-                <table className="w-full text-center border-collapse border border-sky-900 tabular-nums bg-white">
-                  <thead className="font-black">
-                    <tr>
-                      <th className="p-1.5 border border-slate-300 text-right">الخزان</th>
-                      <th className="p-1.5 border border-slate-300">الحالي / السعة (لتر)</th>
-                      <th className="p-1.5 border border-slate-300">التركيز</th>
-                      <th className="p-1.5 border border-slate-300">الخلاط</th>
-                      <th className="p-1.5 border border-slate-300">الحالة</th>
+                <h3 className="text-[13px] font-black text-teal-950 border-b-2 border-teal-800 pb-1 mb-1.5">رابعاً: خزانات محلول الشبة</h3>
+                <table className="w-full text-center border-collapse border-2 border-sky-950 tabular-nums bg-white">
+                  <thead className="font-black text-sky-950">
+                    <tr className="border-b-2 border-sky-950">
+                      <th className="p-1.5 border border-slate-400 text-right">الخزان</th>
+                      <th className="p-1.5 border border-slate-400">الحالي / السعة (لتر)</th>
+                      <th className="p-1.5 border border-slate-400">التركيز</th>
+                      <th className="p-1.5 border border-slate-400">الخلاط</th>
+                      <th className="p-1.5 border border-slate-400">الحالة</th>
                     </tr>
                   </thead>
                   <tbody>
                     {solutionTanks.map(t => (
                       <tr key={t.id}>
-                        <td className="p-1 border border-slate-300 text-right font-bold text-slate-900">{t.name}</td>
-                        <td className="p-1 border border-slate-300 font-mono font-bold text-teal-700">{(t.currentLiters || 0).toLocaleString()} / {(t.capacityLiters || 5000).toLocaleString()}</td>
-                        <td className="p-1 border border-slate-300 font-mono text-indigo-700">{t.concentrationPercent ?? 8}%</td>
-                        <td className={`p-1 border border-slate-300 font-bold ${t.mixerStatus === 'running' ? 'text-emerald-700' : 'text-slate-400'}`}>{t.mixerStatus === 'running' ? 'يعمل' : 'متوقف'}</td>
-                        <td className={`p-1 border border-slate-300 font-extrabold ${t.status === 'dosing' ? 'text-emerald-700' : t.status === 'preparing' ? 'text-amber-700' : 'text-sky-700'}`}>{t.status === 'dosing' ? 'في خدمة الحقن' : t.status === 'preparing' ? 'تحضير' : 'جاهز'}</td>
+                        <td className="p-1.5 border border-slate-400 text-right font-extrabold text-slate-950">{t.name}</td>
+                        <td className="p-1.5 border border-slate-400 font-mono font-extrabold text-teal-800">{(t.currentLiters || 0).toLocaleString()} / {(t.capacityLiters || 5000).toLocaleString()}</td>
+                        <td className="p-1.5 border border-slate-400 font-mono font-bold text-indigo-800">{t.concentrationPercent ?? 8}%</td>
+                        <td className={`p-1.5 border border-slate-400 font-extrabold ${t.mixerStatus === 'running' ? 'text-emerald-800' : 'text-slate-600'}`}>{t.mixerStatus === 'running' ? 'يعمل' : 'متوقف'}</td>
+                        <td className={`p-1.5 border border-slate-400 font-extrabold ${t.status === 'dosing' ? 'text-emerald-800' : t.status === 'preparing' ? 'text-amber-800' : 'text-sky-800'}`}>{t.status === 'dosing' ? 'في خدمة الحقن' : t.status === 'preparing' ? 'تحضير' : 'جاهز'}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -1276,29 +1276,29 @@ export function AlumHouseTab({ operator, stationName, setErrorMessage, selectedS
             </div>
 
             <div>
-              <h3 className="text-xs font-black text-teal-900 border-b-2 border-teal-700 pb-1 mb-1.5">خامساً: أحدث أحداث عنبر الشبة</h3>
-              <table className="w-full text-center border-collapse border border-sky-900 tabular-nums bg-white">
-                <thead className="font-black">
-                  <tr>
-                    <th className="p-1.5 border border-slate-300">التوقيت</th>
-                    <th className="p-1.5 border border-slate-300 text-right">الوحدة / الخزان</th>
-                    <th className="p-1.5 border border-slate-300">العملية</th>
-                    <th className="p-1.5 border border-slate-300">المسؤول</th>
-                    <th className="p-1.5 border border-slate-300 text-right">التفاصيل</th>
+              <h3 className="text-[13px] font-black text-teal-950 border-b-2 border-teal-800 pb-1 mb-1.5">خامساً: أحدث أحداث عنبر الشبة</h3>
+              <table className="w-full text-center border-collapse border-2 border-sky-950 tabular-nums bg-white">
+                <thead className="font-black text-sky-950">
+                  <tr className="border-b-2 border-sky-950">
+                    <th className="p-1.5 border border-slate-400">التوقيت</th>
+                    <th className="p-1.5 border border-slate-400 text-right">الوحدة / الخزان</th>
+                    <th className="p-1.5 border border-slate-400">العملية</th>
+                    <th className="p-1.5 border border-slate-400">المسؤول</th>
+                    <th className="p-1.5 border border-slate-400 text-right">التفاصيل</th>
                   </tr>
                 </thead>
                 <tbody>
                   {events.slice(0, 25).map(evt => (
                     <tr key={evt.id}>
-                      <td className="p-1 border border-slate-300 font-mono text-slate-700">{new Date(evt.timestamp).toLocaleString('ar-EG')}</td>
-                      <td className="p-1 border border-slate-300 text-right font-bold text-slate-900">{evt.unitName}</td>
-                      <td className={`p-1 border border-slate-300 font-bold ${evt.type === 'start' || evt.type === 'mix_start' ? 'text-emerald-700' : evt.type === 'stop' || evt.type === 'mix_stop' ? 'text-rose-700' : 'text-sky-800'}`}>{evt.type === 'start' ? 'تشغيل' : evt.type === 'stop' ? 'إيقاف' : evt.type === 'mix_start' ? 'بدء الخلاط' : evt.type === 'mix_stop' ? 'إيقاف الخلاط' : 'تحديث'}</td>
-                      <td className="p-1 border border-slate-300 font-semibold text-indigo-800">{evt.operator}</td>
-                      <td className="p-1 border border-slate-300 text-right text-slate-600">{evt.note}</td>
+                      <td className="p-1.5 border border-slate-400 font-mono font-semibold text-slate-800">{new Date(evt.timestamp).toLocaleString('ar-EG')}</td>
+                      <td className="p-1.5 border border-slate-400 text-right font-extrabold text-slate-950">{evt.unitName}</td>
+                      <td className={`p-1.5 border border-slate-400 font-extrabold ${evt.type === 'start' || evt.type === 'mix_start' ? 'text-emerald-800' : evt.type === 'stop' || evt.type === 'mix_stop' ? 'text-rose-800' : 'text-sky-900'}`}>{evt.type === 'start' ? 'تشغيل' : evt.type === 'stop' ? 'إيقاف' : evt.type === 'mix_start' ? 'بدء الخلاط' : evt.type === 'mix_stop' ? 'إيقاف الخلاط' : 'تحديث'}</td>
+                      <td className="p-1.5 border border-slate-400 font-bold text-indigo-900">{evt.operator}</td>
+                      <td className="p-1.5 border border-slate-400 text-right font-semibold text-slate-700">{evt.note}</td>
                     </tr>
                   ))}
                   {events.length === 0 && (
-                    <tr><td colSpan={5} className="p-2 text-slate-500">لا توجد أحداث مسجلة</td></tr>
+                    <tr><td colSpan={5} className="p-2 border border-slate-400 text-slate-600 font-semibold">لا توجد أحداث مسجلة</td></tr>
                   )}
                 </tbody>
               </table>

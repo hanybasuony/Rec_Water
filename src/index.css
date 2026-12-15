@@ -198,13 +198,13 @@
     padding-top: 8px !important;
   }
 
-  /* Refined Corporate Data Tables: Deep Navy Outer Frame + Delicate Hairline Gridlines */
+  /* Refined Corporate Data Tables: Bold Deep-Navy Outer Frame + Primary Header Dividers + Crisp Inner Gridlines */
   table:not(.print-layout-table) {
     width: 100% !important;
     border-collapse: collapse !important;
     background: transparent !important;
     background-color: transparent !important;
-    border: 1.5px solid #0c4a6e !important;
+    border: 2px solid #082f49 !important;
     page-break-inside: auto !important;
   }
 
@@ -219,52 +219,69 @@
   table:not(.print-layout-table) thead {
     display: table-header-group !important;
     background: transparent !important;
+    border-bottom: 2.5px solid #082f49 !important;
   }
 
   table:not(.print-layout-table) th,
   table:not(.print-layout-table) td {
-    border: 1px solid #cbd5e1 !important;
+    border: 1px solid #94a3b8 !important;
     background: transparent !important;
     background-color: transparent !important;
-    font-size: 8.6px !important;
-    padding: 4.5px 5.5px !important;
+    font-size: 10px !important;
+    font-weight: 600;
+    padding: 5px 6px !important;
     height: auto !important;
-    line-height: 1.38 !important;
+    line-height: 1.44 !important;
   }
 
   table:not(.print-layout-table) thead tr th,
   table:not(.print-layout-table) thead th {
     background: #ffffff !important;
     background-color: #ffffff !important;
-    color: #0c4a6e;
-    font-weight: 800 !important;
-    border: 1px solid #94a3b8 !important;
-    border-bottom: 2px solid #0284c7 !important;
-    font-size: 8.8px !important;
-    padding: 5px 5.5px !important;
+    color: #082f49;
+    font-weight: 900 !important;
+    border: 1.25px solid #475569 !important;
+    border-bottom: 1.75px solid #0c4a6e !important;
+    font-size: 10.4px !important;
+    padding: 6px 6px !important;
+    line-height: 1.38 !important;
+  }
+
+  table:not(.print-layout-table) tbody tr:first-child td,
+  table:not(.print-layout-table) tbody tr:first-child th {
+    border-top: 2.5px solid #082f49 !important;
   }
 
   /* Compact Document Control Metadata Table Inside Repeating Header */
   table.print-doc-meta-table {
-    border: 1px solid #0c4a6e !important;
+    border: 1.75px solid #082f49 !important;
   }
 
   table.print-doc-meta-table th,
   table.print-doc-meta-table td {
-    border: 1px solid #cbd5e1 !important;
-    font-size: 8.2px !important;
-    padding: 2.5px 6px !important;
-    line-height: 1.25 !important;
+    border: 1px solid #64748b !important;
+    font-size: 9.2px !important;
+    font-weight: 700;
+    padding: 3.5px 7px !important;
+    line-height: 1.32 !important;
   }
 
   .print-total-row td,
   .print-total-row th {
-    border-top: 2px solid #0c4a6e !important;
-    border-bottom: 1.5px solid #0c4a6e !important;
+    border-top: 2.5px solid #082f49 !important;
+    border-bottom: 2px solid #082f49 !important;
     font-weight: 900 !important;
-    padding-top: 5px !important;
-    padding-bottom: 5px !important;
+    font-size: 10.2px !important;
+    padding-top: 6px !important;
+    padding-bottom: 6px !important;
   }
+
+  /* High-contrast text clarity on white paper (prevent washed-out gray text) */
+  .text-slate-400 { color: #64748b !important; }
+  .text-slate-500 { color: #334155 !important; }
+  .text-slate-600 { color: #1e293b !important; }
+  .text-slate-700 { color: #0f172a !important; }
+  .divide-slate-300 > :not(:last-child) { border-color: #64748b !important; }
 
   .sticky {
     position: static !important;
@@ -514,7 +531,7 @@ body.exporting-pdf-mode table:not(.print-layout-table) {
   border-collapse: collapse !important;
   background: transparent !important;
   background-color: transparent !important;
-  border: 1.5px solid #0c4a6e !important;
+  border: 2px solid #082f49 !important;
 }
 
 body.exporting-pdf-mode table:not(.print-layout-table) tr {
@@ -522,49 +539,68 @@ body.exporting-pdf-mode table:not(.print-layout-table) tr {
   background-color: transparent !important;
 }
 
+body.exporting-pdf-mode table:not(.print-layout-table) thead {
+  border-bottom: 2.5px solid #082f49 !important;
+}
+
 body.exporting-pdf-mode table:not(.print-layout-table) th,
 body.exporting-pdf-mode table:not(.print-layout-table) td {
-  border: 1px solid #cbd5e1 !important;
+  border: 1px solid #94a3b8 !important;
   background: transparent !important;
   background-color: transparent !important;
-  font-size: 8.6px !important;
-  padding: 4.5px 5.5px !important;
+  font-size: 10px !important;
+  font-weight: 600;
+  padding: 5px 6px !important;
   height: auto !important;
-  line-height: 1.38 !important;
+  line-height: 1.44 !important;
 }
 
 body.exporting-pdf-mode table:not(.print-layout-table) thead tr th,
 body.exporting-pdf-mode table:not(.print-layout-table) thead th {
   background: #ffffff !important;
   background-color: #ffffff !important;
-  color: #0c4a6e;
-  font-weight: 800 !important;
-  border: 1px solid #94a3b8 !important;
-  border-bottom: 2px solid #0284c7 !important;
-  font-size: 8.8px !important;
-  padding: 5px 5.5px !important;
+  color: #082f49;
+  font-weight: 900 !important;
+  border: 1.25px solid #475569 !important;
+  border-bottom: 1.75px solid #0c4a6e !important;
+  font-size: 10.4px !important;
+  padding: 6px 6px !important;
+  line-height: 1.38 !important;
+}
+
+body.exporting-pdf-mode table:not(.print-layout-table) tbody tr:first-child td,
+body.exporting-pdf-mode table:not(.print-layout-table) tbody tr:first-child th {
+  border-top: 2.5px solid #082f49 !important;
 }
 
 body.exporting-pdf-mode table.print-doc-meta-table {
-  border: 1px solid #0c4a6e !important;
+  border: 1.75px solid #082f49 !important;
 }
 
 body.exporting-pdf-mode table.print-doc-meta-table th,
 body.exporting-pdf-mode table.print-doc-meta-table td {
-  border: 1px solid #cbd5e1 !important;
-  font-size: 8.2px !important;
-  padding: 2.5px 6px !important;
-  line-height: 1.25 !important;
+  border: 1px solid #64748b !important;
+  font-size: 9.2px !important;
+  font-weight: 700;
+  padding: 3.5px 7px !important;
+  line-height: 1.32 !important;
 }
 
 body.exporting-pdf-mode .print-total-row td,
 body.exporting-pdf-mode .print-total-row th {
-  border-top: 2px solid #0c4a6e !important;
-  border-bottom: 1.5px solid #0c4a6e !important;
+  border-top: 2.5px solid #082f49 !important;
+  border-bottom: 2px solid #082f49 !important;
   font-weight: 900 !important;
-  padding-top: 5px !important;
-  padding-bottom: 5px !important;
+  font-size: 10.2px !important;
+  padding-top: 6px !important;
+  padding-bottom: 6px !important;
 }
+
+body.exporting-pdf-mode .text-slate-400 { color: #64748b !important; }
+body.exporting-pdf-mode .text-slate-500 { color: #334155 !important; }
+body.exporting-pdf-mode .text-slate-600 { color: #1e293b !important; }
+body.exporting-pdf-mode .text-slate-700 { color: #0f172a !important; }
+body.exporting-pdf-mode .divide-slate-300 > :not(:last-child) { border-color: #64748b !important; }
 
 body.exporting-pdf-mode .sticky {
   position: static !important;

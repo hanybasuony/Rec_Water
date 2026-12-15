@@ -27,7 +27,7 @@ export function EditableCell({
         className="w-full h-full relative flex items-center justify-center bg-slate-50/40"
         title="عرض فقط — غير مصرح بتعديل جداول القراءات"
       >
-        <span className={`font-bold text-[11px] tabular-nums text-slate-700 text-center w-full truncate px-1 ${className}`}>
+        <span className={`font-bold text-[11.5px] tabular-nums text-slate-900 text-center w-full truncate px-1 ${className}`}>
           {localVal || placeholder}
         </span>
       </div>
@@ -37,7 +37,7 @@ export function EditableCell({
   return (
     <div className="w-full h-full relative flex items-center justify-center">
       {/* Print-only static text representation */}
-      <span className="hidden print:block font-bold text-[9px] text-center w-full truncate px-1">
+      <span className="hidden print:block font-extrabold text-[10px] text-slate-900 text-center w-full truncate px-1">
         {localVal || placeholder}
       </span>
       
@@ -52,7 +52,7 @@ export function EditableCell({
             onChange(localVal);
           }
         }}
-        className={`print:hidden w-full h-full bg-transparent text-center border-none outline-none focus:bg-sky-50 focus:text-slate-900 font-bold text-[11px] tabular-nums select-all placeholder-slate-400 transition-colors text-slate-900 ${className}`}
+        className={`print:hidden w-full h-full bg-transparent text-center border-none outline-none focus:bg-sky-50 focus:text-slate-950 font-bold text-[11.5px] tabular-nums select-all placeholder-slate-500 transition-colors text-slate-950 ${className}`}
       />
     </div>
   );

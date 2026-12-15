@@ -306,7 +306,7 @@ export function LogsTab({
       </div>
 
       {/* Main Logs Table */}
-      <div className="bg-white border border-slate-200 rounded-xl shadow-2xs overflow-hidden no-print">
+      <div className="bg-white border-2 border-sky-900/70 rounded-xl shadow-2xs overflow-hidden no-print">
         {loading ? (
           <div className="p-10 text-center text-slate-500 flex flex-col items-center justify-center gap-2.5">
             <span className="w-6 h-6 rounded-full border-2 border-sky-700 border-t-transparent animate-spin"></span>
@@ -321,35 +321,35 @@ export function LogsTab({
           <div className="overflow-x-auto">
             <table className="w-full text-right border-collapse text-xs">
               <thead>
-                <tr className="bg-slate-100 border-b border-slate-200 text-slate-700 font-extrabold">
-                  <th className="py-2.5 px-3 w-12 text-center">النوع</th>
-                  <th className="py-2.5 px-3 w-36">المستخدم</th>
-                  <th className="py-2.5 px-3 w-24">المستوى</th>
-                  <th className="py-2.5 px-3 w-36">التبويب المستهدف</th>
-                  <th className="py-2.5 px-3">تفاصيل التعديل والحدث</th>
+                <tr className="bg-sky-100/80 border-b-2 border-sky-800 text-sky-950 font-black">
+                  <th className="py-2.5 px-3 w-12 text-center border-l border-slate-300">النوع</th>
+                  <th className="py-2.5 px-3 w-36 border-l border-slate-300">المستخدم</th>
+                  <th className="py-2.5 px-3 w-24 border-l border-slate-300">المستوى</th>
+                  <th className="py-2.5 px-3 w-36 border-l border-slate-300">التبويب المستهدف</th>
+                  <th className="py-2.5 px-3 border-l border-slate-300">تفاصيل التعديل والحدث</th>
                   <th className="py-2.5 px-3 w-32">الوقت والتاريخ</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-200">
+              <tbody className="divide-y divide-slate-300">
                 {filteredLogs.map((log) => (
                   <tr key={log.id} className="hover:bg-slate-50 transition-colors">
-                    <td className="py-2 px-3 text-center">
+                    <td className="py-2 px-3 text-center border-l border-slate-200">
                       <div className="flex items-center justify-center">
                         <div className={`w-7 h-7 rounded-md flex items-center justify-center border ${getActionBadgeColor(log.action)}`}>
                           {getActionIcon(log.action)}
                         </div>
                       </div>
                     </td>
-                    <td className="py-2 px-3 font-bold text-slate-900">
+                    <td className="py-2 px-3 font-bold text-slate-900 border-l border-slate-200">
                       <div className="flex items-center gap-1.5">
-                        <User className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                        <User className="w-3.5 h-3.5 text-slate-500 shrink-0" />
                         <div className="flex flex-col">
-                          <span className="text-xs font-bold text-slate-900">{log.name}</span>
-                          <span className="text-[10px] text-slate-500 font-mono">{log.username}</span>
+                          <span className="text-xs font-extrabold text-slate-950">{log.name}</span>
+                          <span className="text-[10.5px] text-slate-600 font-mono">{log.username}</span>
                         </div>
                       </div>
                     </td>
-                    <td className="py-2 px-3">
+                    <td className="py-2 px-3 border-l border-slate-200">
                       <span className={`text-[11px] font-bold px-2 py-0.5 rounded-md border whitespace-nowrap ${
                         log.role === 'admin' 
                           ? 'bg-amber-50 text-amber-800 border-amber-200' 
@@ -358,26 +358,26 @@ export function LogsTab({
                         {log.role === 'admin' ? 'مدير' : 'مناوب'}
                       </span>
                     </td>
-                    <td className="py-2 px-3 font-bold text-slate-800">
+                    <td className="py-2 px-3 font-bold text-slate-800 border-l border-slate-200">
                       <span className="bg-slate-100 px-2 py-0.5 rounded-md border border-slate-200 text-[11px] whitespace-nowrap">
                         {log.target}
                       </span>
                     </td>
-                    <td className="py-2 px-3 text-slate-700 font-medium leading-relaxed max-w-sm">
+                    <td className="py-2 px-3 text-slate-800 font-medium leading-relaxed max-w-sm border-l border-slate-200">
                       <p className="line-clamp-2" title={log.details}>
                         {log.details}
                       </p>
                     </td>
-                    <td className="py-2 px-3 text-slate-600 font-mono font-semibold whitespace-nowrap tabular-nums">
+                    <td className="py-2 px-3 text-slate-700 font-mono font-semibold whitespace-nowrap tabular-nums">
                       <div className="flex items-center gap-1 text-[11px]">
-                        <Clock className="w-3 h-3 text-slate-400 shrink-0" />
+                        <Clock className="w-3 h-3 text-slate-500 shrink-0" />
                         <span>
                           {new Date(log.timestamp).toLocaleDateString('ar-EG', {
                             month: '2-digit',
                             day: '2-digit'
                           })}
                         </span>
-                        <span className="text-slate-400">·</span>
+                        <span className="text-slate-500">·</span>
                         <span>
                           {new Date(log.timestamp).toLocaleTimeString('ar-EG', {
                             hour: '2-digit',
@@ -436,64 +436,64 @@ export function LogsTab({
           logoUrl={logoUrl}
           classification="وثيقة تدقيق ومراقبة تشغيلية"
         >
-          <div className="border border-sky-900 border-t-2 border-t-sky-700 divide-x divide-x-reverse divide-slate-300 grid grid-cols-4 print-grid-cols-4 text-center tabular-nums mb-4 bg-white">
+          <div className="border-2 border-sky-950 border-t-[3px] border-t-sky-700 divide-x divide-x-reverse divide-slate-500 grid grid-cols-4 print-grid-cols-4 text-center tabular-nums mb-4 bg-white">
             <div className="p-2">
-              <span className="text-[9.5px] text-sky-900 font-extrabold block">السجلات المطابقة للطباعة</span>
-              <span className="text-sm font-black text-sky-800">{filteredLogs.length}</span>
+              <span className="text-[10.5px] text-sky-950 font-black block">السجلات المطابقة للطباعة</span>
+              <span className="text-sm font-black text-sky-900">{filteredLogs.length}</span>
             </div>
             <div className="p-2">
-              <span className="text-[9.5px] text-sky-900 font-extrabold block">عمليات التعديل والتحديث</span>
-              <span className="text-sm font-black text-indigo-700">{totalEdits}</span>
+              <span className="text-[10.5px] text-sky-950 font-black block">عمليات التعديل والتحديث</span>
+              <span className="text-sm font-black text-indigo-800">{totalEdits}</span>
             </div>
             <div className="p-2">
-              <span className="text-[9.5px] text-sky-900 font-extrabold block">تسجيلات الدخول</span>
-              <span className="text-sm font-black text-emerald-700">{totalLogins}</span>
+              <span className="text-[10.5px] text-sky-950 font-black block">تسجيلات الدخول</span>
+              <span className="text-sm font-black text-emerald-800">{totalLogins}</span>
             </div>
             <div className="p-2">
-              <span className="text-[9.5px] text-sky-900 font-extrabold block">عمليات الحذف المسجلة</span>
-              <span className="text-sm font-black text-rose-700">{totalDeletions}</span>
+              <span className="text-[10.5px] text-sky-950 font-black block">عمليات الحذف المسجلة</span>
+              <span className="text-sm font-black text-rose-800">{totalDeletions}</span>
             </div>
           </div>
 
           <div className="mb-4">
-            <h3 className="text-xs font-black text-sky-900 border-b-2 border-sky-700 pb-1 mb-2">
+            <h3 className="text-[13px] font-black text-sky-950 border-b-2 border-sky-800 pb-1 mb-2">
               أولاً: سجل الأحداث والعمليات الرقمية ({filteredLogs.length} سجل)
             </h3>
-            <table className="w-full text-right border-collapse border border-sky-900 text-[9.5px] tabular-nums bg-white">
+            <table className="w-full text-right border-collapse border-2 border-sky-950 text-[10px] tabular-nums bg-white">
               <thead>
-                <tr className="font-black text-sky-950 border-b-2 border-sky-600">
-                  <th className="p-1.5 border border-slate-300 text-center w-8">#</th>
-                  <th className="p-1.5 border border-slate-300 text-center w-16">الإجراء</th>
-                  <th className="p-1.5 border border-slate-300 w-28">المستخدم</th>
-                  <th className="p-1.5 border border-slate-300 text-center w-16">المستوى</th>
-                  <th className="p-1.5 border border-slate-300 w-28">التبويب المستهدف</th>
-                  <th className="p-1.5 border border-slate-300">تفاصيل العملية والحدث</th>
-                  <th className="p-1.5 border border-slate-300 text-center w-28">التاريخ والوقت</th>
+                <tr className="font-black text-sky-950 border-b-2 border-sky-950">
+                  <th className="p-1.5 border border-slate-400 text-center w-8">#</th>
+                  <th className="p-1.5 border border-slate-400 text-center w-16">الإجراء</th>
+                  <th className="p-1.5 border border-slate-400 w-28">المستخدم</th>
+                  <th className="p-1.5 border border-slate-400 text-center w-16">المستوى</th>
+                  <th className="p-1.5 border border-slate-400 w-28">التبويب المستهدف</th>
+                  <th className="p-1.5 border border-slate-400">تفاصيل العملية والحدث</th>
+                  <th className="p-1.5 border border-slate-400 text-center w-28">التاريخ والوقت</th>
                 </tr>
               </thead>
               <tbody>
                 {filteredLogs.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="p-3 text-center text-slate-500 border border-slate-300">لا توجد سجلات مطابقة لمعايير التصفية الحالية.</td>
+                    <td colSpan={7} className="p-3 text-center text-slate-600 font-semibold border border-slate-400">لا توجد سجلات مطابقة لمعايير التصفية الحالية.</td>
                   </tr>
                 ) : (
                   filteredLogs.slice(0, 150).map((log, idx) => {
                     const actionColor =
-                      log.action === 'delete' ? 'text-rose-700' :
-                      log.action === 'login' ? 'text-emerald-700' :
-                      log.action === 'create' ? 'text-teal-700' :
-                      log.action === 'print' || log.action === 'export' ? 'text-purple-700' :
-                      log.action === 'logout' ? 'text-slate-500' :
-                      'text-sky-800';
+                      log.action === 'delete' ? 'text-rose-800' :
+                      log.action === 'login' ? 'text-emerald-800' :
+                      log.action === 'create' ? 'text-teal-800' :
+                      log.action === 'print' || log.action === 'export' ? 'text-purple-800' :
+                      log.action === 'logout' ? 'text-slate-700' :
+                      'text-sky-900';
                     return (
                       <tr key={`print-log-${log.id}`}>
-                        <td className="p-1 border border-slate-300 text-center font-mono text-slate-600">{idx + 1}</td>
-                        <td className={`p-1 border border-slate-300 text-center font-extrabold ${actionColor}`}>{log.action}</td>
-                        <td className="p-1 border border-slate-300 font-bold text-slate-900">{log.name}</td>
-                        <td className={`p-1 border border-slate-300 text-center font-bold ${log.role === 'admin' ? 'text-amber-700' : 'text-sky-800'}`}>{log.role === 'admin' ? 'مدير' : 'مناوب'}</td>
-                        <td className="p-1 border border-slate-300 font-semibold text-indigo-800">{log.target}</td>
-                        <td className="p-1 border border-slate-300 text-slate-700">{log.details}</td>
-                        <td className="p-1 border border-slate-300 text-center font-mono text-slate-600">
+                        <td className="p-1.5 border border-slate-400 text-center font-mono font-bold text-slate-700">{idx + 1}</td>
+                        <td className={`p-1.5 border border-slate-400 text-center font-extrabold ${actionColor}`}>{log.action}</td>
+                        <td className="p-1.5 border border-slate-400 font-extrabold text-slate-950">{log.name}</td>
+                        <td className={`p-1.5 border border-slate-400 text-center font-extrabold ${log.role === 'admin' ? 'text-amber-800' : 'text-sky-900'}`}>{log.role === 'admin' ? 'مدير' : 'مناوب'}</td>
+                        <td className="p-1.5 border border-slate-400 font-bold text-indigo-900">{log.target}</td>
+                        <td className="p-1.5 border border-slate-400 font-semibold text-slate-800">{log.details}</td>
+                        <td className="p-1.5 border border-slate-400 text-center font-mono font-semibold text-slate-700">
                           {new Date(log.timestamp).toLocaleString('ar-EG', {
                             month: '2-digit',
                             day: '2-digit',

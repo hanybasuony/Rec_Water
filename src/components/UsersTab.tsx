@@ -461,19 +461,19 @@ export function UsersTab({
             <span className="text-[11px] font-bold text-slate-500 tabular-nums">{users.length} حساب</span>
           </div>
 
-          <div className="overflow-x-auto rounded-lg border border-slate-200">
+          <div className="overflow-x-auto rounded-lg border-2 border-sky-900/70">
             <table className="w-full text-xs text-right border-collapse">
               <thead>
-                <tr className="bg-slate-100 border-b border-slate-200 text-slate-700 font-extrabold">
-                  <th className="py-2 px-3">الاسم بالكامل</th>
-                  <th className="py-2 px-3">المحطة المختصة</th>
-                  <th className="py-2 px-3">اسم المستخدم</th>
-                  <th className="py-2 px-3">كلمة المرور</th>
-                  <th className="py-2 px-3 text-center">الصلاحية</th>
-                  <th className="py-2 px-3 w-16"></th>
+                <tr className="bg-sky-100/80 border-b-2 border-sky-800 text-sky-950 font-black">
+                  <th className="py-2.5 px-3 border-l border-slate-300">الاسم بالكامل</th>
+                  <th className="py-2.5 px-3 border-l border-slate-300">المحطة المختصة</th>
+                  <th className="py-2.5 px-3 border-l border-slate-300">اسم المستخدم</th>
+                  <th className="py-2.5 px-3 border-l border-slate-300">كلمة المرور</th>
+                  <th className="py-2.5 px-3 border-l border-slate-300 text-center">الصلاحية</th>
+                  <th className="py-2.5 px-3 w-16"></th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-200">
+              <tbody className="divide-y divide-slate-300">
                 {users.map((user) => {
                   const isUserEditing = editingUserId === user.id;
                   const isCurrent = user.id === currentUser?.id;
@@ -625,40 +625,40 @@ export function UsersTab({
           logoUrl={logoUrl}
           classification="وثيقة أمن وحوكمة الحسابات"
         >
-          <div className="border border-sky-900 border-t-2 border-t-indigo-700 divide-x divide-x-reverse divide-slate-300 grid grid-cols-4 print-grid-cols-4 text-center tabular-nums mb-4 bg-white">
+          <div className="border-2 border-sky-950 border-t-[3px] border-t-indigo-700 divide-x divide-x-reverse divide-slate-500 grid grid-cols-4 print-grid-cols-4 text-center tabular-nums mb-4 bg-white">
             <div className="p-2">
-              <span className="text-[9.5px] text-sky-900 font-extrabold block">إجمالي الحسابات المسجلة</span>
-              <span className="text-sm font-black text-sky-800">{users.length}</span>
+              <span className="text-[10.5px] text-sky-950 font-black block">إجمالي الحسابات المسجلة</span>
+              <span className="text-sm font-black text-sky-900">{users.length}</span>
             </div>
             <div className="p-2">
-              <span className="text-[9.5px] text-sky-900 font-extrabold block">حسابات الإدارة العليا</span>
-              <span className="text-sm font-black text-amber-700">{users.filter(u => u.role === 'admin').length}</span>
+              <span className="text-[10.5px] text-sky-950 font-black block">حسابات الإدارة العليا</span>
+              <span className="text-sm font-black text-amber-800">{users.filter(u => u.role === 'admin').length}</span>
             </div>
             <div className="p-2">
-              <span className="text-[9.5px] text-sky-900 font-extrabold block">حسابات مسؤولي الورديات</span>
-              <span className="text-sm font-black text-emerald-700">{users.filter(u => u.role !== 'admin').length}</span>
+              <span className="text-[10.5px] text-sky-950 font-black block">حسابات مسؤولي الورديات</span>
+              <span className="text-sm font-black text-emerald-800">{users.filter(u => u.role !== 'admin').length}</span>
             </div>
             <div className="p-2">
-              <span className="text-[9.5px] text-sky-900 font-extrabold block">المحطات المشمولة بالنظام</span>
-              <span className="text-sm font-black text-indigo-700">{stations.length}</span>
+              <span className="text-[10.5px] text-sky-950 font-black block">المحطات المشمولة بالنظام</span>
+              <span className="text-sm font-black text-indigo-800">{stations.length}</span>
             </div>
           </div>
 
           <div className="mb-4">
-            <h3 className="text-xs font-black text-sky-900 border-b-2 border-sky-700 pb-1 mb-2">
+            <h3 className="text-[13px] font-black text-sky-950 border-b-2 border-sky-800 pb-1 mb-2">
               أولاً: بيان الحسابات المعتمدة وصلاحياتها ({users.length} حساب)
             </h3>
-            <table className="w-full text-center border-collapse border border-sky-900 text-[10px] tabular-nums bg-white">
+            <table className="w-full text-center border-collapse border-2 border-sky-950 text-[10.5px] tabular-nums bg-white">
               <thead>
-                <tr className="font-black text-sky-950 border-b-2 border-sky-600">
-                  <th className="p-1.5 border border-slate-300 w-8">#</th>
-                  <th className="p-1.5 border border-slate-300 text-right">الاسم بالكامل</th>
-                  <th className="p-1.5 border border-slate-300">اسم المستخدم</th>
-                  <th className="p-1.5 border border-slate-300">المستوى الوظيفي</th>
-                  <th className="p-1.5 border border-slate-300">المحطة المختصة</th>
-                  <th className="p-1.5 border border-slate-300">نطاق الشاشات</th>
-                  <th className="p-1.5 border border-slate-300">نطاق العمليات</th>
-                  <th className="p-1.5 border border-slate-300">تاريخ الإنشاء</th>
+                <tr className="font-black text-sky-950 border-b-2 border-sky-950">
+                  <th className="p-1.5 border border-slate-400 w-8">#</th>
+                  <th className="p-1.5 border border-slate-400 text-right">الاسم بالكامل</th>
+                  <th className="p-1.5 border border-slate-400">اسم المستخدم</th>
+                  <th className="p-1.5 border border-slate-400">المستوى الوظيفي</th>
+                  <th className="p-1.5 border border-slate-400">المحطة المختصة</th>
+                  <th className="p-1.5 border border-slate-400">نطاق الشاشات</th>
+                  <th className="p-1.5 border border-slate-400">نطاق العمليات</th>
+                  <th className="p-1.5 border border-slate-400">تاريخ الإنشاء</th>
                 </tr>
               </thead>
               <tbody>
@@ -671,16 +671,16 @@ export function UsersTab({
                       : u.stationName || stations.find(s => s.id === (u.stationId || selectedStationId))?.name || 'المحطة الرئيسية';
                   return (
                     <tr key={`print-user-${u.id}`}>
-                      <td className="p-1.5 border border-slate-300 font-mono text-slate-600">{idx + 1}</td>
-                      <td className="p-1.5 border border-slate-300 text-right font-bold text-slate-900">{u.name}</td>
-                      <td className="p-1.5 border border-slate-300 font-mono text-indigo-800 font-bold" dir="ltr">{u.username}</td>
-                      <td className={`p-1.5 border border-slate-300 font-extrabold ${u.role === 'admin' ? 'text-amber-700' : 'text-sky-800'}`}>
+                      <td className="p-1.5 border border-slate-400 font-mono font-bold text-slate-700">{idx + 1}</td>
+                      <td className="p-1.5 border border-slate-400 text-right font-extrabold text-slate-950">{u.name}</td>
+                      <td className="p-1.5 border border-slate-400 font-mono text-indigo-900 font-extrabold" dir="ltr">{u.username}</td>
+                      <td className={`p-1.5 border border-slate-400 font-extrabold ${u.role === 'admin' ? 'text-amber-800' : 'text-sky-900'}`}>
                         {u.role === 'admin' ? 'مدير النظام' : 'مسؤول وردية'}
                       </td>
-                      <td className="p-1.5 border border-slate-300 font-semibold text-emerald-800">{uStation}</td>
-                      <td className="p-1.5 border border-slate-300 font-mono font-bold text-sky-800">{uCounts.tabsEnabled} / {uCounts.tabsTotal}</td>
-                      <td className="p-1.5 border border-slate-300 font-mono font-bold text-purple-700">{uCounts.actionsEnabled} / {uCounts.actionsTotal}</td>
-                      <td className="p-1.5 border border-slate-300 font-mono text-slate-600">
+                      <td className="p-1.5 border border-slate-400 font-bold text-emerald-900">{uStation}</td>
+                      <td className="p-1.5 border border-slate-400 font-mono font-extrabold text-sky-900">{uCounts.tabsEnabled} / {uCounts.tabsTotal}</td>
+                      <td className="p-1.5 border border-slate-400 font-mono font-extrabold text-purple-800">{uCounts.actionsEnabled} / {uCounts.actionsTotal}</td>
+                      <td className="p-1.5 border border-slate-400 font-mono font-semibold text-slate-700">
                         {u.createdAt ? new Date(u.createdAt).toLocaleDateString('ar-EG') : '—'}
                       </td>
                     </tr>

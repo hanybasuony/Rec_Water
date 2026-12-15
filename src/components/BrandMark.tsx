@@ -60,7 +60,7 @@ export function BrandMark({
           />
         </div>
         <div className="text-right">
-          <p className="text-[10px] font-extrabold text-sky-800 leading-tight">
+          <p className="text-[10.5px] font-extrabold text-sky-900 leading-tight">
             {subtitle || 'الشركة القابضة لمياه الشرب والصرف الصحي'}
           </p>
           <div className="flex flex-wrap items-center gap-2 mt-0.5">
@@ -73,8 +73,8 @@ export function BrandMark({
               <span className="wols-letter-l" style={{ color: '#1d4ed8' }}>L</span>
               <span className="wols-letter-s" style={{ color: '#d97706' }}>S</span>
             </span>
-            <span className="text-sky-700 font-bold text-xs" aria-hidden="true">|</span>
-            <span className="text-sm font-black text-slate-900 leading-tight">
+            <span className="text-sky-800 font-black text-xs" aria-hidden="true">|</span>
+            <span className="text-[15px] font-black text-slate-950 leading-tight">
               نظام سجلات تشغيل محطات مياه الشرب
             </span>
           </div>

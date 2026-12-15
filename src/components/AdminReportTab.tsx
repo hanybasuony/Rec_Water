@@ -577,47 +577,47 @@ export function AdminReportTab({
         classification="وثيقة رقابة إدارية عليا"
       >
         <div className="hidden print:block printable-report-sheet bg-white text-slate-900 p-0 mb-3" dir="rtl">
-          <div className="border border-sky-900 border-t-2 border-t-sky-700 divide-x divide-x-reverse divide-slate-300 grid grid-cols-5 print-grid-cols-5 text-center tabular-nums mb-3 bg-white">
+          <div className="border-2 border-sky-950 border-t-[3px] border-t-sky-700 divide-x divide-x-reverse divide-slate-500 grid grid-cols-5 print-grid-cols-5 text-center tabular-nums mb-3 bg-white">
             <div className="p-2">
-              <span className="text-[9px] text-slate-600 font-bold block">المحطات المشمولة</span>
-              <span className="text-xs font-black text-sky-900">
+              <span className="text-[10.5px] text-sky-950 font-black block">المحطات المشمولة</span>
+              <span className="text-sm font-black text-sky-950">
                 {displayedDetails.length} / {stations.length}
               </span>
             </div>
             <div className="p-2">
-              <span className="text-[9px] text-slate-600 font-bold block">إجمالي المياه العكرة</span>
-              <span className="text-xs font-black text-sky-700">
+              <span className="text-[10.5px] text-sky-950 font-black block">إجمالي المياه العكرة</span>
+              <span className="text-sm font-black text-sky-900">
                 {totalRawWaterAllStations.toLocaleString('ar-EG')} م³
               </span>
             </div>
             <div className="p-2">
-              <span className="text-[9px] text-slate-600 font-bold block">إجمالي المياه المرشحة</span>
-              <span className="text-xs font-black text-emerald-700">
+              <span className="text-[10.5px] text-sky-950 font-black block">إجمالي المياه المرشحة</span>
+              <span className="text-sm font-black text-emerald-800">
                 {totalFilteredWaterAllStations.toLocaleString('ar-EG')} م³
               </span>
             </div>
             <div className="p-2">
-              <span className="text-[9px] text-slate-600 font-bold block">المضخات العاملة</span>
-              <span className="text-xs font-black text-amber-700">
+              <span className="text-[10.5px] text-sky-950 font-black block">المضخات العاملة</span>
+              <span className="text-sm font-black text-amber-800">
                 {totalRunningPumpsAllStations} / {totalPumpsAllStations}
               </span>
             </div>
             <div className="p-2">
-              <span className="text-[9px] text-slate-600 font-bold block">أسطوانات الكلور / الشبة</span>
-              <span className="text-xs font-black text-purple-700">
+              <span className="text-[10.5px] text-sky-950 font-black block">أسطوانات الكلور / الشبة</span>
+              <span className="text-sm font-black text-purple-800">
                 {totalChlorineCylindersAllStations} كلور · {totalActiveAlumPumpsAllStations} شبة
               </span>
             </div>
           </div>
 
-          <h3 className="text-xs font-black text-sky-900 border-b-2 border-sky-700 pb-1 mb-1">
+          <h3 className="text-[13px] font-black text-sky-950 border-b-2 border-sky-800 pb-1 mb-1">
             أولاً: جدول المقارنة الفنية والإنتاجية والكيميائية بين المحطات
           </h3>
         </div>
 
         {/* Main Aggregation Data Table (comparison) */}
-        <div className="bg-white border border-slate-200 rounded-xl shadow-2xs overflow-hidden print:rounded-none print:border-none print:shadow-none print:bg-transparent">
-          <div className="px-3.5 py-2.5 bg-slate-50 border-b border-slate-200 flex flex-col sm:flex-row gap-2 items-center justify-between print:hidden">
+        <div className="bg-white border-2 border-sky-900/70 rounded-xl shadow-2xs overflow-hidden print:rounded-none print:border-none print:shadow-none print:bg-transparent">
+          <div className="px-3.5 py-2.5 bg-slate-50 border-b-2 border-sky-800/30 flex flex-col sm:flex-row gap-2 items-center justify-between print:hidden">
           <h3 className="text-xs font-extrabold text-slate-900 flex items-center gap-1.5">
             <Activity className="w-4 h-4 text-sky-700" />
             جدول المقارنة الفنية والإنتاجية والكيميائية بين المحطات
@@ -711,70 +711,70 @@ export function AdminReportTab({
             <div className="hidden md:block print:block overflow-x-auto">
               <table className="w-full text-right border-collapse text-xs">
                 <thead>
-                  <tr className="bg-slate-100 border-b border-slate-200 text-sky-900 font-extrabold print:bg-transparent print:border-b-2 print:border-sky-700">
-                    <th className="py-2.5 px-3 w-40">المحطة</th>
-                    <th className="py-2.5 px-3 text-center">المضخات العاملة</th>
-                    <th className="py-2.5 px-3 text-center">المياه العكرة (م³)</th>
-                    <th className="py-2.5 px-3 text-center">المياه المرشحة (م³)</th>
-                    <th className="py-2.5 px-3 text-center">مياه الغسيل (م³)</th>
-                    <th className="py-2.5 px-3 text-center">مياه البوستر (م³)</th>
-                    <th className="py-2.5 px-3 text-center">متوسط الجهد (فولت)</th>
-                    <th className="py-2.5 px-3 text-center">المرشحات النشطة</th>
-                    <th className="py-2.5 px-3 text-center">أسطوانات الكلور والشبة</th>
+                  <tr className="bg-sky-100/80 border-b-2 border-sky-800 text-sky-950 font-black print:bg-transparent print:border-b-2 print:border-sky-950">
+                    <th className="py-2.5 px-3 w-40 border-l border-slate-300">المحطة</th>
+                    <th className="py-2.5 px-3 text-center border-l border-slate-300">المضخات العاملة</th>
+                    <th className="py-2.5 px-3 text-center border-l border-slate-300">المياه العكرة (م³)</th>
+                    <th className="py-2.5 px-3 text-center border-l border-slate-300">المياه المرشحة (م³)</th>
+                    <th className="py-2.5 px-3 text-center border-l border-slate-300">مياه الغسيل (م³)</th>
+                    <th className="py-2.5 px-3 text-center border-l border-slate-300">مياه البوستر (م³)</th>
+                    <th className="py-2.5 px-3 text-center border-l border-slate-300">متوسط الجهد (فولت)</th>
+                    <th className="py-2.5 px-3 text-center border-l border-slate-300">المرشحات النشطة</th>
+                    <th className="py-2.5 px-3 text-center border-l border-slate-300">أسطوانات الكلور والشبة</th>
                     <th className="py-2.5 px-3 text-center print:hidden">تحديثات السجل</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-200 print:divide-slate-300">
+                <tbody className="divide-y divide-slate-300">
                   {displayedDetails.map((d) => (
-                    <tr key={d.station.id} className="hover:bg-slate-50 transition-colors print:hover:bg-transparent">
-                      <td className="py-2.5 px-3 font-extrabold text-slate-900 text-xs">
+                    <tr key={d.station.id} className="hover:bg-sky-50/40 transition-colors print:hover:bg-transparent">
+                      <td className="py-2.5 px-3 font-extrabold text-slate-950 text-xs border-l border-slate-300">
                         <div className="flex items-center gap-1.5">
                           <Building2 className="w-3.5 h-3.5 text-sky-700 print:hidden shrink-0" />
                           <div>
                             <p className="text-sky-950 font-black">{d.station.name}</p>
-                            <span className="text-[10px] text-slate-500 block font-semibold">
+                            <span className="text-[10.5px] text-slate-700 block font-bold">
                               المشغل: {d.station.operator}
                             </span>
                           </div>
                         </div>
                       </td>
-                      <td className="py-2.5 px-3 text-center font-bold text-slate-800 tabular-nums">
-                        <span className="bg-slate-100 border border-slate-200 px-2 py-0.5 rounded-md font-mono text-[11px] print:bg-transparent print:border-none text-slate-900">
+                      <td className="py-2.5 px-3 text-center font-extrabold text-slate-900 tabular-nums border-l border-slate-300">
+                        <span className="bg-slate-100 border border-slate-300 px-2 py-0.5 rounded-md font-mono text-[11px] print:bg-transparent print:border-none text-slate-950">
                           {d.runningPumpsCount} / {d.pumps.length}
                         </span>
                       </td>
-                      <td className="py-2.5 px-3 text-center font-extrabold text-sky-800 font-mono text-xs tabular-nums">
+                      <td className="py-2.5 px-3 text-center font-extrabold text-sky-900 font-mono text-xs tabular-nums border-l border-slate-300">
                         {d.rawWaterM3.toLocaleString('ar-EG')}{' '}
-                        <span className="text-[10px] text-slate-500 font-normal">م³</span>
+                        <span className="text-[10.5px] text-slate-700 font-semibold">م³</span>
                       </td>
-                      <td className="py-2.5 px-3 text-center font-extrabold text-emerald-700 font-mono text-xs tabular-nums">
+                      <td className="py-2.5 px-3 text-center font-extrabold text-emerald-800 font-mono text-xs tabular-nums border-l border-slate-300">
                         {d.filteredWaterM3.toLocaleString('ar-EG')}{' '}
-                        <span className="text-[10px] text-slate-500 font-normal">م³</span>
+                        <span className="text-[10.5px] text-slate-700 font-semibold">م³</span>
                       </td>
-                      <td className="py-2.5 px-3 text-center font-extrabold text-rose-700 font-mono text-xs tabular-nums">
+                      <td className="py-2.5 px-3 text-center font-extrabold text-rose-800 font-mono text-xs tabular-nums border-l border-slate-300">
                         {d.washWaterM3.toLocaleString('ar-EG')}{' '}
-                        <span className="text-[10px] text-slate-500 font-normal">م³</span>
+                        <span className="text-[10.5px] text-slate-700 font-semibold">م³</span>
                       </td>
-                      <td className="py-2.5 px-3 text-center font-extrabold text-indigo-700 font-mono text-xs tabular-nums">
+                      <td className="py-2.5 px-3 text-center font-extrabold text-indigo-800 font-mono text-xs tabular-nums border-l border-slate-300">
                         {d.boosterWaterM3.toLocaleString('ar-EG')}{' '}
-                        <span className="text-[10px] text-slate-500 font-normal">م³</span>
+                        <span className="text-[10.5px] text-slate-700 font-semibold">م³</span>
                       </td>
-                      <td className="py-2.5 px-3 text-center font-bold font-mono text-xs text-amber-700 tabular-nums">
-                        {d.avgVoltage > 0 ? `${d.avgVoltage} فولت` : <span className="text-slate-400">غير متوفر</span>}
+                      <td className="py-2.5 px-3 text-center font-bold font-mono text-xs text-amber-800 tabular-nums border-l border-slate-300">
+                        {d.avgVoltage > 0 ? `${d.avgVoltage} فولت` : <span className="text-slate-600 font-semibold">غير متوفر</span>}
                       </td>
-                      <td className="py-2.5 px-3 text-center font-bold text-teal-800 tabular-nums">
-                        <span className="bg-slate-100 px-2 py-0.5 rounded-md border border-slate-200 print:border-none text-[11px]">
+                      <td className="py-2.5 px-3 text-center font-extrabold text-teal-900 tabular-nums border-l border-slate-300">
+                        <span className="bg-slate-100 px-2 py-0.5 rounded-md border border-slate-300 print:border-none text-[11px]">
                           {d.activeFiltersCount} نشطة
                         </span>
                       </td>
-                      <td className="py-2.5 px-3 text-center font-bold text-slate-800 tabular-nums">
-                        <div className="flex flex-col items-center gap-0.5 text-[10px]">
-                          <span className="text-purple-700 font-mono font-bold">{d.totalChlorineCylinders} أسطوانة كلور</span>
-                          <span className="text-sky-700 font-mono font-bold">{d.activeAlumPumpsCount} طلمبة شبة تعمل</span>
+                      <td className="py-2.5 px-3 text-center font-extrabold text-slate-900 tabular-nums border-l border-slate-300">
+                        <div className="flex flex-col items-center gap-0.5 text-[10.5px]">
+                          <span className="text-purple-800 font-mono font-extrabold">{d.totalChlorineCylinders} أسطوانة كلور</span>
+                          <span className="text-sky-800 font-mono font-extrabold">{d.activeAlumPumpsCount} طلمبة شبة تعمل</span>
                         </div>
                       </td>
                       <td className="py-2.5 px-3 text-center print:hidden tabular-nums">
-                        <span className="bg-sky-50 text-sky-800 border border-sky-200 px-2 py-0.5 rounded-md font-mono text-[11px] font-bold">
+                        <span className="bg-sky-50 text-sky-900 border border-sky-300 px-2 py-0.5 rounded-md font-mono text-[11px] font-bold">
                           {d.recentLogsCount} عملية
                         </span>
                       </td>
@@ -782,33 +782,33 @@ export function AdminReportTab({
                   ))}
 
                   {activeStationId === 'all' && (
-                    <tr className="bg-slate-100 font-extrabold border-t-2 border-slate-300 print:bg-transparent print-total-row tabular-nums">
-                      <td className="py-2.5 px-3 text-right text-xs text-sky-950 font-black">
+                    <tr className="bg-sky-50/80 font-black border-t-2 border-sky-900 print:bg-transparent print-total-row tabular-nums">
+                      <td className="py-2.5 px-3 text-right text-xs text-sky-950 font-black border-l border-slate-300">
                         الإجمالي العام لكافة المحطات:
                       </td>
-                      <td className="py-2.5 px-3 text-center font-mono text-slate-900">
+                      <td className="py-2.5 px-3 text-center font-mono text-slate-950 border-l border-slate-300">
                         {totalRunningPumpsAllStations} مضخة عاملة
                       </td>
-                      <td className="py-2.5 px-3 text-center font-mono text-xs text-sky-800">
+                      <td className="py-2.5 px-3 text-center font-mono text-xs text-sky-900 border-l border-slate-300">
                         {totalRawWaterAllStations.toLocaleString('ar-EG')} م³
                       </td>
-                      <td className="py-2.5 px-3 text-center font-mono text-xs text-emerald-700">
+                      <td className="py-2.5 px-3 text-center font-mono text-xs text-emerald-800 border-l border-slate-300">
                         {totalFilteredWaterAllStations.toLocaleString('ar-EG')} م³
                       </td>
-                      <td className="py-2.5 px-3 text-center font-mono text-xs text-rose-700">
+                      <td className="py-2.5 px-3 text-center font-mono text-xs text-rose-800 border-l border-slate-300">
                         {stationDetails.reduce((sum, d) => sum + d.washWaterM3, 0).toLocaleString('ar-EG')} م³
                       </td>
-                      <td className="py-2.5 px-3 text-center font-mono text-xs text-indigo-700">
+                      <td className="py-2.5 px-3 text-center font-mono text-xs text-indigo-800 border-l border-slate-300">
                         {stationDetails.reduce((sum, d) => sum + d.boosterWaterM3, 0).toLocaleString('ar-EG')} م³
                       </td>
-                      <td className="py-2.5 px-3 text-center text-slate-500 font-mono">-</td>
-                      <td className="py-2.5 px-3 text-center text-teal-800">
+                      <td className="py-2.5 px-3 text-center text-slate-700 font-mono border-l border-slate-300">-</td>
+                      <td className="py-2.5 px-3 text-center text-teal-900 border-l border-slate-300">
                         {stationDetails.reduce((sum, d) => sum + d.activeFiltersCount, 0)} نشطة
                       </td>
-                      <td className="py-2.5 px-3 text-center text-purple-800 font-mono text-[11px]">
+                      <td className="py-2.5 px-3 text-center text-purple-900 font-mono text-[11px] border-l border-slate-300">
                         {totalChlorineCylindersAllStations} كلور · {totalActiveAlumPumpsAllStations} شبة
                       </td>
-                      <td className="py-2.5 px-3 text-center text-slate-500 print:hidden">-</td>
+                      <td className="py-2.5 px-3 text-center text-slate-700 print:hidden">-</td>
                     </tr>
                   )}
                 </tbody>
@@ -947,18 +947,18 @@ export function AdminReportTab({
       <div className="hidden print:block printable-report-sheet text-slate-900 bg-white p-0 mt-4 font-sans text-right" dir="rtl">
         {displayedDetails.length > 0 && (
           <div className="mb-4 avoid-break">
-            <h3 className="text-xs font-black border-b-2 border-sky-700 pb-1 mb-2 text-sky-900">
+            <h3 className="text-[13px] font-black border-b-2 border-sky-800 pb-1 mb-2 text-sky-950">
               ثانياً: التقييم التشخيصي وكفاءة الترشيح وسلامة عنابر الكلور لكل موقع
             </h3>
-            <table className="w-full text-center border-collapse border border-sky-900 text-[10px] tabular-nums bg-white">
+            <table className="w-full text-center border-collapse border-2 border-sky-950 text-[10.5px] tabular-nums bg-white">
               <thead className="font-black">
                 <tr>
-                  <th className="p-1.5 border border-slate-300 text-right">المحطة</th>
-                  <th className="p-1.5 border border-slate-300">كفاءة الترشيح</th>
-                  <th className="p-1.5 border border-slate-300">فاقد الغسيل (م³)</th>
-                  <th className="p-1.5 border border-slate-300">السجل اليومي</th>
-                  <th className="p-1.5 border border-slate-300">استقرار الجهد</th>
-                  <th className="p-1.5 border border-slate-300">سلامة الكلور</th>
+                  <th className="p-1.5 border border-slate-400 text-right">المحطة</th>
+                  <th className="p-1.5 border border-slate-400">كفاءة الترشيح</th>
+                  <th className="p-1.5 border border-slate-400">فاقد الغسيل (م³)</th>
+                  <th className="p-1.5 border border-slate-400">السجل اليومي</th>
+                  <th className="p-1.5 border border-slate-400">استقرار الجهد</th>
+                  <th className="p-1.5 border border-slate-400">سلامة الكلور</th>
                 </tr>
               </thead>
               <tbody>
@@ -969,12 +969,12 @@ export function AdminReportTab({
                   const hasLeak = d.leakingChlorineCylinders > 0;
                   return (
                     <tr key={`diag-${d.station.id}`}>
-                      <td className="p-1.5 border border-slate-300 text-right font-extrabold text-sky-950">{d.station.name}</td>
-                      <td className={`p-1.5 border border-slate-300 font-mono font-black ${eff >= 90 ? 'text-emerald-700' : eff >= 80 ? 'text-amber-700' : 'text-rose-700'}`}>{eff}%</td>
-                      <td className="p-1.5 border border-slate-300 font-mono font-bold text-indigo-700">{loss.toLocaleString('ar-EG')}</td>
-                      <td className={`p-1.5 border border-slate-300 font-bold ${d.dailySheet ? 'text-emerald-700' : 'text-rose-700'}`}>{d.dailySheet ? 'مكتمل' : 'مفقود'}</td>
-                      <td className={`p-1.5 border border-slate-300 font-bold ${lowVolt ? 'text-rose-700' : 'text-emerald-700'}`}>{lowVolt ? 'منخفض' : 'مستقر'}</td>
-                      <td className={`p-1.5 border border-slate-300 font-black ${hasLeak ? 'text-rose-700' : 'text-emerald-700'}`}>{hasLeak ? 'تنبيه تسريب' : 'آمن ١٠٠٪'}</td>
+                      <td className="p-1.5 border border-slate-400 text-right font-extrabold text-sky-950">{d.station.name}</td>
+                      <td className={`p-1.5 border border-slate-400 font-mono font-black ${eff >= 90 ? 'text-emerald-800' : eff >= 80 ? 'text-amber-800' : 'text-rose-800'}`}>{eff}%</td>
+                      <td className="p-1.5 border border-slate-400 font-mono font-bold text-indigo-800">{loss.toLocaleString('ar-EG')}</td>
+                      <td className={`p-1.5 border border-slate-400 font-extrabold ${d.dailySheet ? 'text-emerald-800' : 'text-rose-800'}`}>{d.dailySheet ? 'مكتمل' : 'مفقود'}</td>
+                      <td className={`p-1.5 border border-slate-400 font-extrabold ${lowVolt ? 'text-rose-800' : 'text-emerald-800'}`}>{lowVolt ? 'منخفض' : 'مستقر'}</td>
+                      <td className={`p-1.5 border border-slate-400 font-black ${hasLeak ? 'text-rose-800' : 'text-emerald-800'}`}>{hasLeak ? 'تنبيه تسريب' : 'آمن ١٠٠٪'}</td>
                     </tr>
                   );
                 })}
