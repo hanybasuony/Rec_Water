@@ -1,5 +1,5 @@
 import { useState, useEffect, Fragment } from 'react';
-import html2pdf from 'html2pdf.js';
+import { exportElementToPdf } from '../lib/pdfExport';
 import { 
   Play, 
   Square, 
@@ -1095,32 +1095,23 @@ export function BoosterChlorinePumpsTab({ operator, stationName, setErrorMessage
     URL.revokeObjectURL(url);
   };
 
-  const handleExportBoosterPDF = () => {
+  const handleExportBoosterPDF = async () => {
     if (!canExport) {
       setErrorMessage('ليس لديك صلاحية لتصدير البيانات');
       return;
     }
-    const original = document.getElementById('boosterHourlySection');
-    if (!original) return;
     setIsExportingPdf(true);
-    document.body.classList.add('exporting-pdf-mode');
-    setTimeout(() => {
-      const opt = {
-        margin: [0.2, 0.3, 0.2, 0.3] as [number, number, number, number],
+    try {
+      await exportElementToPdf({
+        elementId: 'boosterHourlySection',
         filename: `تقرير_بوستر_الكلور_${stationName || 'المحطة'}_${selectedBoosterDate}.pdf`,
-        image: { type: 'jpeg' as const, quality: 0.98 },
-        html2canvas: { scale: 2.2, useCORS: true, backgroundColor: '#ffffff', logging: false },
-        jsPDF: { unit: 'in' as const, format: 'a4' as const, orientation: 'landscape' as const }
-      };
-      html2pdf().set(opt).from(original).save().then(() => {
-        document.body.classList.remove('exporting-pdf-mode');
-        setIsExportingPdf(false);
-      }).catch(() => {
-        document.body.classList.remove('exporting-pdf-mode');
-        setIsExportingPdf(false);
-        setErrorMessage('⚠️ عذراً، فشل تصدير تقرير طلمبات البوستر ومنظومة الكلور كملف PDF تلقائياً.');
+        orientation: 'landscape',
       });
-    }, 200);
+    } catch {
+      setErrorMessage('⚠️ عذراً، فشل تصدير تقرير طلمبات البوستر ومنظومة الكلور كملف PDF تلقائياً.');
+    } finally {
+      setIsExportingPdf(false);
+    }
   };
 
   const filteredBoosterEvents = boosterEvents.filter(e => {
@@ -1172,13 +1163,13 @@ export function BoosterChlorinePumpsTab({ operator, stationName, setErrorMessage
                     isEmbedded,
                     setErrorMessage,
                     sectionTitle: 'طلمبات البوستر وعنبر الكلور',
-                    details: `طباعة التقرير المؤسسي لطلمبات البوستر وعنبر الكلور بتاريخ ${selectedBoosterDate}`,
+                    details: `طباعة تقرير طلمبات البوستر وعنبر الكلور بتاريخ ${selectedBoosterDate}`,
                   })
                 }
                 className="bg-slate-900 hover:bg-slate-800 text-white active:scale-95 transition-all flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-lg cursor-pointer shadow-xs"
               >
                 <Printer className="w-3.5 h-3.5" />
-                طباعة التقرير المؤسسي
+                طباعة التقرير
               </button>
               <button
                 onClick={handleExportBoosterDailySheetCsv}
@@ -1710,13 +1701,13 @@ export function BoosterChlorinePumpsTab({ operator, stationName, setErrorMessage
                       isEmbedded,
                       setErrorMessage,
                       sectionTitle: 'طلمبات البوستر وعنبر الكلور',
-                      details: `طباعة التقرير المؤسسي لطلمبات البوستر وعنبر الكلور بتاريخ ${selectedBoosterDate}`,
+                      details: `طباعة تقرير طلمبات البوستر وعنبر الكلور بتاريخ ${selectedBoosterDate}`,
                     })
                   }
                   className="bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold px-3 py-1 rounded-lg cursor-pointer inline-flex items-center gap-1.5"
                 >
                   <Printer className="w-3.5 h-3.5" />
-                  طباعة التقرير المؤسسي
+                  طباعة التقرير
                 </button>
                 <button
                   type="button"
@@ -1740,7 +1731,7 @@ export function BoosterChlorinePumpsTab({ operator, stationName, setErrorMessage
 
         <PrintReportLayout
           docCode="WOLS-CHL-01"
-          title="التقرير المؤسسي لتشغيل طلمبات البوستر ومنظومة الكلور والسلامة"
+          title="تقرير تشغيل طلمبات البوستر ومنظومة الكلور والسلامة"
           subtitle="حالة طلمبات البوستر وأجهزة الحقن وجرد وسلامة اسطوانات وبراميل الكلور"
           stationName={stationName}
           reportDate={selectedBoosterDate}

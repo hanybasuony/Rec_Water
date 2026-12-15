@@ -818,13 +818,13 @@ export function TreatmentUnitsTab({ stationName, setErrorMessage, selectedStatio
                   isEmbedded,
                   setErrorMessage,
                   sectionTitle: 'وحدات المعالجة',
-                  details: `طباعة التقرير المؤسسي لوحدات المعالجة لمحطة ${stationName}`,
+                  details: `طباعة تقرير وحدات المعالجة لمحطة ${stationName}`,
                 })
               }
               className="bg-slate-900 hover:bg-slate-800 text-white active:scale-[0.99] transition-colors flex items-center gap-1.5 text-xs font-bold px-3 py-2 rounded-lg shadow-2xs cursor-pointer whitespace-nowrap"
             >
               <Printer className="w-4 h-4" />
-              طباعة التقرير المؤسسي
+              طباعة التقرير
             </button>
           )}
           {canAddDelete && (
@@ -2286,7 +2286,7 @@ export function TreatmentUnitsTab({ stationName, setErrorMessage, selectedStatio
       <div id="printableTreatmentReport" className="hidden print:block printable-report-sheet bg-white text-slate-900 p-0 text-right" dir="rtl">
         <PrintReportLayout
           docCode="WOLS-TRT-01"
-          title="التقرير المؤسسي لكفاءة وحدات المعالجة (المرشحات والمروبات)"
+          title="تقرير كفاءة وحدات المعالجة (المرشحات والمروبات)"
           subtitle="معدلات الترشيح والعكارة وفقد الضغط وبيانات الروبة والتطهير للوحدات"
           stationName={stationName}
           preparedBy={operator}

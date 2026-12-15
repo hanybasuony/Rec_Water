@@ -150,7 +150,7 @@ export function PrintReportLayout({
           <td className="print-layout-cell print-layout-footer-cell">
             <div className="flex justify-between items-center text-[9px] font-extrabold text-slate-800 pt-1.5 border-t-2 border-sky-900">
               <span>
-                <span className="text-sky-950 font-black">WOLS</span> · منظومة سجلات تشغيل محطات مياه الشرب — وثيقة مؤسسية معتمدة
+                <span className="text-sky-950 font-black">WOLS</span> · منظومة سجلات تشغيل محطات مياه الشرب — وثيقة تشغيل معتمدة
               </span>
               <span className="font-mono text-sky-900">
                 {docCode} | {stationName || 'النظام المركزي'} | {effectiveDate}
@@ -202,7 +202,7 @@ export function PrintReportSignatures({
         ))}
       </div>
       <div className="flex justify-between items-center text-[9px] font-bold text-slate-800 mt-1 pt-0.5 border-t border-slate-400">
-        <span className="text-sky-950 font-black">نموذج تشغيل مؤسسي معتمد — منظومة سجلات تشغيل محطات مياه الشرب (WOLS)</span>
+        <span className="text-sky-950 font-black">نموذج تشغيل رسمي معتمد — منظومة سجلات تشغيل محطات مياه الشرب (WOLS)</span>
         <span className="text-slate-800">يُحفظ بالسجل الرسمي للمحطة ويخضع للمراجعة الدورية</span>
       </div>
     </footer>

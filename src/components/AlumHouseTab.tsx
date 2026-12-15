@@ -412,13 +412,13 @@ export function AlumHouseTab({ operator, stationName, setErrorMessage, selectedS
                     isEmbedded,
                     setErrorMessage,
                     sectionTitle: 'عنبر الشبة',
-                    details: `طباعة التقرير المؤسسي لعنبر الشبة لمحطة ${stationName}`,
+                    details: `طباعة تقرير عنبر الشبة لمحطة ${stationName}`,
                   })
                 }
                 className="flex items-center gap-1.5 bg-slate-900 hover:bg-slate-800 text-white font-bold px-3 py-1.5 rounded-lg transition-colors shadow-xs cursor-pointer text-xs"
               >
                 <Printer className="w-3.5 h-3.5" />
-                طباعة التقرير المؤسسي
+                طباعة التقرير
               </button>
             )}
             {canAddDelete && (
@@ -1124,7 +1124,7 @@ export function AlumHouseTab({ operator, stationName, setErrorMessage, selectedS
       <div id="printableAlumReport" className="hidden print:block printable-report-sheet bg-white text-slate-900 p-0 text-right" dir="rtl">
         <PrintReportLayout
           docCode="WOLS-ALM-01"
-          title="التقرير المؤسسي لتشغيل وأرصدة عنبر الشبة"
+          title="تقرير تشغيل وأرصدة عنبر الشبة"
           subtitle="بيان طلمبات الحقن والرفع وأرصدة خزانات الشبة الخام ومحاليل التحضير"
           stationName={stationName}
           preparedBy={operator}

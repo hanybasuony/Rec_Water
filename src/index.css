@@ -396,15 +396,26 @@
   .wols-letter-s { color: #d97706 !important; }
 }
 
-/* EXACT SAME PURE-WHITE COLORED CORPORATE STYLES FOR CLIENT-SIDE PDF EXPORT MODE */
-body.exporting-pdf-mode {
+/* EXACT SAME PURE-WHITE COLORED CORPORATE STYLES FOR OFF-SCREEN CLIENT-SIDE PDF EXPORT SANDBOX */
+.html2pdf__overlay {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+.exporting-pdf-sandbox {
+  width: 100% !important;
+  max-width: 100% !important;
+  padding: 0 !important;
+  margin: 0 !important;
   background: #ffffff !important;
   background-color: #ffffff !important;
   background-image: none !important;
   color: #0f172a !important;
+  font-family: "Cairo", "Arial", sans-serif !important;
+  box-sizing: border-box !important;
 }
 
-body.exporting-pdf-mode * {
+.exporting-pdf-sandbox * {
   background-image: none !important;
   box-shadow: none !important;
   text-shadow: none !important;
@@ -412,50 +423,35 @@ body.exporting-pdf-mode * {
   print-color-adjust: exact !important;
 }
 
-body.exporting-pdf-mode [class*="bg-"] {
+.exporting-pdf-sandbox [class*="bg-"] {
   background-color: transparent !important;
   background-image: none !important;
 }
 
-body.exporting-pdf-mode #appRoot {
-  max-width: 100% !important;
-  width: 1180px !important;
-  padding: 4px 6px !important;
-  margin: 0 auto !important;
-  background: #ffffff !important;
-  background-color: #ffffff !important;
-}
-
-body.exporting-pdf-mode #mainHeader,
-body.exporting-pdf-mode #mainSidebar,
-body.exporting-pdf-mode #errorBanner,
-body.exporting-pdf-mode #actionRow,
-body.exporting-pdf-mode #pumpsGridSection,
-body.exporting-pdf-mode #eventLogSection,
-body.exporting-pdf-mode #mainFooter,
-body.exporting-pdf-mode .no-print,
-body.exporting-pdf-mode .no-pdf,
-body.exporting-pdf-mode button,
-body.exporting-pdf-mode select,
-body.exporting-pdf-mode input[type="date"],
-body.exporting-pdf-mode a.no-print,
-body.exporting-pdf-mode .print-dot-hide {
+.exporting-pdf-sandbox .no-print,
+.exporting-pdf-sandbox .no-pdf,
+.exporting-pdf-sandbox button,
+.exporting-pdf-sandbox select,
+.exporting-pdf-sandbox input,
+.exporting-pdf-sandbox a.no-print,
+.exporting-pdf-sandbox .print-dot-hide {
   display: none !important;
 }
 
-body.exporting-pdf-mode #hourlySection,
-body.exporting-pdf-mode #filteredHourlySection,
-body.exporting-pdf-mode #washHourlySection,
-body.exporting-pdf-mode #boosterHourlySection,
-body.exporting-pdf-mode #printableDailyReport,
-body.exporting-pdf-mode #printableShiftsReport,
-body.exporting-pdf-mode #printableAlumReport,
-body.exporting-pdf-mode #printableTreatmentReport,
-body.exporting-pdf-mode #printableUsersReport,
-body.exporting-pdf-mode #printablePermissionsReport,
-body.exporting-pdf-mode #printableLogsReport,
-body.exporting-pdf-mode #printableBackupReport,
-body.exporting-pdf-mode .printable-report-sheet {
+.exporting-pdf-sandbox #hourlySection,
+.exporting-pdf-sandbox #filteredHourlySection,
+.exporting-pdf-sandbox #washHourlySection,
+.exporting-pdf-sandbox #boosterHourlySection,
+.exporting-pdf-sandbox #printableDailyReport,
+.exporting-pdf-sandbox #printableShiftsReport,
+.exporting-pdf-sandbox #printableAlumReport,
+.exporting-pdf-sandbox #printableTreatmentReport,
+.exporting-pdf-sandbox #printableUsersReport,
+.exporting-pdf-sandbox #printablePermissionsReport,
+.exporting-pdf-sandbox #printableLogsReport,
+.exporting-pdf-sandbox #printableBackupReport,
+.exporting-pdf-sandbox .printable-report-sheet {
+  display: block !important;
   background: #ffffff !important;
   background-color: #ffffff !important;
   border: none !important;
@@ -466,11 +462,11 @@ body.exporting-pdf-mode .printable-report-sheet {
   box-shadow: none !important;
 }
 
-body.exporting-pdf-mode #hourlyTableWrapper,
-body.exporting-pdf-mode .overflow-x-auto,
-body.exporting-pdf-mode .overflow-y-auto,
-body.exporting-pdf-mode [class*="max-h-"],
-body.exporting-pdf-mode div[class*="max-h-"] {
+.exporting-pdf-sandbox #hourlyTableWrapper,
+.exporting-pdf-sandbox .overflow-x-auto,
+.exporting-pdf-sandbox .overflow-y-auto,
+.exporting-pdf-sandbox [class*="max-h-"],
+.exporting-pdf-sandbox div[class*="max-h-"] {
   overflow: visible !important;
   max-height: none !important;
   height: auto !important;
@@ -478,55 +474,7 @@ body.exporting-pdf-mode div[class*="max-h-"] {
   border-radius: 0 !important;
 }
 
-body.exporting-pdf-mode table.print-layout-table {
-  display: table !important;
-  width: 100% !important;
-  table-layout: fixed !important;
-  border-collapse: collapse !important;
-  border: none !important;
-  margin: 0 !important;
-  background: transparent !important;
-}
-
-body.exporting-pdf-mode thead.print-layout-thead {
-  display: table-header-group !important;
-}
-
-body.exporting-pdf-mode tbody.print-layout-tbody {
-  display: table-row-group !important;
-}
-
-body.exporting-pdf-mode tfoot.print-layout-tfoot {
-  display: table-footer-group !important;
-}
-
-body.exporting-pdf-mode tr.print-layout-row {
-  display: table-row !important;
-  background: transparent !important;
-}
-
-body.exporting-pdf-mode th.print-layout-cell,
-body.exporting-pdf-mode td.print-layout-cell {
-  display: table-cell !important;
-  width: 100% !important;
-  border: none !important;
-  padding: 0 !important;
-  vertical-align: top !important;
-  text-align: inherit !important;
-  background: transparent !important;
-  font-size: inherit !important;
-  line-height: inherit !important;
-}
-
-body.exporting-pdf-mode th.print-layout-header-cell {
-  padding-bottom: 4px !important;
-}
-
-body.exporting-pdf-mode td.print-layout-footer-cell {
-  padding-top: 4px !important;
-}
-
-body.exporting-pdf-mode table:not(.print-layout-table) {
+.exporting-pdf-sandbox table:not(.print-layout-table) {
   width: 100% !important;
   border-collapse: collapse !important;
   background: transparent !important;
@@ -534,17 +482,19 @@ body.exporting-pdf-mode table:not(.print-layout-table) {
   border: 2px solid #082f49 !important;
 }
 
-body.exporting-pdf-mode table:not(.print-layout-table) tr {
+.exporting-pdf-sandbox table:not(.print-layout-table) tr {
   background: transparent !important;
   background-color: transparent !important;
+  break-inside: avoid !important;
+  page-break-inside: avoid !important;
 }
 
-body.exporting-pdf-mode table:not(.print-layout-table) thead {
+.exporting-pdf-sandbox table:not(.print-layout-table) thead {
   border-bottom: 2.5px solid #082f49 !important;
 }
 
-body.exporting-pdf-mode table:not(.print-layout-table) th,
-body.exporting-pdf-mode table:not(.print-layout-table) td {
+.exporting-pdf-sandbox table:not(.print-layout-table) th,
+.exporting-pdf-sandbox table:not(.print-layout-table) td {
   border: 1px solid #94a3b8 !important;
   background: transparent !important;
   background-color: transparent !important;
@@ -555,8 +505,8 @@ body.exporting-pdf-mode table:not(.print-layout-table) td {
   line-height: 1.28 !important;
 }
 
-body.exporting-pdf-mode table:not(.print-layout-table) thead tr th,
-body.exporting-pdf-mode table:not(.print-layout-table) thead th {
+.exporting-pdf-sandbox table:not(.print-layout-table) thead tr th,
+.exporting-pdf-sandbox table:not(.print-layout-table) thead th {
   background: #ffffff !important;
   background-color: #ffffff !important;
   color: #082f49;
@@ -568,17 +518,17 @@ body.exporting-pdf-mode table:not(.print-layout-table) thead th {
   line-height: 1.24 !important;
 }
 
-body.exporting-pdf-mode table:not(.print-layout-table) tbody tr:first-child td,
-body.exporting-pdf-mode table:not(.print-layout-table) tbody tr:first-child th {
+.exporting-pdf-sandbox table:not(.print-layout-table) tbody tr:first-child td,
+.exporting-pdf-sandbox table:not(.print-layout-table) tbody tr:first-child th {
   border-top: 2.5px solid #082f49 !important;
 }
 
-body.exporting-pdf-mode table.print-doc-meta-table {
+.exporting-pdf-sandbox table.print-doc-meta-table {
   border: 1.75px solid #082f49 !important;
 }
 
-body.exporting-pdf-mode table.print-doc-meta-table th,
-body.exporting-pdf-mode table.print-doc-meta-table td {
+.exporting-pdf-sandbox table.print-doc-meta-table th,
+.exporting-pdf-sandbox table.print-doc-meta-table td {
   border: 1px solid #64748b !important;
   font-size: 9px !important;
   font-weight: 700;
@@ -586,8 +536,8 @@ body.exporting-pdf-mode table.print-doc-meta-table td {
   line-height: 1.22 !important;
 }
 
-body.exporting-pdf-mode .print-total-row td,
-body.exporting-pdf-mode .print-total-row th {
+.exporting-pdf-sandbox .print-total-row td,
+.exporting-pdf-sandbox .print-total-row th {
   border-top: 2.5px solid #082f49 !important;
   border-bottom: 2px solid #082f49 !important;
   font-weight: 900 !important;
@@ -596,39 +546,39 @@ body.exporting-pdf-mode .print-total-row th {
   padding-bottom: 4px !important;
 }
 
-body.exporting-pdf-mode .text-slate-400 { color: #64748b !important; }
-body.exporting-pdf-mode .text-slate-500 { color: #334155 !important; }
-body.exporting-pdf-mode .text-slate-600 { color: #1e293b !important; }
-body.exporting-pdf-mode .text-slate-700 { color: #0f172a !important; }
-body.exporting-pdf-mode .divide-slate-300 > :not(:last-child) { border-color: #64748b !important; }
+.exporting-pdf-sandbox .text-slate-400 { color: #64748b !important; }
+.exporting-pdf-sandbox .text-slate-500 { color: #334155 !important; }
+.exporting-pdf-sandbox .text-slate-600 { color: #1e293b !important; }
+.exporting-pdf-sandbox .text-slate-700 { color: #0f172a !important; }
+.exporting-pdf-sandbox .divide-slate-300 > :not(:last-child) { border-color: #64748b !important; }
 
-body.exporting-pdf-mode .sticky {
+.exporting-pdf-sandbox .sticky {
   position: static !important;
   background: transparent !important;
 }
 
-body.exporting-pdf-mode .print-active-pump {
+.exporting-pdf-sandbox .print-active-pump {
   background-color: transparent !important;
   border: 1px solid #0284c7 !important;
 }
 
-body.exporting-pdf-mode .print\:block {
+.exporting-pdf-sandbox .print\:block {
   display: block !important;
 }
 
-body.exporting-pdf-mode .print\:hidden {
+.exporting-pdf-sandbox .print\:hidden {
   display: none !important;
 }
 
-body.exporting-pdf-mode .print\:table-header-group {
+.exporting-pdf-sandbox .print\:table-header-group {
   display: table-header-group !important;
 }
 
-body.exporting-pdf-mode .print\:table-footer-group {
+.exporting-pdf-sandbox .print\:table-footer-group {
   display: table-footer-group !important;
 }
 
-body.exporting-pdf-mode .print-flex-row {
+.exporting-pdf-sandbox .print-flex-row {
   display: flex !important;
   flex-direction: row !important;
   justify-content: space-between !important;
@@ -636,63 +586,63 @@ body.exporting-pdf-mode .print-flex-row {
   width: 100% !important;
 }
 
-body.exporting-pdf-mode .print-grid-cols-6 {
+.exporting-pdf-sandbox .print-grid-cols-6 {
   display: grid !important;
   grid-template-columns: repeat(6, minmax(0, 1fr)) !important;
   gap: 5px !important;
   width: 100% !important;
 }
 
-body.exporting-pdf-mode .print-grid-cols-5 {
+.exporting-pdf-sandbox .print-grid-cols-5 {
   display: grid !important;
   grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
   gap: 5px !important;
   width: 100% !important;
 }
 
-body.exporting-pdf-mode .print-grid-cols-4 {
+.exporting-pdf-sandbox .print-grid-cols-4 {
   display: grid !important;
   grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
   gap: 6px !important;
   width: 100% !important;
 }
 
-body.exporting-pdf-mode .print-grid-cols-3 {
+.exporting-pdf-sandbox .print-grid-cols-3 {
   display: grid !important;
   grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
   gap: 6px !important;
   width: 100% !important;
 }
 
-body.exporting-pdf-mode .print-grid-cols-2 {
+.exporting-pdf-sandbox .print-grid-cols-2 {
   display: grid !important;
   grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
   gap: 6px !important;
   width: 100% !important;
 }
 
-body.exporting-pdf-mode .bg-panel,
-body.exporting-pdf-mode .bg-panel-alt,
-body.exporting-pdf-mode .bg-panel-alt\/20,
-body.exporting-pdf-mode .bg-panel-alt\/30,
-body.exporting-pdf-mode .bg-panel-alt\/50,
-body.exporting-pdf-mode .bg-gradient-to-br,
-body.exporting-pdf-mode .bg-gradient-to-b {
+.exporting-pdf-sandbox .bg-panel,
+.exporting-pdf-sandbox .bg-panel-alt,
+.exporting-pdf-sandbox .bg-panel-alt\/20,
+.exporting-pdf-sandbox .bg-panel-alt\/30,
+.exporting-pdf-sandbox .bg-panel-alt\/50,
+.exporting-pdf-sandbox .bg-gradient-to-br,
+.exporting-pdf-sandbox .bg-gradient-to-b {
   background: transparent !important;
   background-color: transparent !important;
   background-image: none !important;
   box-shadow: none !important;
 }
 
-body.exporting-pdf-mode .text-text-main {
+.exporting-pdf-sandbox .text-text-main {
   color: #0f172a !important;
 }
 
-body.exporting-pdf-mode .text-text-dim {
+.exporting-pdf-sandbox .text-text-dim {
   color: #475569 !important;
 }
 
-body.exporting-pdf-mode .wols-letter-w { color: #0284c7 !important; }
-body.exporting-pdf-mode .wols-letter-o { color: #059669 !important; }
-body.exporting-pdf-mode .wols-letter-l { color: #1d4ed8 !important; }
-body.exporting-pdf-mode .wols-letter-s { color: #d97706 !important; }
+.exporting-pdf-sandbox .wols-letter-w { color: #0284c7 !important; }
+.exporting-pdf-sandbox .wols-letter-o { color: #059669 !important; }
+.exporting-pdf-sandbox .wols-letter-l { color: #1d4ed8 !important; }
+.exporting-pdf-sandbox .wols-letter-s { color: #d97706 !important; }

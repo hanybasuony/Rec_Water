@@ -313,7 +313,7 @@ export function UsersTab({
                   isEmbedded,
                   setErrorMessage,
                   sectionTitle: 'إدارة المستخدمين',
-                  details: `طباعة الدليل المؤسسي لحسابات المستخدمين (${users.length} حساب)`,
+                  details: `طباعة دليل حسابات المستخدمين (${users.length} حساب)`,
                 })
               }
               className="bg-sky-700 hover:bg-sky-800 text-white transition-colors flex items-center gap-1.5 text-xs font-bold px-3.5 py-1.5 rounded-lg cursor-pointer whitespace-nowrap shrink-0"
@@ -618,7 +618,7 @@ export function UsersTab({
       <div id="printableUsersReport" className="hidden print:block printable-report-sheet bg-white text-slate-900 p-0" dir="rtl">
         <PrintReportLayout
           docCode="WOLS-USR-01"
-          title="الدليل المؤسسي لحسابات المستخدمين والمناوبين"
+          title="دليل حسابات المستخدمين والمناوبين"
           subtitle="بيان الحسابات المعتمدة وتوزيعها على المحطات وملخص صلاحيات التشغيل (سري — بدون كلمات مرور)"
           stationName={stationName || 'كافة المحطات'}
           preparedBy={currentUser?.name}

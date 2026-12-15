@@ -568,7 +568,7 @@ export function ShiftsTab({
                 }
                 className="bg-amber-600 hover:bg-amber-700 text-white transition-colors flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-lg cursor-pointer whitespace-nowrap"
               >
-                طباعة الجدول المؤسسي
+                طباعة الجدول
               </button>
 
               <button

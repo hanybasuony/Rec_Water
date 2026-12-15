@@ -467,7 +467,7 @@ export function PermissionsTab({
                             isEmbedded,
                             setErrorMessage,
                             sectionTitle: 'إدارة الصلاحيات',
-                            details: `طباعة مصفوفة الصلاحيات المؤسسية للحساب (${selectedUser.name})`,
+                            details: `طباعة مصفوفة الصلاحيات للحساب (${selectedUser.name})`,
                           })
                         }
                         className="bg-sky-700 hover:bg-sky-800 text-white px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
@@ -754,7 +754,7 @@ export function PermissionsTab({
       <div id="printablePermissionsReport" className="hidden print:block printable-report-sheet bg-white text-slate-900 p-0" dir="rtl">
         <PrintReportLayout
           docCode="WOLS-PRM-01"
-          title="التقرير المؤسسي ومصفوفة الصلاحيات التفصيلية للمستخدمين"
+          title="تقرير ومصفوفة الصلاحيات التفصيلية للمستخدمين"
           subtitle="مراجعة صلاحيات الوصول إلى الشاشات الـ ١٣ والعمليات التشغيلية والإدارية الـ ١٢"
           stationName={stationName || 'كافة المحطات'}
           preparedBy={currentUser?.name}

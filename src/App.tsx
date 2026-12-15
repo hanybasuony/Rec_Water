@@ -4,7 +4,7 @@
  */
 
 import { useState, useEffect, Fragment } from 'react';
-import html2pdf from 'html2pdf.js';
+import { exportElementToPdf } from './lib/pdfExport';
 import { 
   Play, 
   Square, 
@@ -1474,54 +1474,42 @@ export default function App() {
     URL.revokeObjectURL(url);
   };
 
-  const handleExportPDF = () => {
-    if (isEmbedded) { setShowPdfModal(true); return; }
-    const original = document.getElementById('hourlySection');
-    if (!original) return;
+  const handleExportPDF = async () => {
     setIsExportingPdf(true);
-    document.body.classList.add('exporting-pdf-mode');
-    setTimeout(() => {
-      const opt = {
-        margin: [0.2, 0.3, 0.2, 0.3] as [number, number, number, number],
+    try {
+      await exportElementToPdf({
+        elementId: 'hourlySection',
         filename: `بيان_التشغيل_اليومي_${stationName || 'المحطة'}_${selectedDate}.pdf`,
-        image: { type: 'jpeg' as const, quality: 0.98 },
-        html2canvas: { scale: 2.2, useCORS: true, backgroundColor: '#ffffff', logging: false },
-        jsPDF: { unit: 'in' as const, format: 'a4' as const, orientation: 'landscape' as const }
-      };
-      html2pdf().set(opt).from(original).save().then(() => {
-        document.body.classList.remove('exporting-pdf-mode');
-        setIsExportingPdf(false);
-      }).catch(() => {
-        document.body.classList.remove('exporting-pdf-mode');
-        setIsExportingPdf(false);
-        setErrorMessage("⚠️ عذراً، فشل تصدير ملف PDF تلقائياً.");
+        orientation: 'landscape',
       });
-    }, 200);
+    } catch {
+      if (isEmbedded) {
+        setShowPdfModal(true);
+      } else {
+        setErrorMessage("⚠️ عذراً، فشل تصدير ملف PDF تلقائياً.");
+      }
+    } finally {
+      setIsExportingPdf(false);
+    }
   };
 
-  const handleExportShiftsPDF = () => {
-    if (isEmbedded) { setShowPdfModal(true); return; }
-    const original = document.getElementById('printableShiftsReport');
-    if (!original) return;
+  const handleExportShiftsPDF = async () => {
     setIsExportingPdf(true);
-    document.body.classList.add('exporting-pdf-mode');
-    setTimeout(() => {
-      const opt = {
-        margin: [0.2, 0.3, 0.2, 0.3] as [number, number, number, number],
+    try {
+      await exportElementToPdf({
+        elementId: 'printableShiftsReport',
         filename: `جدول_الورديات_الشهري_${stationName || 'المحطة'}_${selectedMonth}.pdf`,
-        image: { type: 'jpeg' as const, quality: 0.98 },
-        html2canvas: { scale: 2.2, useCORS: true, backgroundColor: '#ffffff', logging: false },
-        jsPDF: { unit: 'in' as const, format: 'a4' as const, orientation: 'portrait' as const }
-      };
-      html2pdf().set(opt).from(original).save().then(() => {
-        document.body.classList.remove('exporting-pdf-mode');
-        setIsExportingPdf(false);
-      }).catch(() => {
-        document.body.classList.remove('exporting-pdf-mode');
-        setIsExportingPdf(false);
-        setErrorMessage("⚠️ عذراً، فشل تصدير جدول الورديات كملف PDF.");
+        orientation: 'landscape',
       });
-    }, 200);
+    } catch {
+      if (isEmbedded) {
+        setShowPdfModal(true);
+      } else {
+        setErrorMessage("⚠️ عذراً، فشل تصدير جدول الورديات كملف PDF.");
+      }
+    } finally {
+      setIsExportingPdf(false);
+    }
   };
 
   const handleAddStation = async () => {
@@ -2555,15 +2543,22 @@ export default function App() {
                               isEmbedded,
                               setErrorMessage,
                               sectionTitle: 'الطلمبات العكرة',
-                              details: `طباعة التقرير المؤسسي للطلمبات العكرة بتاريخ ${selectedDate}`,
+                              details: `طباعة تقرير الطلمبات العكرة بتاريخ ${selectedDate}`,
                             })
                           }
                           className="btn bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-bold px-2.5 py-1 rounded-md cursor-pointer inline-flex items-center gap-1"
                         >
                           <Printer className="w-3.5 h-3.5" />
-                          طباعة التقرير المؤسسي
+                          طباعة التقرير
                         </button>
-                        <button onClick={handleExportPDF} className="btn bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 text-[11px] font-bold px-2.5 py-1 rounded-md cursor-pointer">تصدير PDF</button>
+                        <button
+                          type="button"
+                          onClick={handleExportPDF}
+                          disabled={isExportingPdf}
+                          className={`btn bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 text-[11px] font-bold px-2.5 py-1 rounded-md cursor-pointer ${isExportingPdf ? 'opacity-50 cursor-wait' : ''}`}
+                        >
+                          {isExportingPdf ? 'جاري التصدير...' : 'تصدير PDF'}
+                        </button>
                       </>
                     )}
                     <input type="date" value={selectedDate} onChange={(e) => setSelectedDate(e.target.value || getTodayStr())} className="bg-slate-50 border border-slate-300 text-slate-900 px-2.5 py-1 rounded-md text-[11px] font-bold outline-none focus:border-sky-600" />
@@ -2572,7 +2567,7 @@ export default function App() {
 
                 <PrintReportLayout
                   docCode="WOLS-RAW-01"
-                  title="التقرير المؤسسي لتشغيل الطلمبات العكرة (مأخذ النيل والرئيسية)"
+                  title="تقرير تشغيل الطلمبات العكرة (مأخذ النيل والرئيسية)"
                   subtitle="بيان حالة الوحدات ومعدلات الضخ والأحمال الكهربية على مدار ٢٤ ساعة"
                   stationName={stationName}
                   reportDate={selectedDate}

@@ -488,7 +488,7 @@ export function AdminReportTab({
                 className="bg-sky-700 hover:bg-sky-800 text-white px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer flex items-center gap-1.5 transition-colors whitespace-nowrap"
               >
                 <Printer className="w-3.5 h-3.5" />
-                طباعة التقرير المؤسسي
+                طباعة التقرير
               </button>
             </>
           )}

@@ -41,7 +41,7 @@ export function BrandMark({
             </h1>
           </div>
           <p className="text-[11px] font-bold text-slate-500 mt-1">
-            {subtitle || 'الشركة القابضة لمياه الشرب والصرف الصحي · منظومة التشغيل المؤسسية'}
+            {subtitle || 'الشركة القابضة لمياه الشرب والصرف الصحي · منظومة التشغيل الرسمية'}
           </p>
         </div>
       </div>

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, Fragment } from 'react';
-import html2pdf from 'html2pdf.js';
+import { exportElementToPdf } from '../lib/pdfExport';
 import { 
   Play, 
   Square, 
@@ -823,32 +823,23 @@ export function WashPumpsTab({ operator, stationName, setErrorMessage, selectedS
     URL.revokeObjectURL(url);
   };
 
-  const handleExportWashPDF = () => {
+  const handleExportWashPDF = async () => {
     if (!canExport) {
       setErrorMessage('عذراً، غير مصرح لك بتصدير التقارير.');
       return;
     }
-    const original = document.getElementById('washHourlySection');
-    if (!original) return;
     setIsExportingPdf(true);
-    document.body.classList.add('exporting-pdf-mode');
-    setTimeout(() => {
-      const opt = {
-        margin: [0.2, 0.3, 0.2, 0.3] as [number, number, number, number],
+    try {
+      await exportElementToPdf({
+        elementId: 'washHourlySection',
         filename: `تقرير_الغسيل_والبلاورات_${stationName || 'المحطة'}_${selectedWashDate}.pdf`,
-        image: { type: 'jpeg' as const, quality: 0.98 },
-        html2canvas: { scale: 2.2, useCORS: true, backgroundColor: '#ffffff', logging: false },
-        jsPDF: { unit: 'in' as const, format: 'a4' as const, orientation: 'landscape' as const }
-      };
-      html2pdf().set(opt).from(original).save().then(() => {
-        document.body.classList.remove('exporting-pdf-mode');
-        setIsExportingPdf(false);
-      }).catch(() => {
-        document.body.classList.remove('exporting-pdf-mode');
-        setIsExportingPdf(false);
-        setErrorMessage('⚠️ عذراً، فشل تصدير تقرير الغسيل والبلاورات كملف PDF تلقائياً.');
+        orientation: 'landscape',
       });
-    }, 200);
+    } catch {
+      setErrorMessage('⚠️ عذراً، فشل تصدير تقرير الغسيل والبلاورات كملف PDF تلقائياً.');
+    } finally {
+      setIsExportingPdf(false);
+    }
   };
 
   const filteredWashEvents = washEvents.filter(e => {
@@ -898,13 +889,13 @@ export function WashPumpsTab({ operator, stationName, setErrorMessage, selectedS
                       isEmbedded,
                       setErrorMessage,
                       sectionTitle: 'طلمبات الغسيل والبلاورات',
-                      details: `طباعة التقرير المؤسسي لمعدات الغسيل والبلاورات بتاريخ ${selectedWashDate}`,
+                      details: `طباعة تقرير معدات الغسيل والبلاورات بتاريخ ${selectedWashDate}`,
                     })
                   }
                   className="btn bg-slate-900 hover:bg-slate-800 text-white flex items-center gap-1.5 text-xs font-bold px-2.5 py-1.5 rounded-lg cursor-pointer"
                 >
                   <Printer className="w-3.5 h-3.5" />
-                  طباعة التقرير المؤسسي
+                  طباعة التقرير
                 </button>
                 <button
                   onClick={handleExportWashDailySheetCsv}
@@ -1135,13 +1126,13 @@ export function WashPumpsTab({ operator, stationName, setErrorMessage, selectedS
                       isEmbedded,
                       setErrorMessage,
                       sectionTitle: 'طلمبات الغسيل والبلاورات',
-                      details: `طباعة التقرير المؤسسي لمعدات الغسيل والبلاورات بتاريخ ${selectedWashDate}`,
+                      details: `طباعة تقرير معدات الغسيل والبلاورات بتاريخ ${selectedWashDate}`,
                     })
                   }
                   className="bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-bold px-2.5 py-1 rounded-md cursor-pointer inline-flex items-center gap-1"
                 >
                   <Printer className="w-3.5 h-3.5" />
-                  طباعة التقرير المؤسسي
+                  طباعة التقرير
                 </button>
                 <button
                   type="button"
@@ -1165,7 +1156,7 @@ export function WashPumpsTab({ operator, stationName, setErrorMessage, selectedS
 
         <PrintReportLayout
           docCode="WOLS-WSH-01"
-          title="التقرير المؤسسي لتشغيل طلمبات الغسيل العكسي والبلاورات"
+          title="تقرير تشغيل طلمبات الغسيل العكسي والبلاورات"
           subtitle="حالة معدات غسيل المرشحات ونوافيخ الهواء وساعات التشغيل والأحمال"
           stationName={stationName}
           reportDate={selectedWashDate}
