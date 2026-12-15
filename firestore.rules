@@ -90,11 +90,11 @@ service cloud.firestore {
         && data.name is string && data.name.size() >= 1 && data.name.size() <= 160
         && data.operator is string && data.operator.size() <= 120
         && data.createdAt is number
-        && (!('stationName' in data) || (data.stationName is string && data.stationName.size() <= 160))
-        && (!('lastRawRotationDate' in data) || (data.lastRawRotationDate is string && data.lastRawRotationDate.size() <= 20))
-        && (!('lastRawRotationTimestamp' in data) || data.lastRawRotationTimestamp is number)
-        && (!('lastFilteredRotationDate' in data) || (data.lastFilteredRotationDate is string && data.lastFilteredRotationDate.size() <= 20))
-        && (!('lastFilteredRotationTimestamp' in data) || data.lastFilteredRotationTimestamp is number);
+        && (!('stationName' in data) || data.stationName == null || (data.stationName is string && data.stationName.size() <= 160))
+        && (!('lastRawRotationDate' in data) || data.lastRawRotationDate == null || (data.lastRawRotationDate is string && data.lastRawRotationDate.size() <= 20))
+        && (!('lastRawRotationTimestamp' in data) || data.lastRawRotationTimestamp == null || data.lastRawRotationTimestamp is number)
+        && (!('lastFilteredRotationDate' in data) || data.lastFilteredRotationDate == null || (data.lastFilteredRotationDate is string && data.lastFilteredRotationDate.size() <= 20))
+        && (!('lastFilteredRotationTimestamp' in data) || data.lastFilteredRotationTimestamp == null || data.lastFilteredRotationTimestamp is number);
     }
 
     function isValidStationUser(data) {
@@ -116,19 +116,21 @@ service cloud.firestore {
       return data.keys().hasAll(['id', 'name', 'status', 'totalSeconds'])
         && data.keys().hasOnly([
           'id', 'name', 'status', 'currentStart', 'totalSeconds',
-          'order', 'discharge', 'pressure', 'amperage', 'category', 'isNileIntake'
+          'order', 'discharge', 'pressure', 'amperage', 'category', 'isNileIntake',
+          'wasPausedForBackwash'
         ])
         && isValidId(data.id)
         && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
         && data.status in ['running', 'stopped', 'maintenance', 'out_of_service']
         && data.totalSeconds is number && data.totalSeconds >= 0
         && (!('currentStart' in data) || data.currentStart == null || data.currentStart is number)
-        && (!('order' in data) || data.order is number)
+        && (!('order' in data) || data.order == null || data.order is number)
         && (!('discharge' in data) || data.discharge == null || data.discharge is number)
         && (!('pressure' in data) || data.pressure == null || data.pressure is number)
         && (!('amperage' in data) || data.amperage == null || data.amperage is number)
-        && (!('category' in data) || data.category in ['main', 'nile_intake'])
-        && (!('isNileIntake' in data) || data.isNileIntake is bool);
+        && (!('category' in data) || data.category == null || data.category in ['main', 'nile_intake'])
+        && (!('isNileIntake' in data) || data.isNileIntake == null || data.isNileIntake is bool)
+        && (!('wasPausedForBackwash' in data) || data.wasPausedForBackwash == null || data.wasPausedForBackwash is bool);
     }
 
     function isValidChlorineInjector(data) {
@@ -197,7 +199,7 @@ service cloud.firestore {
         && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
         && data.type in ['sand_filter', 'gravel_filter', 'clarifier', 'clarifier_rect']
         && data.status in ['active', 'backwashing', 'maintenance', 'out_of_service']
-        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 500));
+        && (!('notes' in data) || data.notes == null || (data.notes is string && data.notes.size() <= 500));
     }
 
     function isValidEvent(data) {
@@ -208,15 +210,15 @@ service cloud.firestore {
         ])
         && isValidId(data.id)
         && data.timestamp is number
-        && (!('pumpId' in data) || (data.pumpId is string && data.pumpId.size() <= 128))
-        && (!('pumpName' in data) || (data.pumpName is string && data.pumpName.size() <= 120))
-        && (!('unitId' in data) || (data.unitId is string && data.unitId.size() <= 128))
-        && (!('unitName' in data) || (data.unitName is string && data.unitName.size() <= 120))
-        && (!('unitCategory' in data) || data.unitCategory in ['dosing', 'lifting', 'raw_tank', 'solution_tank'])
-        && (!('type' in data) || (data.type is string && data.type.size() <= 32))
-        && (!('operator' in data) || (data.operator is string && data.operator.size() <= 120))
-        && (!('note' in data) || (data.note is string && data.note.size() <= 500))
-        && (!('isInjector' in data) || data.isInjector is bool);
+        && (!('pumpId' in data) || data.pumpId == null || (data.pumpId is string && data.pumpId.size() <= 128))
+        && (!('pumpName' in data) || data.pumpName == null || (data.pumpName is string && data.pumpName.size() <= 120))
+        && (!('unitId' in data) || data.unitId == null || (data.unitId is string && data.unitId.size() <= 128))
+        && (!('unitName' in data) || data.unitName == null || (data.unitName is string && data.unitName.size() <= 120))
+        && (!('unitCategory' in data) || data.unitCategory == null || data.unitCategory in ['dosing', 'lifting', 'raw_tank', 'solution_tank'])
+        && (!('type' in data) || data.type == null || (data.type is string && data.type.size() <= 32))
+        && (!('operator' in data) || data.operator == null || (data.operator is string && data.operator.size() <= 120))
+        && (!('note' in data) || data.note == null || (data.note is string && data.note.size() <= 500))
+        && (!('isInjector' in data) || data.isInjector == null || data.isInjector is bool);
     }
 
     function isValidDailySheet(data) {
@@ -308,8 +310,9 @@ service cloud.firestore {
       allow create: if isValidId(stationId) && isValidStation(incoming()) && incoming().id == stationId;
       allow update: if isValidId(stationId)
         && isValidStation(incoming())
-        && incoming().id == existing().id
-        && incoming().createdAt == existing().createdAt;
+        && incoming().id == stationId
+        && (!('id' in existing()) || incoming().id == existing().id)
+        && (!('createdAt' in existing()) || incoming().createdAt == existing().createdAt);
       allow delete: if isValidId(stationId) && stationId != 'main-station';
 
       // Station Users (Credentials & Permissions)
@@ -317,7 +320,7 @@ service cloud.firestore {
         allow get: if isValidId(stationId) && isValidId(userId) && stationExists(stationId);
         allow list: if stationExists(stationId);
         allow create: if isValidId(stationId) && isValidId(userId) && stationExists(stationId) && isValidStationUser(incoming());
-        allow update: if isValidId(stationId) && isValidId(userId) && stationExists(stationId) && isValidStationUser(incoming()) && incoming().createdAt == existing().createdAt;
+        allow update: if isValidId(stationId) && isValidId(userId) && stationExists(stationId) && isValidStationUser(incoming()) && (!('createdAt' in existing()) || incoming().createdAt == existing().createdAt);
         allow delete: if isValidId(stationId) && isValidId(userId) && stationExists(stationId) && userId != 'default-admin';
       }
 
@@ -326,7 +329,7 @@ service cloud.firestore {
         allow get: if isValidId(stationId) && isValidId(pumpId) && stationExists(stationId);
         allow list: if stationExists(stationId);
         allow create: if isValidId(stationId) && isValidId(pumpId) && stationExists(stationId) && isValidPump(incoming());
-        allow update: if isValidId(stationId) && isValidId(pumpId) && stationExists(stationId) && isValidPump(incoming()) && incoming().id == existing().id;
+        allow update: if isValidId(stationId) && isValidId(pumpId) && stationExists(stationId) && isValidPump(incoming()) && incoming().id == pumpId && (!('id' in existing()) || incoming().id == existing().id);
         allow delete: if isValidId(stationId) && isValidId(pumpId) && stationExists(stationId);
       }
 
@@ -334,7 +337,7 @@ service cloud.firestore {
         allow get: if isValidId(stationId) && isValidId(pumpId) && stationExists(stationId);
         allow list: if stationExists(stationId);
         allow create: if isValidId(stationId) && isValidId(pumpId) && stationExists(stationId) && isValidPump(incoming());
-        allow update: if isValidId(stationId) && isValidId(pumpId) && stationExists(stationId) && isValidPump(incoming()) && incoming().id == existing().id;
+        allow update: if isValidId(stationId) && isValidId(pumpId) && stationExists(stationId) && isValidPump(incoming()) && incoming().id == pumpId && (!('id' in existing()) || incoming().id == existing().id);
         allow delete: if isValidId(stationId) && isValidId(pumpId) && stationExists(stationId);
       }
 
@@ -342,7 +345,7 @@ service cloud.firestore {
         allow get: if isValidId(stationId) && isValidId(pumpId) && stationExists(stationId);
         allow list: if stationExists(stationId);
         allow create: if isValidId(stationId) && isValidId(pumpId) && stationExists(stationId) && isValidPump(incoming());
-        allow update: if isValidId(stationId) && isValidId(pumpId) && stationExists(stationId) && isValidPump(incoming()) && incoming().id == existing().id;
+        allow update: if isValidId(stationId) && isValidId(pumpId) && stationExists(stationId) && isValidPump(incoming()) && incoming().id == pumpId && (!('id' in existing()) || incoming().id == existing().id);
         allow delete: if isValidId(stationId) && isValidId(pumpId) && stationExists(stationId);
       }
 
@@ -350,7 +353,7 @@ service cloud.firestore {
         allow get: if isValidId(stationId) && isValidId(pumpId) && stationExists(stationId);
         allow list: if stationExists(stationId);
         allow create: if isValidId(stationId) && isValidId(pumpId) && stationExists(stationId) && isValidPump(incoming());
-        allow update: if isValidId(stationId) && isValidId(pumpId) && stationExists(stationId) && isValidPump(incoming()) && incoming().id == existing().id;
+        allow update: if isValidId(stationId) && isValidId(pumpId) && stationExists(stationId) && isValidPump(incoming()) && incoming().id == pumpId && (!('id' in existing()) || incoming().id == existing().id);
         allow delete: if isValidId(stationId) && isValidId(pumpId) && stationExists(stationId);
       }
 

@@ -1254,8 +1254,8 @@ export function DailyReportTab({
           <p className="text-slate-500 text-[11px] mt-0.5 font-medium">يقوم هذا التبويب بدمج وتجميع كافة بيانات وتفاصيل التشغيل والقراءات من جميع التبويبات الأخرى لليوم المحدد</p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-300 rounded-lg px-2.5 py-1">
+        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+          <div className="flex items-center justify-between sm:justify-start gap-1.5 bg-slate-50 border border-slate-300 rounded-lg px-2.5 py-1.5 sm:py-1 min-h-[40px] sm:min-h-0 w-full sm:w-auto">
             <span className="text-[11px] font-bold text-slate-600">تاريخ التقرير:</span>
             <input 
               type="date" 
@@ -1275,7 +1275,7 @@ export function DailyReportTab({
                   details: `طباعة التقرير التشغيلي اليومي الموحد لتاريخ ${selectedDate}`,
                 })
               }
-              className="bg-emerald-600 hover:bg-emerald-700 text-white transition-colors flex items-center gap-1.5 text-xs font-bold px-3.5 py-1.5 rounded-lg cursor-pointer whitespace-nowrap"
+              className="bg-emerald-600 hover:bg-emerald-700 text-white transition-colors flex items-center justify-center gap-1.5 text-xs font-bold px-3.5 py-2 sm:py-1.5 min-h-[40px] sm:min-h-0 w-full sm:w-auto rounded-lg cursor-pointer whitespace-nowrap"
             >
               <Printer className="w-3.5 h-3.5" />
               طباعة التقرير
@@ -1285,21 +1285,21 @@ export function DailyReportTab({
       </div>
 
       {!hasAnyData ? (
-        <div className="bg-white border border-slate-200 rounded-xl p-8 text-center shadow-2xs" dir="rtl">
+        <div className="bg-white border border-slate-200 rounded-xl p-5 sm:p-8 text-center shadow-2xs" dir="rtl">
           <Calendar className="w-9 h-9 text-amber-600 mx-auto mb-3" />
           <h3 className="text-base font-extrabold text-slate-900 mb-1.5">لا توجد بيانات تشغيل مسجلة لهذا اليوم</h3>
           <p className="text-slate-500 text-xs mb-4 max-w-md mx-auto leading-relaxed">
             لم يتم إنشاء بيان التشغيل أو تدوين أي قراءات لتاريخ <span className="font-mono font-bold text-slate-700 tabular-nums">{selectedDate}</span> في أي من الأقسام. يرجى التوجه للتبويبات المختلفة للبدء بالتسجيل.
           </p>
           <div className="flex flex-wrap gap-2 justify-center">
-            <button onClick={() => setActiveTab('control')} className="bg-sky-700 hover:bg-sky-800 text-white font-bold text-xs px-3.5 py-1.5 rounded-lg cursor-pointer transition-colors">الطلمبات العكرة</button>
-            <button onClick={() => setActiveTab('wash')} className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs px-3.5 py-1.5 rounded-lg cursor-pointer transition-colors">طلمبات الغسيل</button>
-            <button onClick={() => setActiveTab('booster')} className="bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs px-3.5 py-1.5 rounded-lg cursor-pointer transition-colors">بوستر الكلور</button>
-            <button onClick={() => setActiveTab('shifts')} className="bg-white hover:bg-slate-50 border border-slate-300 text-slate-700 font-bold text-xs px-3.5 py-1.5 rounded-lg cursor-pointer transition-colors">الورديات</button>
+            <button onClick={() => setActiveTab('control')} className="bg-sky-700 hover:bg-sky-800 text-white font-bold text-xs px-3.5 py-2 sm:py-1.5 min-h-[40px] sm:min-h-0 rounded-lg cursor-pointer transition-colors">الطلمبات العكرة</button>
+            <button onClick={() => setActiveTab('wash')} className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs px-3.5 py-2 sm:py-1.5 min-h-[40px] sm:min-h-0 rounded-lg cursor-pointer transition-colors">طلمبات الغسيل</button>
+            <button onClick={() => setActiveTab('booster')} className="bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs px-3.5 py-2 sm:py-1.5 min-h-[40px] sm:min-h-0 rounded-lg cursor-pointer transition-colors">بوستر الكلور</button>
+            <button onClick={() => setActiveTab('shifts')} className="bg-white hover:bg-slate-50 border border-slate-300 text-slate-700 font-bold text-xs px-3.5 py-2 sm:py-1.5 min-h-[40px] sm:min-h-0 rounded-lg cursor-pointer transition-colors">الورديات</button>
           </div>
         </div>
       ) : (
-        <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-2xs text-slate-900 print:bg-white print:border-none print:shadow-none print:p-0 font-sans" id="printableDailyReport">
+        <div className="bg-white border border-slate-200 rounded-xl p-2.5 sm:p-5 shadow-2xs text-slate-900 print:bg-white print:border-none print:shadow-none print:p-0 font-sans" id="printableDailyReport">
           <PrintReportLayout
             docCode="WOLS-DLY-01"
             title="التقرير الشامل والبيان التشغيلي اليومي الموحد للمحطة"

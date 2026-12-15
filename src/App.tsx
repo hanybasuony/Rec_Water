@@ -1728,25 +1728,55 @@ export default function App() {
   const activeTabLabel =
     allAllowedItems.find(i => i.id === activeTab)?.label || 'لوحة التشغيل';
 
+  const mobilePriorityOrder: TabPermissionKey[] = [
+    'report',
+    'control',
+    'filtered',
+    'treatment',
+    'wash',
+    'booster',
+    'alum',
+    'shifts',
+  ];
+  const mobileBottomNavItems = (() => {
+    const picked: typeof allAllowedItems = [];
+    for (const id of mobilePriorityOrder) {
+      const found = allAllowedItems.find(item => item.id === id);
+      if (found && !picked.some(p => p.id === found.id)) {
+        picked.push(found);
+      }
+      if (picked.length === 4) break;
+    }
+    if (picked.length < 4) {
+      for (const item of allAllowedItems) {
+        if (!picked.some(p => p.id === item.id)) {
+          picked.push(item);
+        }
+        if (picked.length === 4) break;
+      }
+    }
+    return picked;
+  })();
+
   const toggleGroupCollapse = (groupId: string) => {
     setCollapsedGroups(prev => ({ ...prev, [groupId]: !prev[groupId] }));
   };
 
   return (
-    <div className="min-h-screen bg-bg text-text-main flex flex-col" id="appRoot" dir="rtl">
+    <div className="min-h-[100dvh] bg-bg text-text-main flex flex-col" id="appRoot" dir="rtl">
       {/* Compact Institutional Top Bar */}
       <header className="bg-white/95 backdrop-blur-xs border-b border-slate-200 sticky top-0 z-40 no-print" id="mainHeader">
-        <div className="max-w-[1640px] mx-auto px-2.5 sm:px-4 h-14 flex items-center justify-between gap-2 sm:gap-3">
+        <div className="max-w-[1640px] mx-auto px-2 sm:px-4 h-13 sm:h-14 flex items-center justify-between gap-1.5 sm:gap-3">
           {/* Zone 1: Menu toggle + Logo + Title */}
-          <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
+          <div className="flex items-center gap-1.5 sm:gap-2.5 min-w-0">
             <button
               type="button"
               onClick={() => setIsMobileSidebarOpen(!isMobileSidebarOpen)}
-              className="lg:hidden min-h-[38px] min-w-[38px] flex items-center justify-center rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-100 cursor-pointer shrink-0 transition-colors"
+              className="lg:hidden min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-100 cursor-pointer shrink-0 transition-colors"
               aria-label="القائمة الجانبية"
               aria-expanded={isMobileSidebarOpen}
             >
-              {isMobileSidebarOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
+              {isMobileSidebarOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
             </button>
             <BrandMark
               variant="header"
@@ -1762,24 +1792,24 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setIsStationSelectorOpen(!isStationSelectorOpen)}
-                  className="bg-emerald-600 hover:bg-emerald-700 text-white border border-emerald-700 px-2.5 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-xs font-bold flex items-center gap-1.5 sm:gap-2 cursor-pointer transition-colors shadow-xs whitespace-nowrap"
+                  className="bg-emerald-600 hover:bg-emerald-700 text-white border border-emerald-700 px-2 sm:px-3 min-h-[40px] sm:min-h-0 py-1.5 rounded-lg text-[11px] sm:text-xs font-bold flex items-center gap-1 sm:gap-2 cursor-pointer transition-colors shadow-xs whitespace-nowrap"
                 >
                   <MapPin className="w-3.5 h-3.5 text-emerald-100 shrink-0" />
-                  <span className="max-w-[100px] sm:max-w-[200px] truncate">{stationName || 'المحطة الرئيسية'}</span>
+                  <span className="max-w-[82px] sm:max-w-[200px] truncate">{stationName || 'المحطة الرئيسية'}</span>
                   <ChevronDown className={`w-3.5 h-3.5 text-emerald-100 transition-transform duration-150 shrink-0 ${isStationSelectorOpen ? 'rotate-180' : ''}`} />
                 </button>
 
                 {isStationSelectorOpen && (
-                  <div className="absolute left-0 top-full mt-1.5 bg-white border border-emerald-200 rounded-xl shadow-xl z-50 overflow-hidden py-1 w-64 sm:w-72">
-                    <div className="px-3 py-1.5 bg-emerald-50 border-b border-emerald-100 text-[10px] font-bold text-emerald-800 flex justify-between items-center">
+                  <div className="fixed sm:absolute inset-x-3 sm:inset-x-auto sm:left-0 top-[56px] sm:top-full mt-1 sm:mt-1.5 bg-white border border-emerald-200 rounded-xl shadow-xl z-50 overflow-hidden py-1 sm:w-72">
+                    <div className="px-3 py-2 sm:py-1.5 bg-emerald-50 border-b border-emerald-100 text-[11px] sm:text-[10px] font-bold text-emerald-800 flex justify-between items-center">
                       <span>اختر المحطة ({stations.length})</span>
-                      <span className="truncate max-w-[130px]">المدير: {operator || '—'}</span>
+                      <span className="truncate max-w-[140px]">المدير: {operator || '—'}</span>
                     </div>
-                    <div className="max-h-[240px] overflow-y-auto">
+                    <div className="max-h-[55dvh] sm:max-h-[240px] overflow-y-auto">
                       {stations.map(st => (
                         <div
                           key={st.id}
-                          className={`w-full px-3 py-2 text-right flex items-center justify-between text-xs transition-colors cursor-pointer ${
+                          className={`w-full px-3 py-2.5 sm:py-2 min-h-[44px] sm:min-h-0 text-right flex items-center justify-between text-xs transition-colors cursor-pointer ${
                             selectedStationId === st.id
                               ? 'bg-emerald-50 text-emerald-800 font-bold'
                               : 'text-slate-700 hover:bg-slate-50'
@@ -1804,7 +1834,7 @@ export default function App() {
                                   setEditStationName(st.name);
                                   setEditStationOperator(st.operator || '');
                                 }}
-                                className="text-slate-500 hover:text-sky-700 p-1 rounded hover:bg-slate-100 cursor-pointer"
+                                className="text-slate-500 hover:text-sky-700 p-2 sm:p-1 rounded hover:bg-slate-100 cursor-pointer"
                                 title="تعديل بيانات المحطة"
                               >
                                 <Edit3 className="w-3.5 h-3.5" />
@@ -1816,7 +1846,7 @@ export default function App() {
                                     e.stopPropagation();
                                     setShowDeleteStationModal(st);
                                   }}
-                                  className="text-slate-400 hover:text-red-600 p-1 rounded hover:bg-red-50 cursor-pointer"
+                                  className="text-slate-400 hover:text-red-600 p-2 sm:p-1 rounded hover:bg-red-50 cursor-pointer"
                                   title="حذف المحطة"
                                 >
                                   ✕
@@ -1832,7 +1862,7 @@ export default function App() {
                         <button
                           type="button"
                           onClick={() => setShowAddStationModal(true)}
-                          className="w-full bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-bold py-1.5 px-2.5 rounded-lg flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                          className="w-full bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-bold py-2 sm:py-1.5 min-h-[40px] sm:min-h-0 px-2.5 rounded-lg flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
                         >
                           <Plus className="w-3.5 h-3.5" />
                           إضافة محطة جديدة
@@ -1843,15 +1873,15 @@ export default function App() {
                 )}
               </div>
             ) : (
-              <div className="bg-emerald-600 text-white border border-emerald-700 px-2.5 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-xs font-bold flex items-center gap-1.5 shadow-xs whitespace-nowrap">
+              <div className="bg-emerald-600 text-white border border-emerald-700 px-2 sm:px-3 min-h-[40px] sm:min-h-0 py-1.5 rounded-lg text-[11px] sm:text-xs font-bold flex items-center gap-1.5 shadow-xs whitespace-nowrap">
                 <MapPin className="w-3.5 h-3.5 text-emerald-100 shrink-0" />
-                <span className="max-w-[120px] sm:max-w-[180px] truncate">{stationName || 'المحطة الرئيسية'}</span>
+                <span className="max-w-[90px] sm:max-w-[180px] truncate">{stationName || 'المحطة الرئيسية'}</span>
               </div>
             )}
           </div>
 
           {/* Zone 3: Quick Info & Primary Actions */}
-          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          <div className="flex items-center gap-1 sm:gap-2 shrink-0">
             <div className="hidden xl:flex items-center gap-2 text-[11px] text-slate-600 bg-slate-50 border border-slate-200 px-2.5 py-1 rounded-lg">
               <User className="w-3.5 h-3.5 text-sky-700" />
               <span className="font-bold text-slate-900">{currentUser?.name}</span>
@@ -1868,10 +1898,10 @@ export default function App() {
                   setShutdownReason('');
                   setShowShutdownModal(true);
                 }}
-                className="px-2 sm:px-2.5 py-1.5 bg-red-600 hover:bg-red-700 text-white font-bold text-xs rounded-lg cursor-pointer flex items-center gap-1.5 transition-colors whitespace-nowrap"
+                className="min-h-[40px] min-w-[40px] sm:min-h-0 sm:min-w-0 px-2 sm:px-2.5 py-1.5 bg-red-600 hover:bg-red-700 text-white font-bold text-xs rounded-lg cursor-pointer flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
                 title="إيقاف طارئ للمحطة بالكامل"
               >
-                <Power className="w-3.5 h-3.5" />
+                <Power className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
                 <span className="hidden md:inline">إيقاف طارئ</span>
               </button>
             )}
@@ -1879,17 +1909,17 @@ export default function App() {
             <button
               type="button"
               onClick={handleLogout}
-              className="text-slate-700 hover:text-red-700 bg-slate-100 hover:bg-red-50 px-2 sm:px-2.5 py-1.5 rounded-lg border border-slate-200 cursor-pointer flex items-center gap-1.5 transition-colors text-xs font-bold whitespace-nowrap"
+              className="min-h-[40px] min-w-[40px] sm:min-h-0 sm:min-w-0 text-slate-700 hover:text-red-700 bg-slate-100 hover:bg-red-50 px-2 sm:px-2.5 py-1.5 rounded-lg border border-slate-200 cursor-pointer flex items-center justify-center gap-1.5 transition-colors text-xs font-bold whitespace-nowrap"
               title="تسجيل خروج"
             >
-              <LogOut className="w-3.5 h-3.5" />
+              <LogOut className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
               <span className="hidden sm:inline">خروج</span>
             </button>
           </div>
         </div>
 
-        {/* Compact Institutional Station Green Ribbon (Sub-header bar with station name, operator & inline admin edit) */}
-        <div className="bg-emerald-50/90 border-t border-emerald-200/80 px-3 sm:px-4 py-1.5">
+        {/* Compact Institutional Station Green Ribbon (Desktop sticky sub-header) */}
+        <div className="hidden lg:block bg-emerald-50/90 border-t border-emerald-200/80 px-3 sm:px-4 py-1.5">
           <div className="max-w-[1640px] mx-auto flex flex-wrap items-center justify-between gap-2 text-xs">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-emerald-950">
               <span className="font-bold flex items-center gap-1.5">
@@ -1955,8 +1985,8 @@ export default function App() {
         <aside
           id="mainSidebar"
           onMouseLeave={() => setHoveredNavTooltip(null)}
-          className={`fixed lg:sticky top-0 lg:top-[89px] right-0 h-screen lg:h-[calc(100vh-89px)] bg-white border-l border-slate-200 z-40 lg:z-20 shrink-0 flex flex-col transition-all duration-200 no-print ${
-            isSidebarCollapsed ? 'w-64 lg:w-[72px]' : 'w-64'
+          className={`fixed lg:sticky top-0 lg:top-[89px] right-0 h-[100dvh] lg:h-[calc(100vh-89px)] bg-white border-l border-slate-200 z-50 lg:z-20 shrink-0 flex flex-col transition-all duration-200 no-print ${
+            isSidebarCollapsed ? 'w-72 sm:w-64 lg:w-[72px]' : 'w-72 sm:w-64'
           } ${
             isMobileSidebarOpen ? 'translate-x-0 shadow-2xl' : 'translate-x-full lg:translate-x-0'
           }`}
@@ -1978,7 +2008,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setIsMobileSidebarOpen(false)}
-                className="lg:hidden p-1.5 rounded-lg border border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100 cursor-pointer"
+                className="lg:hidden min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg border border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100 cursor-pointer"
                 aria-label="إغلاق القائمة"
               >
                 <X className="w-4 h-4" />
@@ -2012,16 +2042,16 @@ export default function App() {
                 value={sidebarSearch}
                 onChange={(e) => setSidebarSearch(e.target.value)}
                 placeholder="بحث سريع في الشاشات..."
-                className="w-full bg-slate-50 border border-slate-200 focus:bg-white focus:border-sky-500 rounded-lg pr-8 pl-7 py-1.5 text-[11px] font-semibold text-slate-800 outline-none transition-colors"
+                className="w-full bg-slate-50 border border-slate-200 focus:bg-white focus:border-sky-500 rounded-lg pr-8 pl-7 py-2 lg:py-1.5 min-h-[40px] lg:min-h-0 text-sm lg:text-[11px] font-semibold text-slate-800 outline-none transition-colors"
               />
               {sidebarSearch && (
                 <button
                   type="button"
                   onClick={() => setSidebarSearch('')}
-                  className="absolute left-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer"
+                  className="absolute left-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer p-1"
                   aria-label="مسح البحث"
                 >
-                  <X className="w-3 h-3" />
+                  <X className="w-3.5 h-3.5 lg:w-3 lg:h-3" />
                 </button>
               )}
             </div>
@@ -2085,7 +2115,7 @@ export default function App() {
                                 setIsMobileSidebarOpen(false);
                                 setHoveredNavTooltip(null);
                               }}
-                              className={`group relative w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap min-h-[38px] ${
+                              className={`group relative w-full flex items-center justify-between gap-2 px-2.5 py-2.5 lg:py-2 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap min-h-[44px] lg:min-h-[38px] ${
                                 isSidebarCollapsed ? 'lg:justify-center lg:px-0' : ''
                               } ${
                                 isActive
@@ -2126,7 +2156,7 @@ export default function App() {
           </div>
 
           {/* Sidebar Footer: Operator & Database Status Card */}
-          <div className="border-t border-slate-200 p-2.5 bg-slate-50/80 shrink-0">
+          <div className="border-t border-slate-200 p-2.5 pb-safe bg-slate-50/80 shrink-0">
             <div className={`flex items-center gap-2 ${isSidebarCollapsed ? 'lg:justify-center' : 'justify-between'}`}>
               <div className={`flex items-center gap-2 min-w-0 ${isSidebarCollapsed ? 'lg:hidden' : ''}`}>
                 <div className="w-8 h-8 rounded-lg bg-sky-700 text-white flex items-center justify-center text-xs font-black shrink-0">
@@ -2145,7 +2175,7 @@ export default function App() {
                 type="button"
                 onClick={handleLogout}
                 title="تسجيل خروج"
-                className="p-1.5 rounded-lg border border-slate-200 bg-white hover:bg-red-50 hover:border-red-200 text-slate-500 hover:text-red-700 transition-colors cursor-pointer shrink-0"
+                className="min-h-[40px] min-w-[40px] lg:min-h-0 lg:min-w-0 p-1.5 rounded-lg border border-slate-200 bg-white hover:bg-red-50 hover:border-red-200 text-slate-500 hover:text-red-700 transition-colors cursor-pointer shrink-0 flex items-center justify-center"
               >
                 <LogOut className="w-3.5 h-3.5" />
               </button>
@@ -2171,33 +2201,55 @@ export default function App() {
         )}
 
         {/* Main Content Viewport */}
-        <main className="flex-1 min-w-0 p-2.5 sm:p-4 space-y-3">
-          {/* Mobile Quick Horizontal Tab Bar (Visible on <lg) */}
-          <div className="lg:hidden flex items-center gap-1.5 overflow-x-auto pb-1 no-print">
-            {allAllowedItems.map((item) => {
-              const Icon = item.icon;
-              const isActive = activeTab === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => setActiveTab(item.id)}
-                  className={`flex items-center gap-1.5 px-3 py-2 rounded-lg text-[11px] font-bold border whitespace-nowrap shrink-0 cursor-pointer transition-colors min-h-[36px] ${
-                    isActive
-                      ? 'bg-sky-700 text-white border-sky-700 shadow-2xs'
-                      : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
-                  }`}
-                >
-                  <Icon className="w-3.5 h-3.5 shrink-0" />
-                  <span>{item.label}</span>
-                  {item.count !== undefined && (
-                    <span className={`text-[10px] font-mono tabular-nums ${isActive ? 'text-sky-100' : 'text-slate-400'}`}>
-                      {item.count}
-                    </span>
-                  )}
-                </button>
-              );
-            })}
+        <main className="flex-1 min-w-0 p-2.5 sm:p-4 pb-24 lg:pb-4 space-y-3">
+          {/* Non-sticky Mobile Station & Quick-Edit Strip (Visible on <lg) */}
+          <div className="lg:hidden bg-emerald-50/90 border border-emerald-200/80 rounded-xl p-2.5 space-y-2 no-print">
+            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs text-emerald-950">
+              <span className="font-bold flex items-center gap-1.5 min-w-0">
+                <span className="w-2 h-2 rounded-full bg-emerald-600 shrink-0"></span>
+                <span className="truncate">
+                  المحطة: <strong className="text-emerald-800 font-extrabold">{stationName || 'المحطة الرئيسية'}</strong>
+                </span>
+              </span>
+              <span className="text-emerald-900 font-semibold text-[11px] truncate">
+                المدير: <strong>{operator || 'لم يحدد'}</strong>
+              </span>
+            </div>
+            <div className="flex items-center justify-between gap-2 text-[11px] text-emerald-800">
+              <span className="truncate">
+                المستخدم: <strong>{currentUser?.name}</strong> ({currentUser?.role === 'admin' ? 'مدير النظام' : 'مشغل وردية'})
+              </span>
+              <span className="text-sky-800 font-extrabold shrink-0">{activeTabLabel}</span>
+            </div>
+
+            {userPermissions.actions.editStationInfo && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-2 border-t border-emerald-200/70">
+                <input
+                  type="text"
+                  value={stationNameDraft}
+                  placeholder="تعديل اسم المحطة"
+                  aria-label="تعديل اسم المحطة"
+                  onChange={(e) => setStationNameDraft(e.target.value)}
+                  onBlur={commitStationNameDraft}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') e.currentTarget.blur();
+                  }}
+                  className="bg-white border border-emerald-300 text-slate-900 px-2.5 py-2 min-h-[40px] rounded-lg text-sm sm:text-xs font-bold outline-none focus:border-emerald-600 w-full"
+                />
+                <input
+                  type="text"
+                  value={operatorDraft}
+                  placeholder="تعديل اسم مدير المحطة"
+                  aria-label="تعديل اسم مدير المحطة"
+                  onChange={(e) => setOperatorDraft(e.target.value)}
+                  onBlur={commitOperatorDraft}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') e.currentTarget.blur();
+                  }}
+                  className="bg-white border border-emerald-300 text-slate-900 px-2.5 py-2 min-h-[40px] rounded-lg text-sm sm:text-xs font-bold outline-none focus:border-emerald-600 w-full"
+                />
+              </div>
+            )}
           </div>
 
           {errorMessage && (
@@ -2260,7 +2312,7 @@ export default function App() {
                             setErrorMessage(res.message || 'تعذر تبديل الطلمبة');
                           }
                         }}
-                        className="btn bg-sky-700 hover:bg-sky-800 text-white flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-lg cursor-pointer transition-colors shadow-2xs whitespace-nowrap shrink-0"
+                        className="btn bg-sky-700 hover:bg-sky-800 text-white flex items-center justify-center gap-1.5 text-xs font-bold px-3 py-2 sm:py-1.5 min-h-[42px] sm:min-h-0 w-full sm:w-auto rounded-lg cursor-pointer transition-colors shadow-2xs whitespace-nowrap shrink-0"
                       >
                         <RefreshCw className="w-3.5 h-3.5" />
                         تبديل الطلمبة الآن
@@ -2392,18 +2444,18 @@ export default function App() {
                                 });
                                 logUserActivity('update', 'تغيير قسم طلمبة', `نقل الطلمبة ${pump.name} إلى ${targetCat === 'nile_intake' ? 'قسم مأخذ النيل' : 'القسم الرئيسي'}`);
                               }}
-                              className="text-[10px] font-bold text-sky-800 hover:bg-sky-100 bg-sky-50 border border-sky-200 px-1.5 py-0.5 rounded cursor-pointer transition-colors"
+                              className="text-[11px] sm:text-[10px] font-bold text-sky-800 hover:bg-sky-100 bg-sky-50 border border-sky-200 px-2.5 sm:px-1.5 py-1.5 sm:py-0.5 min-h-[38px] sm:min-h-0 rounded cursor-pointer transition-colors"
                               title="تغيير القسم"
                             >
                               {isNileSection ? 'نقل للرئيسي' : 'نقل لمأخذ النيل'}
                             </button>
                           ) : <span />}
-                          <div className="flex gap-1 shrink-0">
+                          <div className="flex gap-1.5 sm:gap-1 shrink-0">
                             {userPermissions.actions.togglePumps && (
-                              <button onClick={() => handleTogglePump(pump.id)} className={`px-2.5 py-1 text-[10px] font-bold rounded flex items-center gap-1 cursor-pointer transition-colors ${isRunning ? 'bg-red-600 hover:bg-red-700 text-white' : 'bg-emerald-600 hover:bg-emerald-700 text-white'}`}>{isRunning ? 'إيقاف' : 'تشغيل'}</button>
+                              <button onClick={() => handleTogglePump(pump.id)} className={`px-3 sm:px-2.5 py-1.5 sm:py-1 min-h-[38px] sm:min-h-0 text-xs sm:text-[10px] font-bold rounded flex items-center gap-1 cursor-pointer transition-colors ${isRunning ? 'bg-red-600 hover:bg-red-700 text-white' : 'bg-emerald-600 hover:bg-emerald-700 text-white'}`}>{isRunning ? 'إيقاف' : 'تشغيل'}</button>
                             )}
                             {userPermissions.actions.addDeleteEquipment && (
-                              <button onClick={() => handleDeletePump(pump.id, pump.name)} className="p-1 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded cursor-pointer transition-colors"><Trash2 className="w-3.5 h-3.5" /></button>
+                              <button onClick={() => handleDeletePump(pump.id, pump.name)} className="p-2 sm:p-1 min-h-[38px] min-w-[38px] sm:min-h-0 sm:min-w-0 flex items-center justify-center text-slate-400 hover:text-red-600 hover:bg-red-50 rounded cursor-pointer transition-colors"><Trash2 className="w-4 h-4 sm:w-3.5 sm:h-3.5" /></button>
                             )}
                           </div>
                         </div>
@@ -2436,7 +2488,7 @@ export default function App() {
                         {userPermissions.actions.addDeleteEquipment && (
                           <button
                             onClick={() => handleAddPump('nile_intake')}
-                            className="btn bg-sky-700 hover:bg-sky-800 text-white flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-lg cursor-pointer transition-colors"
+                            className="btn bg-sky-700 hover:bg-sky-800 text-white flex items-center justify-center gap-1.5 text-xs font-bold px-3 py-2 sm:py-1.5 min-h-[40px] sm:min-h-0 w-full sm:w-auto rounded-lg cursor-pointer transition-colors"
                           >
                             <Plus className="w-3.5 h-3.5" /> إضافة طلمبة مأخذ النيل
                           </button>
@@ -2453,7 +2505,7 @@ export default function App() {
                           {userPermissions.actions.addDeleteEquipment && (
                             <button
                               onClick={() => handleAddPump('nile_intake')}
-                              className="btn bg-white hover:bg-sky-50 text-sky-700 border border-sky-300 text-xs font-bold px-3 py-1 rounded-lg cursor-pointer inline-flex items-center gap-1.5"
+                              className="btn bg-white hover:bg-sky-50 text-sky-700 border border-sky-300 text-xs font-bold px-3 py-1.5 min-h-[40px] sm:min-h-0 rounded-lg cursor-pointer inline-flex items-center gap-1.5"
                             >
                               <Plus className="w-3.5 h-3.5" /> إضافة أول طلمبة مأخذ النيل
                             </button>
@@ -2478,19 +2530,19 @@ export default function App() {
                           </div>
                         </div>
 
-                        <div className="flex flex-wrap items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
                           {userPermissions.actions.addDeleteEquipment && (
                             <button
                               onClick={() => handleAddPump('main')}
-                              className="btn bg-sky-700 hover:bg-sky-800 text-white flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-lg cursor-pointer transition-colors"
+                              className="btn bg-sky-700 hover:bg-sky-800 text-white flex items-center justify-center gap-1.5 text-xs font-bold px-3 py-2 sm:py-1.5 min-h-[40px] sm:min-h-0 w-full sm:w-auto rounded-lg cursor-pointer transition-colors"
                             >
                               <Plus className="w-3.5 h-3.5" /> إضافة طلمبة رئيسية
                             </button>
                           )}
                           {userPermissions.actions.exportAndPrint && (
                             <>
-                              <button onClick={handleExportDailySheetCsv} className="btn bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-300 flex items-center gap-1.5 text-xs font-bold px-2.5 py-1.5 rounded-lg cursor-pointer"><Download className="w-3.5 h-3.5" /> مخطط اليوم (CSV)</button>
-                              <button onClick={handleExportCsv} className="btn bg-slate-50 hover:bg-slate-100 border border-slate-300 text-slate-700 flex items-center gap-1.5 text-xs font-bold px-2.5 py-1.5 rounded-lg cursor-pointer"><Download className="w-3.5 h-3.5 text-amber-600" /> الأحداث (CSV)</button>
+                              <button onClick={handleExportDailySheetCsv} className="btn bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-300 flex items-center justify-center gap-1.5 text-xs font-bold px-2.5 py-2 sm:py-1.5 min-h-[40px] sm:min-h-0 flex-1 sm:flex-none rounded-lg cursor-pointer"><Download className="w-3.5 h-3.5" /> مخطط اليوم (CSV)</button>
+                              <button onClick={handleExportCsv} className="btn bg-slate-50 hover:bg-slate-100 border border-slate-300 text-slate-700 flex items-center justify-center gap-1.5 text-xs font-bold px-2.5 py-2 sm:py-1.5 min-h-[40px] sm:min-h-0 flex-1 sm:flex-none rounded-lg cursor-pointer"><Download className="w-3.5 h-3.5 text-amber-600" /> الأحداث (CSV)</button>
                             </>
                           )}
                         </div>
@@ -2530,9 +2582,9 @@ export default function App() {
                     </h2>
                     <p className="text-slate-500 text-[11px]">جدول التشغيل التفصيلي للأحمال والتدفقات ساعة بساعة</p>
                   </div>
-                  <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
                     {userPermissions.actions.editHourlySheets && (
-                      <button onClick={handleAutoFillFromEvents} className="btn bg-sky-50 hover:bg-sky-100 border border-sky-200 text-sky-800 text-[11px] font-bold px-2.5 py-1 rounded-md cursor-pointer">تعبئة الساعات المتوقفة</button>
+                      <button onClick={handleAutoFillFromEvents} className="btn bg-sky-50 hover:bg-sky-100 border border-sky-200 text-sky-800 text-[11px] font-bold px-2.5 py-1.5 sm:py-1 min-h-[40px] sm:min-h-0 rounded-md cursor-pointer">تعبئة الساعات المتوقفة</button>
                     )}
                     {userPermissions.actions.exportAndPrint && (
                       <>
@@ -2546,7 +2598,7 @@ export default function App() {
                               details: `طباعة تقرير الطلمبات العكرة بتاريخ ${selectedDate}`,
                             })
                           }
-                          className="btn bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-bold px-2.5 py-1 rounded-md cursor-pointer inline-flex items-center gap-1"
+                          className="btn bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-bold px-2.5 py-1.5 sm:py-1 min-h-[40px] sm:min-h-0 rounded-md cursor-pointer inline-flex items-center gap-1"
                         >
                           <Printer className="w-3.5 h-3.5" />
                           طباعة التقرير
@@ -2555,13 +2607,13 @@ export default function App() {
                           type="button"
                           onClick={handleExportPDF}
                           disabled={isExportingPdf}
-                          className={`btn bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 text-[11px] font-bold px-2.5 py-1 rounded-md cursor-pointer ${isExportingPdf ? 'opacity-50 cursor-wait' : ''}`}
+                          className={`btn bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 text-[11px] font-bold px-2.5 py-1.5 sm:py-1 min-h-[40px] sm:min-h-0 rounded-md cursor-pointer ${isExportingPdf ? 'opacity-50 cursor-wait' : ''}`}
                         >
                           {isExportingPdf ? 'جاري التصدير...' : 'تصدير PDF'}
                         </button>
                       </>
                     )}
-                    <input type="date" value={selectedDate} onChange={(e) => setSelectedDate(e.target.value || getTodayStr())} className="bg-slate-50 border border-slate-300 text-slate-900 px-2.5 py-1 rounded-md text-[11px] font-bold outline-none focus:border-sky-600" />
+                    <input type="date" value={selectedDate} onChange={(e) => setSelectedDate(e.target.value || getTodayStr())} className="bg-slate-50 border border-slate-300 text-slate-900 px-2.5 py-1.5 sm:py-1 min-h-[40px] sm:min-h-0 w-full sm:w-auto rounded-md text-xs sm:text-[11px] font-bold outline-none focus:border-sky-600" />
                   </div>
                 </div>
 
@@ -2920,9 +2972,9 @@ export default function App() {
               <section className="bg-white border border-slate-200 rounded-xl p-3.5 shadow-2xs no-print" id="eventLogSection">
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2.5 mb-3">
                   <h2 className="text-sm font-extrabold text-slate-900 flex items-center gap-1.5"><Activity className="w-4 h-4 text-sky-700" /> سجل الأحداث والعمليات</h2>
-                  <div className="flex flex-wrap gap-2 items-center">
-                    <select value={filterPumpId} onChange={(e) => setFilterPumpId(e.target.value)} className="bg-slate-50 border border-slate-300 text-slate-900 px-2 py-1 rounded-md text-xs font-bold outline-none"><option value="all">كل الطلمبات العكرة</option>{pumps.map(p => (<option key={p.id} value={p.id}>{p.name}</option>))}</select>
-                    <input type="text" placeholder="البحث في الملاحظات أو المديرين..." value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} className="bg-slate-50 border border-slate-300 text-slate-900 px-2.5 py-1 rounded-md text-xs outline-none w-52" />
+                  <div className="flex flex-wrap gap-2 items-center w-full sm:w-auto">
+                    <select value={filterPumpId} onChange={(e) => setFilterPumpId(e.target.value)} className="bg-slate-50 border border-slate-300 text-slate-900 px-2.5 py-1.5 sm:py-1 min-h-[40px] sm:min-h-0 w-full sm:w-auto rounded-md text-sm sm:text-xs font-bold outline-none"><option value="all">كل الطلمبات العكرة</option>{pumps.map(p => (<option key={p.id} value={p.id}>{p.name}</option>))}</select>
+                    <input type="text" placeholder="البحث في الملاحظات أو المديرين..." value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} className="bg-slate-50 border border-slate-300 text-slate-900 px-2.5 py-1.5 sm:py-1 min-h-[40px] sm:min-h-0 rounded-md text-sm sm:text-xs outline-none w-full sm:w-52" />
                   </div>
                 </div>
                 <div className="overflow-x-auto rounded-lg border border-slate-200">
@@ -3070,62 +3122,111 @@ export default function App() {
         </main>
       </div>
 
+      {/* Mobile Fixed Thumb-Zone Bottom Navigation Bar (Visible on <lg) */}
+      <nav
+        aria-label="التنقل السريع للموبايل"
+        className="lg:hidden fixed bottom-0 left-0 right-0 z-35 bg-white/95 backdrop-blur-md border-t border-slate-200 pb-safe shadow-[0_-4px_16px_rgba(15,23,42,0.06)] no-print"
+      >
+        <div
+          className="grid h-[58px] max-w-md mx-auto"
+          style={{ gridTemplateColumns: `repeat(${mobileBottomNavItems.length + 1}, minmax(0, 1fr))` }}
+        >
+          {mobileBottomNavItems.map((item) => {
+            const Icon = item.icon;
+            const isActive = activeTab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => {
+                  setActiveTab(item.id);
+                  setIsMobileSidebarOpen(false);
+                }}
+                className={`relative flex flex-col items-center justify-center gap-0.5 px-1 min-h-[44px] text-[10px] font-bold transition-colors cursor-pointer ${
+                  isActive
+                    ? 'text-sky-700 bg-sky-50/75'
+                    : 'text-slate-500 hover:text-slate-800'
+                }`}
+              >
+                {isActive && (
+                  <span className="absolute top-0 left-3 right-3 h-[2.5px] rounded-b bg-sky-600" aria-hidden="true" />
+                )}
+                <Icon className="w-[18px] h-[18px] shrink-0" />
+                <span className="truncate max-w-full leading-tight">{item.label}</span>
+              </button>
+            );
+          })}
+          <button
+            type="button"
+            onClick={() => setIsMobileSidebarOpen(true)}
+            className={`relative flex flex-col items-center justify-center gap-0.5 px-1 min-h-[44px] text-[10px] font-bold transition-colors cursor-pointer ${
+              isMobileSidebarOpen
+                ? 'text-sky-700 bg-sky-50/75'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            <Menu className="w-[18px] h-[18px] shrink-0" />
+            <span className="truncate max-w-full leading-tight">الأقسام</span>
+          </button>
+        </div>
+      </nav>
+
       {/* Modals */}
       {stopPumpModal && (
-        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-[1px] flex items-center justify-center z-50 p-4" id="stopPumpModal">
-          <div className="bg-white border border-slate-200 rounded-xl p-4 w-full max-w-sm shadow-xl">
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-[1px] flex items-center justify-center z-50 p-3 sm:p-4" id="stopPumpModal">
+          <div className="bg-white border border-slate-200 rounded-xl p-4 w-full max-w-sm max-h-[90dvh] overflow-y-auto shadow-xl">
             <h3 className="text-sm font-extrabold text-slate-900 mb-2">إيقاف تشغيل "{stopPumpModal.name}"</h3>
-            <textarea placeholder="ملاحظات فنية (اختياري)..." value={stopNote} onChange={(e) => setStopNote(e.target.value)} className="w-full bg-slate-50 border border-slate-300 text-slate-900 px-3 py-2 rounded-lg text-xs outline-none min-h-[70px] focus:border-sky-600" />
+            <textarea placeholder="ملاحظات فنية (اختياري)..." value={stopNote} onChange={(e) => setStopNote(e.target.value)} className="w-full bg-slate-50 border border-slate-300 text-slate-900 px-3 py-2 rounded-lg text-sm sm:text-xs outline-none min-h-[80px] focus:border-sky-600" />
             <div className="flex justify-end gap-2 mt-3">
-              <button onClick={() => setStopPumpModal(null)} className="btn bg-slate-100 border border-slate-300 text-slate-700 px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer">إلغاء</button>
-              <button onClick={confirmStopPump} className="btn bg-red-600 hover:bg-red-700 text-white px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer">تأكيد الإيقاف</button>
+              <button onClick={() => setStopPumpModal(null)} className="btn bg-slate-100 border border-slate-300 text-slate-700 px-3 py-2 sm:py-1.5 min-h-[42px] sm:min-h-0 rounded-lg text-xs font-bold cursor-pointer">إلغاء</button>
+              <button onClick={confirmStopPump} className="btn bg-red-600 hover:bg-red-700 text-white px-3 py-2 sm:py-1.5 min-h-[42px] sm:min-h-0 rounded-lg text-xs font-bold cursor-pointer">تأكيد الإيقاف</button>
             </div>
           </div>
         </div>
       )}
 
       {deletePumpModal && (
-        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-[1px] flex items-center justify-center z-50 p-4" dir="rtl">
-          <div className="bg-white border border-slate-200 rounded-xl p-4 w-full max-w-sm shadow-xl">
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-[1px] flex items-center justify-center z-50 p-3 sm:p-4" dir="rtl">
+          <div className="bg-white border border-slate-200 rounded-xl p-4 w-full max-w-sm max-h-[90dvh] overflow-y-auto shadow-xl">
             <h3 className="text-sm font-extrabold text-slate-900 mb-1.5">حذف طلمبة عكرة</h3>
             <p className="text-slate-600 text-xs mb-4">هل أنت متأكد من رغبتك في حذف "{deletePumpModal.name}"؟</p>
             <div className="flex justify-end gap-2">
-              <button onClick={() => setDeletePumpModal(null)} className="btn bg-slate-100 border border-slate-300 text-slate-700 px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer">إلغاء</button>
-              <button onClick={confirmDeletePump} className="btn bg-red-600 hover:bg-red-700 text-white px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer">تأكيد الحذف</button>
+              <button onClick={() => setDeletePumpModal(null)} className="btn bg-slate-100 border border-slate-300 text-slate-700 px-3 py-2 sm:py-1.5 min-h-[42px] sm:min-h-0 rounded-lg text-xs font-bold cursor-pointer">إلغاء</button>
+              <button onClick={confirmDeletePump} className="btn bg-red-600 hover:bg-red-700 text-white px-3 py-2 sm:py-1.5 min-h-[42px] sm:min-h-0 rounded-lg text-xs font-bold cursor-pointer">تأكيد الحذف</button>
             </div>
           </div>
         </div>
       )}
 
       {deleteEventModal && (
-        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-[1px] flex items-center justify-center z-50 p-4" dir="rtl">
-          <div className="bg-white border border-slate-200 rounded-xl p-4 w-full max-w-sm shadow-xl">
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-[1px] flex items-center justify-center z-50 p-3 sm:p-4" dir="rtl">
+          <div className="bg-white border border-slate-200 rounded-xl p-4 w-full max-w-sm max-h-[90dvh] overflow-y-auto shadow-xl">
             <h3 className="text-sm font-extrabold text-slate-900 mb-1.5">حذف حدث من السجل</h3>
             <p className="text-slate-600 text-xs mb-4">هل تريد حذف هذا الحدث من السجل نهائياً؟</p>
             <div className="flex justify-end gap-2">
-              <button onClick={() => setDeleteEventModal(null)} className="btn bg-slate-100 border border-slate-300 text-slate-700 px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer">إلغاء</button>
-              <button onClick={confirmDeleteEvent} className="btn bg-red-600 hover:bg-red-700 text-white px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer">تأكيد الحذف</button>
+              <button onClick={() => setDeleteEventModal(null)} className="btn bg-slate-100 border border-slate-300 text-slate-700 px-3 py-2 sm:py-1.5 min-h-[42px] sm:min-h-0 rounded-lg text-xs font-bold cursor-pointer">إلغاء</button>
+              <button onClick={confirmDeleteEvent} className="btn bg-red-600 hover:bg-red-700 text-white px-3 py-2 sm:py-1.5 min-h-[42px] sm:min-h-0 rounded-lg text-xs font-bold cursor-pointer">تأكيد الحذف</button>
             </div>
           </div>
         </div>
       )}
 
       {showPdfModal && (
-        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-[1px] flex items-center justify-center z-50 p-4" dir="rtl">
-          <div className="bg-white border border-slate-200 rounded-xl p-4 w-full max-w-md shadow-xl">
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-[1px] flex items-center justify-center z-50 p-3 sm:p-4" dir="rtl">
+          <div className="bg-white border border-slate-200 rounded-xl p-4 w-full max-w-md max-h-[90dvh] overflow-y-auto shadow-xl">
             <h3 className="text-sm font-extrabold text-slate-900 mb-1.5">تصدير الجدول كـ PDF</h3>
             <p className="text-slate-600 text-xs mb-4">تمنع المتصفحات الطباعة من داخل إطارات المعاينة المدمجة. يرجى تفعيل علامة تبويب جديدة أو حفظ كـ PDF.</p>
             <div className="flex justify-end gap-2">
-              <button onClick={() => setShowPdfModal(false)} className="btn bg-slate-100 border border-slate-300 text-slate-700 px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer">إلغاء</button>
-              <button onClick={() => { setShowPdfModal(false); window.print(); }} className="btn bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-1.5 rounded-lg text-xs font-bold cursor-pointer">طباعة وتصدير</button>
+              <button onClick={() => setShowPdfModal(false)} className="btn bg-slate-100 border border-slate-300 text-slate-700 px-3 py-2 sm:py-1.5 min-h-[42px] sm:min-h-0 rounded-lg text-xs font-bold cursor-pointer">إلغاء</button>
+              <button onClick={() => { setShowPdfModal(false); window.print(); }} className="btn bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 sm:py-1.5 min-h-[42px] sm:min-h-0 rounded-lg text-xs font-bold cursor-pointer">طباعة وتصدير</button>
             </div>
           </div>
         </div>
       )}
 
       {showAddPumpModal && (
-        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-[1px] flex items-center justify-center z-50 p-4" dir="rtl">
-          <div className="bg-white border border-slate-200 rounded-xl p-4 w-full max-w-sm shadow-xl">
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-[1px] flex items-center justify-center z-50 p-3 sm:p-4" dir="rtl">
+          <div className="bg-white border border-slate-200 rounded-xl p-4 w-full max-w-sm max-h-[90dvh] overflow-y-auto shadow-xl">
             <h3 className="text-sm font-extrabold text-slate-900 mb-3">إضافة طلمبة عكرة جديدة للمحطة</h3>
             <div className="space-y-3 mb-4 text-xs">
               <div>
@@ -3143,7 +3244,7 @@ export default function App() {
                       setNewPumpName(`طلمبة عكرة ${count}`);
                     }
                   }}
-                  className="w-full bg-slate-50 border border-slate-300 text-slate-900 px-2.5 py-1.5 rounded-lg text-xs outline-none font-bold"
+                  className="w-full bg-slate-50 border border-slate-300 text-slate-900 px-2.5 py-2 sm:py-1.5 min-h-[42px] sm:min-h-0 rounded-lg text-sm sm:text-xs outline-none font-bold"
                 >
                   <option value="main">القسم الرئيسي (طلمبة عكرة عادية / رئيسية)</option>
                   <option value="nile_intake">قسم مأخذ النيل (طلمبة عكرة مأخذ النيل)</option>
@@ -3151,26 +3252,26 @@ export default function App() {
               </div>
               <div>
                 <label className="block text-slate-700 mb-1 font-bold">اسم الطلمبة العكرة:</label>
-                <input type="text" placeholder="مثال: طلمبة عكرة ٣" value={newPumpName} onChange={(e) => setNewPumpName(e.target.value)} className="w-full bg-slate-50 border border-slate-300 text-slate-900 px-2.5 py-1.5 rounded-lg text-xs outline-none" />
+                <input type="text" placeholder="مثال: طلمبة عكرة ٣" value={newPumpName} onChange={(e) => setNewPumpName(e.target.value)} className="w-full bg-slate-50 border border-slate-300 text-slate-900 px-2.5 py-2 sm:py-1.5 min-h-[42px] sm:min-h-0 rounded-lg text-sm sm:text-xs outline-none" />
               </div>
               <div className="grid grid-cols-3 gap-2">
                 <div>
                   <label className="block text-slate-700 mb-1 font-bold text-[11px]">التصرف (ل/ث):</label>
-                  <input type="number" step="any" placeholder="٢٥" value={newPumpDischarge} onChange={(e) => setNewPumpDischarge(e.target.value)} className="w-full bg-slate-50 border border-slate-300 text-slate-900 px-2 py-1.5 rounded-lg text-xs outline-none text-left" dir="ltr" />
+                  <input type="number" step="any" placeholder="٢٥" value={newPumpDischarge} onChange={(e) => setNewPumpDischarge(e.target.value)} className="w-full bg-slate-50 border border-slate-300 text-slate-900 px-2 py-2 sm:py-1.5 min-h-[40px] sm:min-h-0 rounded-lg text-sm sm:text-xs outline-none text-left" dir="ltr" />
                 </div>
                 <div>
                   <label className="block text-slate-700 mb-1 font-bold text-[11px]">الضغط (بار):</label>
-                  <input type="number" step="any" placeholder="٤" value={newPumpPressure} onChange={(e) => setNewPumpPressure(e.target.value)} className="w-full bg-slate-50 border border-slate-300 text-slate-900 px-2 py-1.5 rounded-lg text-xs outline-none text-left" dir="ltr" />
+                  <input type="number" step="any" placeholder="٤" value={newPumpPressure} onChange={(e) => setNewPumpPressure(e.target.value)} className="w-full bg-slate-50 border border-slate-300 text-slate-900 px-2 py-2 sm:py-1.5 min-h-[40px] sm:min-h-0 rounded-lg text-sm sm:text-xs outline-none text-left" dir="ltr" />
                 </div>
                 <div>
                   <label className="block text-slate-700 mb-1 font-bold text-[11px]">الأمبير (A):</label>
-                  <input type="number" step="any" placeholder="٥٠" value={newPumpAmperage} onChange={(e) => setNewPumpAmperage(e.target.value)} className="w-full bg-slate-50 border border-slate-300 text-slate-900 px-2 py-1.5 rounded-lg text-xs outline-none text-left" dir="ltr" />
+                  <input type="number" step="any" placeholder="٥٠" value={newPumpAmperage} onChange={(e) => setNewPumpAmperage(e.target.value)} className="w-full bg-slate-50 border border-slate-300 text-slate-900 px-2 py-2 sm:py-1.5 min-h-[40px] sm:min-h-0 rounded-lg text-sm sm:text-xs outline-none text-left" dir="ltr" />
                 </div>
               </div>
             </div>
             <div className="flex justify-end gap-2">
-              <button onClick={() => setShowAddPumpModal(false)} className="btn bg-slate-100 border border-slate-300 text-slate-700 px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer">إلغاء</button>
-              <button onClick={confirmAddPump} className="btn bg-sky-700 hover:bg-sky-800 text-white px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer">تأكيد الإضافة</button>
+              <button onClick={() => setShowAddPumpModal(false)} className="btn bg-slate-100 border border-slate-300 text-slate-700 px-3 py-2 sm:py-1.5 min-h-[42px] sm:min-h-0 rounded-lg text-xs font-bold cursor-pointer">إلغاء</button>
+              <button onClick={confirmAddPump} className="btn bg-sky-700 hover:bg-sky-800 text-white px-3 py-2 sm:py-1.5 min-h-[42px] sm:min-h-0 rounded-lg text-xs font-bold cursor-pointer">تأكيد الإضافة</button>
             </div>
           </div>
         </div>
@@ -3178,8 +3279,8 @@ export default function App() {
 
       {/* Add Station Modal */}
       {showAddStationModal && (
-        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-[1px] flex items-center justify-center z-50 p-4" dir="rtl">
-          <div className="bg-white border border-slate-200 rounded-xl p-4 w-full max-w-sm shadow-xl">
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-[1px] flex items-center justify-center z-50 p-3 sm:p-4" dir="rtl">
+          <div className="bg-white border border-slate-200 rounded-xl p-4 w-full max-w-sm max-h-[90dvh] overflow-y-auto shadow-xl">
             <h3 className="text-sm font-extrabold text-slate-900 mb-2">إضافة محطة جديدة</h3>
             <div className="space-y-3 mb-4 text-xs">
               <div>
@@ -3189,13 +3290,13 @@ export default function App() {
                   placeholder="مثال: محطة مياه أكتوبر"
                   value={newStationName}
                   onChange={(e) => setNewStationName(e.target.value)}
-                  className="w-full bg-slate-50 border border-slate-300 text-slate-900 px-2.5 py-1.5 rounded-lg text-xs outline-none"
+                  className="w-full bg-slate-50 border border-slate-300 text-slate-900 px-2.5 py-2 sm:py-1.5 min-h-[42px] sm:min-h-0 rounded-lg text-sm sm:text-xs outline-none"
                 />
               </div>
             </div>
             <div className="flex justify-end gap-2">
-              <button onClick={() => setShowAddStationModal(false)} className="btn bg-slate-100 border border-slate-300 text-slate-700 px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer">إلغاء</button>
-              <button onClick={handleAddStation} className="btn bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer">تأكيد الإضافة</button>
+              <button onClick={() => setShowAddStationModal(false)} className="btn bg-slate-100 border border-slate-300 text-slate-700 px-3 py-2 sm:py-1.5 min-h-[42px] sm:min-h-0 rounded-lg text-xs font-bold cursor-pointer">إلغاء</button>
+              <button onClick={handleAddStation} className="btn bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-2 sm:py-1.5 min-h-[42px] sm:min-h-0 rounded-lg text-xs font-bold cursor-pointer">تأكيد الإضافة</button>
             </div>
           </div>
         </div>
@@ -3203,13 +3304,13 @@ export default function App() {
 
       {/* Delete Station Confirmation Modal */}
       {showDeleteStationModal && (
-        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-[1px] flex items-center justify-center z-50 p-4" dir="rtl">
-          <div className="bg-white border border-slate-200 rounded-xl p-4 w-full max-w-sm shadow-xl">
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-[1px] flex items-center justify-center z-50 p-3 sm:p-4" dir="rtl">
+          <div className="bg-white border border-slate-200 rounded-xl p-4 w-full max-w-sm max-h-[90dvh] overflow-y-auto shadow-xl">
             <h3 className="text-sm font-extrabold text-slate-900 mb-1.5">حذف المحطة</h3>
             <p className="text-slate-600 text-xs mb-4">هل أنت متأكد من رغبتك في حذف محطة "{showDeleteStationModal.name}" بالكامل؟ سيؤدي ذلك إلى حذف كافة بيانات التشغيل الخاصة بها.</p>
             <div className="flex justify-end gap-2">
-              <button onClick={() => setShowDeleteStationModal(null)} className="btn bg-slate-100 border border-slate-300 text-slate-700 px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer">إلغاء</button>
-              <button onClick={() => handleDeleteStation(showDeleteStationModal)} className="btn bg-red-600 hover:bg-red-700 text-white px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer">تأكيد الحذف</button>
+              <button onClick={() => setShowDeleteStationModal(null)} className="btn bg-slate-100 border border-slate-300 text-slate-700 px-3 py-2 sm:py-1.5 min-h-[42px] sm:min-h-0 rounded-lg text-xs font-bold cursor-pointer">إلغاء</button>
+              <button onClick={() => handleDeleteStation(showDeleteStationModal)} className="btn bg-red-600 hover:bg-red-700 text-white px-3 py-2 sm:py-1.5 min-h-[42px] sm:min-h-0 rounded-lg text-xs font-bold cursor-pointer">تأكيد الحذف</button>
             </div>
           </div>
         </div>
@@ -3217,8 +3318,8 @@ export default function App() {
 
       {/* Edit Station Modal */}
       {showEditStationModal && (
-        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-[1px] flex items-center justify-center z-50 p-4" dir="rtl">
-          <div className="bg-white border border-slate-200 rounded-xl p-4 w-full max-w-sm shadow-xl">
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-[1px] flex items-center justify-center z-50 p-3 sm:p-4" dir="rtl">
+          <div className="bg-white border border-slate-200 rounded-xl p-4 w-full max-w-sm max-h-[90dvh] overflow-y-auto shadow-xl">
             <div className="flex items-center gap-2 mb-3">
               <Edit3 className="w-4 h-4 text-emerald-700" />
               <h3 className="text-sm font-extrabold text-slate-900">تعديل بيانات المحطة</h3>
@@ -3231,7 +3332,7 @@ export default function App() {
                   placeholder="أدخل اسم المحطة الجديد..."
                   value={editStationName}
                   onChange={(e) => setEditStationName(e.target.value)}
-                  className="w-full bg-slate-50 border border-slate-300 text-slate-900 px-2.5 py-1.5 rounded-lg text-xs outline-none focus:border-emerald-600"
+                  className="w-full bg-slate-50 border border-slate-300 text-slate-900 px-2.5 py-2 sm:py-1.5 min-h-[42px] sm:min-h-0 rounded-lg text-sm sm:text-xs outline-none focus:border-emerald-600"
                 />
               </div>
               <div>
@@ -3241,13 +3342,13 @@ export default function App() {
                   placeholder="أدخل اسم المدير..."
                   value={editStationOperator}
                   onChange={(e) => setEditStationOperator(e.target.value)}
-                  className="w-full bg-slate-50 border border-slate-300 text-slate-900 px-2.5 py-1.5 rounded-lg text-xs outline-none focus:border-emerald-600"
+                  className="w-full bg-slate-50 border border-slate-300 text-slate-900 px-2.5 py-2 sm:py-1.5 min-h-[42px] sm:min-h-0 rounded-lg text-sm sm:text-xs outline-none focus:border-emerald-600"
                 />
               </div>
             </div>
             <div className="flex justify-end gap-2">
-              <button onClick={() => setShowEditStationModal(null)} className="btn bg-slate-100 border border-slate-300 text-slate-700 px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer">إلغاء</button>
-              <button onClick={handleSaveStationEdit} className="btn bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer flex items-center gap-1.5">
+              <button onClick={() => setShowEditStationModal(null)} className="btn bg-slate-100 border border-slate-300 text-slate-700 px-3 py-2 sm:py-1.5 min-h-[42px] sm:min-h-0 rounded-lg text-xs font-bold cursor-pointer">إلغاء</button>
+              <button onClick={handleSaveStationEdit} className="btn bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-2 sm:py-1.5 min-h-[42px] sm:min-h-0 rounded-lg text-xs font-bold cursor-pointer flex items-center gap-1.5">
                 <Check className="w-3.5 h-3.5" />
                 حفظ التعديلات
               </button>
@@ -3258,8 +3359,8 @@ export default function App() {
 
       {/* Emergency Station Shutdown Modal */}
       {showShutdownModal && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-[1px] flex items-center justify-center z-50 p-4" dir="rtl">
-          <div className="bg-white border border-red-200 rounded-xl p-5 w-full max-w-md shadow-xl">
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-[1px] flex items-center justify-center z-50 p-3 sm:p-4" dir="rtl">
+          <div className="bg-white border border-red-200 rounded-xl p-4 sm:p-5 w-full max-w-md max-h-[90dvh] overflow-y-auto shadow-xl">
             <div className="flex items-center gap-2 text-red-700 mb-3">
               <AlertTriangle className="w-5 h-5" />
               <h3 className="text-sm font-extrabold text-slate-900">تأكيد إيقاف المحطة بالكامل تلقائياً</h3>
@@ -3280,7 +3381,7 @@ export default function App() {
                 ].map((reason) => (
                   <label
                     key={reason.id}
-                    className={`flex items-center gap-2.5 p-2.5 rounded-lg border transition-colors cursor-pointer ${
+                    className={`flex items-center gap-2.5 p-2.5 min-h-[44px] sm:min-h-0 rounded-lg border transition-colors cursor-pointer ${
                       shutdownReason === reason.id
                         ? 'bg-red-50 border-red-300 text-red-900 font-bold'
                         : 'bg-slate-50 border-slate-200 hover:bg-slate-100 text-slate-700'
@@ -3292,7 +3393,7 @@ export default function App() {
                       value={reason.id}
                       checked={shutdownReason === reason.id}
                       onChange={() => setShutdownReason(reason.id)}
-                      className="accent-red-600 cursor-pointer w-3.5 h-3.5"
+                      className="accent-red-600 cursor-pointer w-4 h-4 sm:w-3.5 sm:h-3.5"
                     />
                     <span className="text-xs">{reason.label}</span>
                   </label>
@@ -3304,7 +3405,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setShowShutdownModal(false)}
-                className="btn bg-slate-100 border border-slate-300 text-slate-700 px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer"
+                className="btn bg-slate-100 border border-slate-300 text-slate-700 px-3 py-2 sm:py-1.5 min-h-[42px] sm:min-h-0 rounded-lg text-xs font-bold cursor-pointer"
               >
                 إلغاء وتراجع
               </button>
@@ -3312,7 +3413,7 @@ export default function App() {
                 type="button"
                 disabled={!shutdownReason}
                 onClick={() => handleShutdownEntireStation(shutdownReason)}
-                className={`btn px-4 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-colors ${
+                className={`btn px-4 py-2 sm:py-1.5 min-h-[42px] sm:min-h-0 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-colors ${
                   shutdownReason
                     ? 'bg-red-600 hover:bg-red-700 text-white cursor-pointer'
                     : 'bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed'

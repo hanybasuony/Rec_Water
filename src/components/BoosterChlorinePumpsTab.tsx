@@ -2342,14 +2342,14 @@ export function BoosterChlorinePumpsTab({ operator, stationName, setErrorMessage
             </select>
           </div>
 
-          <div className="relative flex-1 min-w-[200px]">
-            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2" />
+          <div className="relative w-full sm:w-auto sm:flex-1 sm:min-w-[200px]">
+            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               placeholder="البحث في الملاحظات أو المديرين..."
               value={boosterSearchQuery}
               onChange={(e) => setBoosterSearchQuery(e.target.value)}
-              className="bg-white border border-slate-300 text-slate-900 pl-8 pr-3 py-1 rounded-lg text-xs outline-none w-full focus:border-sky-600"
+              className="bg-white border border-slate-300 text-slate-900 pl-8 pr-3 py-1.5 sm:py-1 min-h-[40px] sm:min-h-0 rounded-lg text-sm sm:text-xs outline-none w-full focus:border-sky-600"
             />
           </div>
         </div>

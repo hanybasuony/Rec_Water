@@ -1404,12 +1404,12 @@ export function FilteredPumpsTab({
             <Activity className="w-4 h-4 text-sky-700" />
             سجل أحداث وعمليات الطلمبات المرشحة
           </h2>
-          <div className="flex flex-wrap items-center gap-2">
-            <select value={filterPumpId} onChange={(e) => setFilterPumpId(e.target.value)} className="bg-slate-50 border border-slate-300 text-slate-900 px-2.5 py-1 rounded-md text-xs font-bold outline-none focus:border-sky-600">
+          <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+            <select value={filterPumpId} onChange={(e) => setFilterPumpId(e.target.value)} className="bg-slate-50 border border-slate-300 text-slate-900 px-2.5 py-1.5 sm:py-1 min-h-[40px] sm:min-h-0 w-full sm:w-auto rounded-md text-sm sm:text-xs font-bold outline-none focus:border-sky-600">
               <option value="all">كل الطلمبات المرشحة</option>
               {pumps.map(p => (<option key={p.id} value={p.id}>{p.name}</option>))}
             </select>
-            <input type="text" placeholder="البحث في الملاحظات أو المديرين..." value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} className="bg-slate-50 border border-slate-300 text-slate-900 px-2.5 py-1 rounded-md text-xs outline-none w-52 focus:border-sky-600" />
+            <input type="text" placeholder="البحث في الملاحظات أو المديرين..." value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} className="bg-slate-50 border border-slate-300 text-slate-900 px-2.5 py-1.5 sm:py-1 min-h-[40px] sm:min-h-0 rounded-md text-sm sm:text-xs outline-none w-full sm:w-52 focus:border-sky-600" />
           </div>
         </div>
 

@@ -36,6 +36,7 @@
         "name": { "type": "string", "maxLength": 160 },
         "operator": { "type": "string", "maxLength": 120 },
         "createdAt": { "type": "number" },
+        "stationName": { "type": "string", "maxLength": 160 },
         "lastRawRotationDate": { "type": "string", "maxLength": 20 },
         "lastRawRotationTimestamp": { "type": "number" },
         "lastFilteredRotationDate": { "type": "string", "maxLength": 20 },
@@ -76,7 +77,8 @@
         "pressure": { "type": "number" },
         "amperage": { "type": "number" },
         "category": { "type": "string", "enum": ["nile_intake", "main"] },
-        "isNileIntake": { "type": "boolean" }
+        "isNileIntake": { "type": "boolean" },
+        "wasPausedForBackwash": { "type": "boolean" }
       },
       "required": ["id", "name", "status", "totalSeconds"]
     },

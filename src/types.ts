@@ -8,6 +8,11 @@ export interface Station {
   name: string;
   operator: string;
   createdAt: number;
+  stationName?: string;
+  lastRawRotationDate?: string;
+  lastRawRotationTimestamp?: number;
+  lastFilteredRotationDate?: string;
+  lastFilteredRotationTimestamp?: number;
 }
 
 export type TabPermissionKey =
@@ -78,7 +83,7 @@ export interface CloudUserProfile {
 export interface Pump {
   id: string;
   name: string;
-  status: 'running' | 'stopped';
+  status: 'running' | 'stopped' | 'maintenance' | 'out_of_service';
   currentStart: number | null;
   totalSeconds: number;
   order?: number;
@@ -87,6 +92,7 @@ export interface Pump {
   amperage?: number | null;
   category?: 'nile_intake' | 'main';
   isNileIntake?: boolean;
+  wasPausedForBackwash?: boolean;
 }
 
 export interface ChlorineInjector {

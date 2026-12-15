@@ -23,14 +23,29 @@
   html {
     font-size: 14px;
     font-family: "Cairo", ui-sans-serif, system-ui, sans-serif;
+    overflow-x: clip;
   }
 
   body {
     background-color: #f1f5f9;
     color: #0f172a;
-    min-height: 100vh;
+    min-height: 100dvh;
     font-family: "Cairo", ui-sans-serif, system-ui, sans-serif;
     font-variant-numeric: tabular-nums;
+    overflow-x: clip;
+  }
+
+  button,
+  [role="button"],
+  select,
+  a {
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .overflow-x-auto,
+  .overflow-y-auto {
+    -webkit-overflow-scrolling: touch;
   }
 
   .tabular-nums,
@@ -38,6 +53,10 @@
   input[type="number"] {
     font-variant-numeric: tabular-nums;
   }
+}
+
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 
 /* Hide all scrollbars visually across all elements and browsers while keeping scrolling functional */
