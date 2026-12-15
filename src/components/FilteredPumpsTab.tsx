@@ -1130,11 +1130,11 @@ export function FilteredPumpsTab({
             })()}
           </div>
 
-          <div className="overflow-x-auto rounded-lg border border-slate-300 print:rounded-none print:border-0" dir="rtl">
+          <div className="overflow-x-auto rounded-lg border border-slate-300 print:hidden no-pdf" dir="rtl">
             <table className="w-full text-[11px] text-center border-collapse tabular-nums">
-              <thead className="bg-sky-50 text-slate-900 border-b border-slate-300 font-sans select-none print:bg-transparent">
+              <thead className="bg-sky-50 text-slate-900 border-b border-slate-300 font-sans select-none">
                 <tr className="border-b border-slate-300">
-                  <th rowSpan={3} className="p-1.5 border-l border-slate-300 text-center align-middle font-extrabold text-[11px] min-w-[72px] sticky right-0 bg-sky-50 print:bg-transparent z-20">
+                  <th rowSpan={3} className="p-1.5 border-l border-slate-300 text-center align-middle font-extrabold text-[11px] min-w-[72px] sticky right-0 bg-sky-50 z-20">
                     الساعة
                   </th>
                   <th rowSpan={3} className="p-1.5 border-l border-slate-300 text-center align-middle font-extrabold text-[11px] min-w-[100px]">
@@ -1187,37 +1187,37 @@ export function FilteredPumpsTab({
               <tbody className="divide-y divide-slate-200 bg-white">
                 {dailySheet?.rows.map((row, rowIndex) => (
                   <tr key={rowIndex} className="hover:bg-slate-50 transition-colors h-8">
-                    <td className="px-1.5 py-1 border-l border-slate-200 text-center font-bold text-sky-800 bg-slate-50 print:bg-transparent text-[11px] select-none sticky right-0 z-10">
+                    <td className="px-1.5 py-1 border-l border-slate-200 text-center font-bold text-sky-800 bg-slate-50 text-[11px] select-none sticky right-0 z-10">
                       {row.hourLabel}
                     </td>
-                    <td className="p-0 border-l border-slate-200 h-8 text-center bg-sky-50/40 print:bg-transparent text-emerald-700 font-extrabold text-[11px]">
+                    <td className="p-0 border-l border-slate-200 h-8 text-center bg-sky-50/40 text-emerald-700 font-extrabold text-[11px]">
                       <div className="w-full h-full flex items-center justify-center">{getRowTotalFlow(row)}</div>
                     </td>
-                    <td className="p-0 border-l border-slate-200 h-8 print:text-slate-700">
+                    <td className="p-0 border-l border-slate-200 h-8">
                       <EditableCell readOnly={!canEditSheets} value={row.voltage} onChange={(val) => handleCellChange(rowIndex, 'voltage', val)} placeholder="-" />
                     </td>
-                    <td className="p-0 border-l border-slate-200 h-8 text-center bg-amber-50/30 print:bg-transparent text-amber-700 font-bold text-[11px]">
+                    <td className="p-0 border-l border-slate-200 h-8 text-center bg-amber-50/30 text-amber-700 font-bold text-[11px]">
                       <div className="w-full h-full flex items-center justify-center">{getRowTotalAmps(row)}</div>
                     </td>
-                    <td className="p-0 border-l border-slate-200 h-8 text-center bg-amber-50/30 print:bg-transparent text-amber-700 font-bold text-[11px]">
+                    <td className="p-0 border-l border-slate-200 h-8 text-center bg-amber-50/30 text-amber-700 font-bold text-[11px]">
                       <div className="w-full h-full flex items-center justify-center">{getRowTotalAmps(row)}</div>
                     </td>
-                    <td className="p-0 border-l border-slate-200 h-8 text-center bg-amber-50/30 print:bg-transparent text-amber-700 font-bold text-[11px]">
+                    <td className="p-0 border-l border-slate-200 h-8 text-center bg-amber-50/30 text-amber-700 font-bold text-[11px]">
                       <div className="w-full h-full flex items-center justify-center">{getRowTotalAmps(row)}</div>
                     </td>
                     {pumps.map((pump) => {
                       const { flow, amps, activeMins, wasRunning } = getPumpDisplayValues(row, pump);
-                      const cellBg = wasRunning ? 'bg-sky-50/70 border-b-2 border-b-sky-300 print:bg-transparent print:border-b-0' : '';
+                      const cellBg = wasRunning ? 'bg-sky-50/70 border-b-2 border-b-sky-300' : '';
                       const cellTitle = wasRunning
                         ? `الطلمبة مسجل تشغيلها لمدة ${activeMins} دقيقة خلال هذه الساعة`
                         : `الطلمبة كانت متوقفة خلال هذه الساعة`;
                       return (
                         <Fragment key={pump.id}>
-                          <td className={`p-0 border-l border-slate-200 h-8 relative ${cellBg} ${wasRunning ? 'print:text-emerald-700 font-bold' : 'print:text-slate-400'}`} title={cellTitle}>
+                          <td className={`p-0 border-l border-slate-200 h-8 relative ${cellBg}`} title={cellTitle}>
                             <EditableCell readOnly={!canEditSheets} value={flow} onChange={(val) => handlePumpCellChange(rowIndex, pump.id, 'flow', val)} placeholder="-" />
                             {wasRunning && <span className="print:hidden print-dot-hide absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-sky-600" title={`تشغيل: ${activeMins} دقيقة`} />}
                           </td>
-                          <td className={`p-0 border-l border-slate-200 h-8 relative ${cellBg} ${wasRunning ? 'print:text-amber-700 font-bold' : 'print:text-slate-400'}`} title={cellTitle}>
+                          <td className={`p-0 border-l border-slate-200 h-8 relative ${cellBg}`} title={cellTitle}>
                             <EditableCell readOnly={!canEditSheets} value={amps} onChange={(val) => handlePumpCellChange(rowIndex, pump.id, 'amps', val)} placeholder="-" />
                             {wasRunning && <span className="print:hidden print-dot-hide absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-sky-600" title={`تشغيل: ${activeMins} دقيقة`} />}
                           </td>
@@ -1230,7 +1230,7 @@ export function FilteredPumpsTab({
                         <td className="p-0 border-l border-slate-200 h-8 bg-slate-50 text-slate-400 text-center">-</td>
                       </>
                     )}
-                    <td className="p-0 h-8 print:text-slate-700">
+                    <td className="p-0 h-8">
                       <EditableCell readOnly={!canEditSheets} value={row.notes} onChange={(val) => handleCellChange(rowIndex, 'notes', val)} placeholder="أضف ملاحظات..." className="text-right px-2" />
                     </td>
                   </tr>
@@ -1242,6 +1242,121 @@ export function FilteredPumpsTab({
                 )}
               </tbody>
             </table>
+          </div>
+
+          {/* Print & PDF Auto-Split Hourly Tables (Max 4 pumps per block, preserving Fixed + Electrical Panel columns on every continuation table) */}
+          <div className="hidden print:block space-y-4" dir="rtl">
+            {(() => {
+              const CHUNK_SIZE = 4;
+              const pumpChunks: Pump[][] = pumps.length === 0
+                ? [[]]
+                : Array.from({ length: Math.ceil(pumps.length / CHUNK_SIZE) }, (_, i) =>
+                    pumps.slice(i * CHUNK_SIZE, (i + 1) * CHUNK_SIZE)
+                  );
+
+              return pumpChunks.map((pumpChunk, chunkIdx) => {
+                const isLastChunk = chunkIdx === pumpChunks.length - 1;
+                return (
+                  <div key={`flt-print-chunk-${chunkIdx}`}>
+                    {pumpChunks.length > 1 && (
+                      <div className="flex items-center justify-between border-b border-emerald-700/50 pb-0.5 mb-1.5 text-[9.5px] font-black text-emerald-900">
+                        <span>
+                          تابع سجل الطلمبات المرشحة — الجزء ({chunkIdx + 1} من {pumpChunks.length}): {pumpChunk.map((p) => p.name).join('، ')}
+                          {isLastChunk ? ' وملاحظات التشغيل' : ''}
+                        </span>
+                        <span className="text-[8.5px] font-bold text-slate-600">
+                          الأعمدة الثابتة واللوحة الكهربية متكررة لسهولة المطابقة
+                        </span>
+                      </div>
+                    )}
+                    <table className="w-full text-[9px] text-center border-collapse tabular-nums">
+                      <thead>
+                        <tr>
+                          <th rowSpan={3} className="text-center align-middle font-black text-sky-950">الساعة</th>
+                          <th rowSpan={3} className="text-center align-middle font-black text-sky-950">التصرف الكلي (ل/ث)</th>
+                          <th colSpan={4} className="text-center align-middle font-black text-sky-950">اللوحة الكهربية</th>
+                          {pumpChunk.map((pump) => (
+                            <th key={pump.id} colSpan={2} className="text-center align-middle font-extrabold">
+                              <div className="font-black text-sky-900">{pump.name}</div>
+                              <div className="flex flex-wrap justify-center items-center gap-x-1 text-[7.5px] text-emerald-700 font-bold">
+                                {pump.discharge !== undefined && pump.discharge !== null && <span>({pump.discharge} ل/ث)</span>}
+                                {pump.pressure !== undefined && pump.pressure !== null && <span>({pump.pressure} بار)</span>}
+                                {pump.amperage !== undefined && pump.amperage !== null && <span>({pump.amperage} أ)</span>}
+                              </div>
+                            </th>
+                          ))}
+                          {pumpChunk.length === 0 && (
+                            <th colSpan={2} className="text-center align-middle font-bold italic text-red-700">
+                              لا توجد طلمبات مرشحة مضافة
+                            </th>
+                          )}
+                          {isLastChunk && (
+                            <th rowSpan={3} className="text-center align-middle font-black text-sky-950">ملاحظات التشغيل</th>
+                          )}
+                        </tr>
+                        <tr>
+                          <th rowSpan={2} className="text-center align-middle font-bold">فولت (V)</th>
+                          <th colSpan={3} className="text-center align-middle font-bold">الأمبير</th>
+                          {pumpChunk.map((pump) => (
+                            <Fragment key={pump.id}>
+                              <th rowSpan={2} className="text-center align-middle font-bold">تصرف (ل/ث)</th>
+                              <th rowSpan={2} className="text-center align-middle font-bold">أمبير (A)</th>
+                            </Fragment>
+                          ))}
+                          {pumpChunk.length === 0 && (
+                            <>
+                              <th rowSpan={2} className="text-center align-middle opacity-50">-</th>
+                              <th rowSpan={2} className="text-center align-middle opacity-50">-</th>
+                            </>
+                          )}
+                        </tr>
+                        <tr>
+                          <th className="text-center align-middle font-bold">وجه ١</th>
+                          <th className="text-center align-middle font-bold">وجه ٢</th>
+                          <th className="text-center align-middle font-bold">وجه ٣</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {dailySheet?.rows.map((row, rowIndex) => (
+                          <tr key={rowIndex}>
+                            <td className="font-black text-sky-900 whitespace-nowrap">{row.hourLabel}</td>
+                            <td className="font-mono font-extrabold text-emerald-700">{getRowTotalFlow(row)}</td>
+                            <td className="font-mono font-bold text-slate-800">{row.voltage || '-'}</td>
+                            <td className="font-mono font-bold text-amber-700">{getRowTotalAmps(row)}</td>
+                            <td className="font-mono font-bold text-amber-700">{getRowTotalAmps(row)}</td>
+                            <td className="font-mono font-bold text-amber-700">{getRowTotalAmps(row)}</td>
+                            {pumpChunk.map((pump) => {
+                              const { flow, amps, wasRunning } = getPumpDisplayValues(row, pump);
+                              return (
+                                <Fragment key={pump.id}>
+                                  <td className={`font-mono ${wasRunning ? 'font-extrabold text-emerald-700' : 'text-slate-400'}`}>
+                                    {flow || '-'}
+                                  </td>
+                                  <td className={`font-mono ${wasRunning ? 'font-extrabold text-amber-700' : 'text-slate-400'}`}>
+                                    {amps || '-'}
+                                  </td>
+                                </Fragment>
+                              );
+                            })}
+                            {pumpChunk.length === 0 && (
+                              <>
+                                <td className="text-slate-400">-</td>
+                                <td className="text-slate-400">-</td>
+                              </>
+                            )}
+                            {isLastChunk && (
+                              <td className="text-right text-slate-700 whitespace-normal break-words max-w-[140px]">
+                                {row.notes || '-'}
+                              </td>
+                            )}
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                );
+              });
+            })()}
           </div>
 
           {/* Printable Day Events & Official Signatures */}
