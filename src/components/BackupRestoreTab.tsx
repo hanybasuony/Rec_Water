@@ -785,15 +785,7 @@ export function BackupRestoreTab({
             </div>
           )}
 
-          <PrintReportSignatures
-            preparedBy={currentUser?.name}
-            roles={[
-              'مسؤول قواعد البيانات',
-              'مدير المحطة',
-              'مهندس تكنولوجيا المعلومات',
-              'اعتماد مدير عام التشغيل',
-            ]}
-          />
+          <PrintReportSignatures preparedBy={currentUser?.name} />
         </PrintReportLayout>
       </div>
     </div>

@@ -2386,15 +2386,7 @@ export function DailyReportTab({
 
 
           {/* 5. PRINTABLE OFFICIAL SIGNATURES BLOCK */}
-          <PrintReportSignatures
-            preparedBy={operator}
-            roles={[
-              'توقيع مسؤول الوردية (المناوب)',
-              'توقيع مشرف المحطة',
-              'مهندس تشغيل المنطقة',
-              'اعتماد مدير عام التشغيل',
-            ]}
-          />
+          <PrintReportSignatures preparedBy={operator} />
           </PrintReportLayout>
         </div>
       )}

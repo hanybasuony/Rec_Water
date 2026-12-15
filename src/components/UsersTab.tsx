@@ -690,15 +690,7 @@ export function UsersTab({
             </table>
           </div>
 
-          <PrintReportSignatures
-            preparedBy={currentUser?.name}
-            roles={[
-              'معد بيان الحسابات',
-              'مسؤول أمن المعلومات',
-              'مدير إدارة التشغيل',
-              'اعتماد الإدارة العليا',
-            ]}
-          />
+          <PrintReportSignatures preparedBy={currentUser?.name} />
         </PrintReportLayout>
       </div>
     </div>

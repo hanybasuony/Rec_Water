@@ -509,15 +509,7 @@ export function LogsTab({
             </table>
           </div>
 
-          <PrintReportSignatures
-            preparedBy={currentUser.name}
-            roles={[
-              'مسؤول التدقيق الرقمي',
-              'مدير المحطة',
-              'مشرف الأمن السيبراني',
-              'اعتماد مدير عام التشغيل',
-            ]}
-          />
+          <PrintReportSignatures preparedBy={currentUser.name} />
         </PrintReportLayout>
       </div>
     </div>

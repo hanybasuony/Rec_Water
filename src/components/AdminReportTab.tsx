@@ -983,15 +983,7 @@ export function AdminReportTab({
           </div>
         )}
 
-        <PrintReportSignatures
-          preparedBy={currentUser.name}
-          roles={[
-            'مُعد التقرير الإداري',
-            'مراجع الجودة والتشغيل',
-            'مدير إدارة المحطات',
-            'رئيس قطاع التشغيل والصيانة',
-          ]}
-        />
+        <PrintReportSignatures preparedBy={currentUser.name} />
       </div>
       </PrintReportLayout>
     </div>

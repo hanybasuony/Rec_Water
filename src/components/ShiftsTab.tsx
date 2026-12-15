@@ -1068,15 +1068,7 @@ export function ShiftsTab({
               </tbody>
             </table>
 
-            <PrintReportSignatures
-              preparedBy={operator}
-              roles={[
-                'مسؤول إعداد الجدول',
-                'مدير المحطة',
-                'مراجع شؤون العاملين',
-                'اعتماد مدير عام التشغيل',
-              ]}
-            />
+            <PrintReportSignatures preparedBy={operator} />
           </div>
         </PrintReportLayout>
       </div>

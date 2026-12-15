@@ -176,10 +176,10 @@ interface PrintReportSignaturesProps {
 export function PrintReportSignatures({
   preparedBy,
   roles = [
-    'توقيع مسؤول الوردية (المُعد)',
-    'توقيع مدير المحطة',
-    'مهندس التشغيل والصيانة',
-    'اعتماد مدير عام التشغيل',
+    'مسئول الوردية',
+    'مسئول التشغيل',
+    'مسئول الصيانة',
+    'مدير المحطة',
   ],
 }: PrintReportSignaturesProps) {
   return (

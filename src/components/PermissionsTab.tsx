@@ -861,15 +861,7 @@ export function PermissionsTab({
             )}
           </div>
 
-          <PrintReportSignatures
-            preparedBy={currentUser?.name}
-            roles={[
-              'مسؤول إدارة الصلاحيات',
-              'مراجع أمن النظام',
-              'مدير عام التشغيل',
-              'الاعتماد الإداري',
-            ]}
-          />
+          <PrintReportSignatures preparedBy={currentUser?.name} />
         </PrintReportLayout>
       </div>
     </div>
