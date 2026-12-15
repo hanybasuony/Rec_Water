@@ -576,41 +576,41 @@ export function AdminReportTab({
         logoUrl={logoUrl}
         classification="وثيقة رقابة إدارية عليا"
       >
-        <div className="hidden print:block printable-report-sheet bg-white text-slate-900 p-0 mb-3" dir="rtl">
-          <div className="border-2 border-sky-950 border-t-[3px] border-t-sky-700 divide-x divide-x-reverse divide-slate-500 grid grid-cols-5 print-grid-cols-5 text-center tabular-nums mb-3 bg-white">
-            <div className="p-2">
-              <span className="text-[10.5px] text-sky-950 font-black block">المحطات المشمولة</span>
-              <span className="text-sm font-black text-sky-950">
+        <div className="hidden print:block printable-report-sheet bg-white text-slate-900 p-0 mb-1.5" dir="rtl">
+          <div className="border-2 border-sky-950 border-t-[3px] border-t-sky-700 divide-x divide-x-reverse divide-slate-500 grid grid-cols-5 print-grid-cols-5 text-center tabular-nums mb-1.5 bg-white">
+            <div className="p-1.5">
+              <span className="text-[10px] text-sky-950 font-black block">المحطات المشمولة</span>
+              <span className="text-[13px] font-black text-sky-950">
                 {displayedDetails.length} / {stations.length}
               </span>
             </div>
-            <div className="p-2">
-              <span className="text-[10.5px] text-sky-950 font-black block">إجمالي المياه العكرة</span>
-              <span className="text-sm font-black text-sky-900">
+            <div className="p-1.5">
+              <span className="text-[10px] text-sky-950 font-black block">إجمالي المياه العكرة</span>
+              <span className="text-[13px] font-black text-sky-900">
                 {totalRawWaterAllStations.toLocaleString('ar-EG')} م³
               </span>
             </div>
-            <div className="p-2">
-              <span className="text-[10.5px] text-sky-950 font-black block">إجمالي المياه المرشحة</span>
-              <span className="text-sm font-black text-emerald-800">
+            <div className="p-1.5">
+              <span className="text-[10px] text-sky-950 font-black block">إجمالي المياه المرشحة</span>
+              <span className="text-[13px] font-black text-emerald-800">
                 {totalFilteredWaterAllStations.toLocaleString('ar-EG')} م³
               </span>
             </div>
-            <div className="p-2">
-              <span className="text-[10.5px] text-sky-950 font-black block">المضخات العاملة</span>
-              <span className="text-sm font-black text-amber-800">
+            <div className="p-1.5">
+              <span className="text-[10px] text-sky-950 font-black block">المضخات العاملة</span>
+              <span className="text-[13px] font-black text-amber-800">
                 {totalRunningPumpsAllStations} / {totalPumpsAllStations}
               </span>
             </div>
-            <div className="p-2">
-              <span className="text-[10.5px] text-sky-950 font-black block">أسطوانات الكلور / الشبة</span>
-              <span className="text-sm font-black text-purple-800">
+            <div className="p-1.5">
+              <span className="text-[10px] text-sky-950 font-black block">أسطوانات الكلور / الشبة</span>
+              <span className="text-[13px] font-black text-purple-800">
                 {totalChlorineCylindersAllStations} كلور · {totalActiveAlumPumpsAllStations} شبة
               </span>
             </div>
           </div>
 
-          <h3 className="text-[13px] font-black text-sky-950 border-b-2 border-sky-800 pb-1 mb-1">
+          <h3 className="text-[12px] font-black text-sky-950 border-b-2 border-sky-800 pb-0.5 mb-1">
             أولاً: جدول المقارنة الفنية والإنتاجية والكيميائية بين المحطات
           </h3>
         </div>
@@ -944,10 +944,10 @@ export function AdminReportTab({
       )}
 
       {/* Diagnostic Summary & Corporate Signatures block for printing */}
-      <div className="hidden print:block printable-report-sheet text-slate-900 bg-white p-0 mt-4 font-sans text-right" dir="rtl">
+      <div className="hidden print:block printable-report-sheet text-slate-900 bg-white p-0 mt-2 font-sans text-right" dir="rtl">
         {displayedDetails.length > 0 && (
-          <div className="mb-4 avoid-break">
-            <h3 className="text-[13px] font-black border-b-2 border-sky-800 pb-1 mb-2 text-sky-950">
+          <div className="mb-2 avoid-break">
+            <h3 className="text-[12px] font-black border-b-2 border-sky-800 pb-0.5 mb-1 text-sky-950">
               ثانياً: التقييم التشخيصي وكفاءة الترشيح وسلامة عنابر الكلور لكل موقع
             </h3>
             <table className="w-full text-center border-collapse border-2 border-sky-950 text-[10.5px] tabular-nums bg-white">

@@ -50,8 +50,8 @@ export function BrandMark({
 
   if (variant === 'print') {
     return (
-      <div className="flex items-center gap-3">
-        <div className="w-14 h-14 rounded-full overflow-hidden bg-white border-2 border-sky-800 p-0.5 flex items-center justify-center shrink-0">
+      <div className="flex items-center gap-2.5">
+        <div className="w-11 h-11 rounded-full overflow-hidden bg-white border-2 border-sky-800 p-0.5 flex items-center justify-center shrink-0">
           <img
             src={effectiveLogo}
             alt="شعار الشركة"

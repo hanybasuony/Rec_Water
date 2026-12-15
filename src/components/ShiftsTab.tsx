@@ -983,24 +983,24 @@ export function ShiftsTab({
           logoUrl={logoUrl}
           classification="سجل مناوبات رسمي"
         >
-          <div className="mb-6">
-            <h3 className="text-[13px] font-black text-sky-950 border-b-2 border-sky-800 pb-1 mb-2">
+          <div className="mb-2.5">
+            <h3 className="text-[12px] font-black text-sky-950 border-b-2 border-sky-800 pb-0.5 mb-1">
               أولاً: جدول توزيع الورديات والمناوبات الشهرية لشهر ({selectedMonth})
             </h3>
-            <table className="w-full text-[11px] text-center border-collapse border-2 border-sky-950 bg-white">
+            <table className="w-full text-[10px] text-center border-collapse border-2 border-sky-950 bg-white">
               <thead>
                 <tr className="font-black text-sky-950 border-b-2 border-sky-950">
-                  <th className="py-2 px-2 border border-slate-400 text-right w-32">التاريخ واليوم</th>
-                  <th className="py-2 px-2 border border-slate-400 w-48 text-amber-900">الوردية الأولى (٢٤ ساعة تبدأ ٨ ص)</th>
-                  <th className="py-2 px-2 border border-slate-400 w-48 text-sky-950">الوردية الثانية (٢٤ ساعة تبدأ ٨ ص)</th>
-                  <th className="py-2 px-2 border border-slate-400 w-48 text-indigo-900">الوردية الثالثة (٢٤ ساعة تبدأ ٨ ص)</th>
-                  <th className="py-2 px-2 border border-slate-400 text-right">ملاحظات ومهام خاصة باليوم</th>
+                  <th className="py-1 px-1.5 border border-slate-400 text-right w-28">التاريخ واليوم</th>
+                  <th className="py-1 px-1.5 border border-slate-400 w-44 text-amber-900">الوردية الأولى (٢٤ ساعة تبدأ ٨ ص)</th>
+                  <th className="py-1 px-1.5 border border-slate-400 w-44 text-sky-950">الوردية الثانية (٢٤ ساعة تبدأ ٨ ص)</th>
+                  <th className="py-1 px-1.5 border border-slate-400 w-44 text-indigo-900">الوردية الثالثة (٢٤ ساعة تبدأ ٨ ص)</th>
+                  <th className="py-1 px-1.5 border border-slate-400 text-right">ملاحظات ومهام خاصة باليوم</th>
                 </tr>
               </thead>
               <tbody>
                 {!monthlyShift ? (
                   <tr>
-                    <td colSpan={5} className="py-8 text-center border border-slate-400 text-slate-600 font-semibold">جاري تحميل بيانات جدول الورديات...</td>
+                    <td colSpan={5} className="py-4 text-center border border-slate-400 text-slate-600 font-semibold">جاري تحميل بيانات جدول الورديات...</td>
                   </tr>
                 ) : (
                   Object.keys(monthlyShift.days)
@@ -1014,14 +1014,14 @@ export function ShiftsTab({
                       
                       return (
                         <tr key={day}>
-                          <td className="py-1.5 px-2 text-right font-extrabold w-32 border border-slate-400">
+                          <td className="py-1 px-1.5 text-right font-extrabold w-28 border border-slate-400 whitespace-nowrap">
                             <span className="font-mono text-sky-950">{fullDateStr}</span>
-                            <span className="block text-[10.5px] text-sky-900 font-bold">{dayNameAr}</span>
+                            <span className="inline-block mr-1.5 text-[9.5px] text-sky-900 font-bold">({dayNameAr})</span>
                           </td>
-                          <td className="py-1.5 px-2 border border-slate-400 font-bold text-amber-950">{shiftDay.morning || '—'}</td>
-                          <td className="py-1.5 px-2 border border-slate-400 font-bold text-sky-950">{shiftDay.afternoon || '—'}</td>
-                          <td className="py-1.5 px-2 border border-slate-400 font-bold text-indigo-950">{shiftDay.night || '—'}</td>
-                          <td className="py-1.5 px-2 text-right border border-slate-400 font-semibold text-slate-700">{shiftDay.note || ''}</td>
+                          <td className="py-1 px-1.5 border border-slate-400 font-bold text-amber-950">{shiftDay.morning || '—'}</td>
+                          <td className="py-1 px-1.5 border border-slate-400 font-bold text-sky-950">{shiftDay.afternoon || '—'}</td>
+                          <td className="py-1 px-1.5 border border-slate-400 font-bold text-indigo-950">{shiftDay.night || '—'}</td>
+                          <td className="py-1 px-1.5 text-right border border-slate-400 font-semibold text-slate-700">{shiftDay.note || ''}</td>
                         </tr>
                       );
                     })
@@ -1031,37 +1031,37 @@ export function ShiftsTab({
           </div>
 
           {/* Printable Operator Stats Table */}
-          <div className="mt-6 pt-2 page-break">
-            <h3 className="text-[13px] font-black text-emerald-950 border-b-2 border-emerald-800 pb-1 mb-2">
+          <div className="mt-2.5 pt-1">
+            <h3 className="text-[12px] font-black text-emerald-950 border-b-2 border-emerald-800 pb-0.5 mb-1">
               ثانياً: جدول كميات وإحصائيات نوبتجيات المشغلين لشهر ({selectedMonth})
             </h3>
-            <table className="w-full text-[11px] text-center border-collapse border-2 border-sky-950 tabular-nums bg-white">
+            <table className="w-full text-[10px] text-center border-collapse border-2 border-sky-950 tabular-nums bg-white">
               <thead>
                 <tr className="font-black text-sky-950 border-b-2 border-sky-950">
-                  <th className="py-2 px-2 border border-slate-400 text-right">اسم المشغل</th>
-                  <th className="py-2 px-2 border border-slate-400 text-amber-900">الوردية الأولى (٢٤ ساعة)</th>
-                  <th className="py-2 px-2 border border-slate-400 text-sky-950">الوردية الثانية (٢٤ ساعة)</th>
-                  <th className="py-2 px-2 border border-slate-400 text-indigo-900">الوردية الثالثة (٢٤ ساعة)</th>
-                  <th className="py-2 px-2 border border-slate-400 font-black text-emerald-900">إجمالي أيام العمل</th>
-                  <th className="py-2 px-2 border border-slate-400">أيام الراحة</th>
-                  <th className="py-2 px-2 border border-slate-400 text-rose-800">الغياب والإجازات</th>
+                  <th className="py-1 px-1.5 border border-slate-400 text-right">اسم المشغل</th>
+                  <th className="py-1 px-1.5 border border-slate-400 text-amber-900">الوردية الأولى (٢٤ ساعة)</th>
+                  <th className="py-1 px-1.5 border border-slate-400 text-sky-950">الوردية الثانية (٢٤ ساعة)</th>
+                  <th className="py-1 px-1.5 border border-slate-400 text-indigo-900">الوردية الثالثة (٢٤ ساعة)</th>
+                  <th className="py-1 px-1.5 border border-slate-400 font-black text-emerald-900">إجمالي أيام العمل</th>
+                  <th className="py-1 px-1.5 border border-slate-400">أيام الراحة</th>
+                  <th className="py-1 px-1.5 border border-slate-400 text-rose-800">الغياب والإجازات</th>
                 </tr>
               </thead>
               <tbody>
                 {calculateOperatorStats().length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="py-4 text-center border border-slate-400 text-slate-600 font-semibold">لا توجد بيانات حالياً.</td>
+                    <td colSpan={7} className="py-2 text-center border border-slate-400 text-slate-600 font-semibold">لا توجد بيانات حالياً.</td>
                   </tr>
                 ) : (
                   calculateOperatorStats().map((row) => (
                     <tr key={row.name}>
-                      <td className="py-2 px-2 text-right font-extrabold border border-slate-400 text-slate-950">{row.name}</td>
-                      <td className="py-2 px-2 border border-slate-400 font-mono text-amber-800 font-extrabold">{row.morning}</td>
-                      <td className="py-2 px-2 border border-slate-400 font-mono text-sky-900 font-extrabold">{row.afternoon}</td>
-                      <td className="py-2 px-2 border border-slate-400 font-mono text-indigo-800 font-extrabold">{row.night}</td>
-                      <td className="py-2 px-2 border border-slate-400 font-black text-emerald-800">{row.totalWork} يوم</td>
-                      <td className="py-2 px-2 border border-slate-400 font-mono font-bold text-slate-700">{row.rest}</td>
-                      <td className="py-2 px-2 border border-slate-400 font-mono font-extrabold text-rose-800">{row.vacation + row.sick + row.mission}</td>
+                      <td className="py-1 px-1.5 text-right font-extrabold border border-slate-400 text-slate-950">{row.name}</td>
+                      <td className="py-1 px-1.5 border border-slate-400 font-mono text-amber-800 font-extrabold">{row.morning}</td>
+                      <td className="py-1 px-1.5 border border-slate-400 font-mono text-sky-900 font-extrabold">{row.afternoon}</td>
+                      <td className="py-1 px-1.5 border border-slate-400 font-mono text-indigo-800 font-extrabold">{row.night}</td>
+                      <td className="py-1 px-1.5 border border-slate-400 font-black text-emerald-800">{row.totalWork} يوم</td>
+                      <td className="py-1 px-1.5 border border-slate-400 font-mono font-bold text-slate-700">{row.rest}</td>
+                      <td className="py-1 px-1.5 border border-slate-400 font-mono font-extrabold text-rose-800">{row.vacation + row.sick + row.mission}</td>
                     </tr>
                   ))
                 )}

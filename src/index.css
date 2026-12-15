@@ -62,7 +62,7 @@
 @media print {
   @page {
     size: A4 landscape;
-    margin: 8mm 9mm;
+    margin: 4.5mm 5.5mm;
   }
 
   html, body {
@@ -191,11 +191,11 @@
   }
 
   th.print-layout-header-cell {
-    padding-bottom: 8px !important;
+    padding-bottom: 4px !important;
   }
 
   td.print-layout-footer-cell {
-    padding-top: 8px !important;
+    padding-top: 4px !important;
   }
 
   /* Refined Corporate Data Tables: Bold Deep-Navy Outer Frame + Primary Header Dividers + Crisp Inner Gridlines */
@@ -227,11 +227,11 @@
     border: 1px solid #94a3b8 !important;
     background: transparent !important;
     background-color: transparent !important;
-    font-size: 10px !important;
+    font-size: 9.8px !important;
     font-weight: 600;
-    padding: 5px 6px !important;
+    padding: 3px 4.5px !important;
     height: auto !important;
-    line-height: 1.44 !important;
+    line-height: 1.28 !important;
   }
 
   table:not(.print-layout-table) thead tr th,
@@ -242,9 +242,9 @@
     font-weight: 900 !important;
     border: 1.25px solid #475569 !important;
     border-bottom: 1.75px solid #0c4a6e !important;
-    font-size: 10.4px !important;
-    padding: 6px 6px !important;
-    line-height: 1.38 !important;
+    font-size: 10px !important;
+    padding: 4px 4.5px !important;
+    line-height: 1.24 !important;
   }
 
   table:not(.print-layout-table) tbody tr:first-child td,
@@ -260,10 +260,10 @@
   table.print-doc-meta-table th,
   table.print-doc-meta-table td {
     border: 1px solid #64748b !important;
-    font-size: 9.2px !important;
+    font-size: 9px !important;
     font-weight: 700;
-    padding: 3.5px 7px !important;
-    line-height: 1.32 !important;
+    padding: 2.5px 6px !important;
+    line-height: 1.22 !important;
   }
 
   .print-total-row td,
@@ -271,9 +271,9 @@
     border-top: 2.5px solid #082f49 !important;
     border-bottom: 2px solid #082f49 !important;
     font-weight: 900 !important;
-    font-size: 10.2px !important;
-    padding-top: 6px !important;
-    padding-bottom: 6px !important;
+    font-size: 10px !important;
+    padding-top: 4px !important;
+    padding-bottom: 4px !important;
   }
 
   /* High-contrast text clarity on white paper (prevent washed-out gray text) */
@@ -336,35 +336,35 @@
   .print-grid-cols-6 {
     display: grid !important;
     grid-template-columns: repeat(6, minmax(0, 1fr)) !important;
-    gap: 8px !important;
+    gap: 5px !important;
     width: 100% !important;
   }
 
   .print-grid-cols-5 {
     display: grid !important;
     grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
-    gap: 8px !important;
+    gap: 5px !important;
     width: 100% !important;
   }
 
   .print-grid-cols-4 {
     display: grid !important;
     grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
-    gap: 10px !important;
+    gap: 6px !important;
     width: 100% !important;
   }
 
   .print-grid-cols-3 {
     display: grid !important;
     grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
-    gap: 10px !important;
+    gap: 6px !important;
     width: 100% !important;
   }
 
   .print-grid-cols-2 {
     display: grid !important;
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-    gap: 10px !important;
+    gap: 6px !important;
     width: 100% !important;
   }
 
@@ -419,8 +419,8 @@ body.exporting-pdf-mode [class*="bg-"] {
 
 body.exporting-pdf-mode #appRoot {
   max-width: 100% !important;
-  width: 1120px !important;
-  padding: 16px !important;
+  width: 1180px !important;
+  padding: 4px 6px !important;
   margin: 0 auto !important;
   background: #ffffff !important;
   background-color: #ffffff !important;
@@ -460,7 +460,7 @@ body.exporting-pdf-mode .printable-report-sheet {
   background-color: #ffffff !important;
   border: none !important;
   border-radius: 0 !important;
-  padding: 8px !important;
+  padding: 0 !important;
   margin: 0 !important;
   width: 100% !important;
   box-shadow: none !important;
@@ -519,11 +519,11 @@ body.exporting-pdf-mode td.print-layout-cell {
 }
 
 body.exporting-pdf-mode th.print-layout-header-cell {
-  padding-bottom: 8px !important;
+  padding-bottom: 4px !important;
 }
 
 body.exporting-pdf-mode td.print-layout-footer-cell {
-  padding-top: 8px !important;
+  padding-top: 4px !important;
 }
 
 body.exporting-pdf-mode table:not(.print-layout-table) {
@@ -548,11 +548,11 @@ body.exporting-pdf-mode table:not(.print-layout-table) td {
   border: 1px solid #94a3b8 !important;
   background: transparent !important;
   background-color: transparent !important;
-  font-size: 10px !important;
+  font-size: 9.8px !important;
   font-weight: 600;
-  padding: 5px 6px !important;
+  padding: 3px 4.5px !important;
   height: auto !important;
-  line-height: 1.44 !important;
+  line-height: 1.28 !important;
 }
 
 body.exporting-pdf-mode table:not(.print-layout-table) thead tr th,
@@ -563,9 +563,9 @@ body.exporting-pdf-mode table:not(.print-layout-table) thead th {
   font-weight: 900 !important;
   border: 1.25px solid #475569 !important;
   border-bottom: 1.75px solid #0c4a6e !important;
-  font-size: 10.4px !important;
-  padding: 6px 6px !important;
-  line-height: 1.38 !important;
+  font-size: 10px !important;
+  padding: 4px 4.5px !important;
+  line-height: 1.24 !important;
 }
 
 body.exporting-pdf-mode table:not(.print-layout-table) tbody tr:first-child td,
@@ -580,10 +580,10 @@ body.exporting-pdf-mode table.print-doc-meta-table {
 body.exporting-pdf-mode table.print-doc-meta-table th,
 body.exporting-pdf-mode table.print-doc-meta-table td {
   border: 1px solid #64748b !important;
-  font-size: 9.2px !important;
+  font-size: 9px !important;
   font-weight: 700;
-  padding: 3.5px 7px !important;
-  line-height: 1.32 !important;
+  padding: 2.5px 6px !important;
+  line-height: 1.22 !important;
 }
 
 body.exporting-pdf-mode .print-total-row td,
@@ -591,9 +591,9 @@ body.exporting-pdf-mode .print-total-row th {
   border-top: 2.5px solid #082f49 !important;
   border-bottom: 2px solid #082f49 !important;
   font-weight: 900 !important;
-  font-size: 10.2px !important;
-  padding-top: 6px !important;
-  padding-bottom: 6px !important;
+  font-size: 10px !important;
+  padding-top: 4px !important;
+  padding-bottom: 4px !important;
 }
 
 body.exporting-pdf-mode .text-slate-400 { color: #64748b !important; }
@@ -639,35 +639,35 @@ body.exporting-pdf-mode .print-flex-row {
 body.exporting-pdf-mode .print-grid-cols-6 {
   display: grid !important;
   grid-template-columns: repeat(6, minmax(0, 1fr)) !important;
-  gap: 8px !important;
+  gap: 5px !important;
   width: 100% !important;
 }
 
 body.exporting-pdf-mode .print-grid-cols-5 {
   display: grid !important;
   grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
-  gap: 8px !important;
+  gap: 5px !important;
   width: 100% !important;
 }
 
 body.exporting-pdf-mode .print-grid-cols-4 {
   display: grid !important;
   grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
-  gap: 10px !important;
+  gap: 6px !important;
   width: 100% !important;
 }
 
 body.exporting-pdf-mode .print-grid-cols-3 {
   display: grid !important;
   grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
-  gap: 10px !important;
+  gap: 6px !important;
   width: 100% !important;
 }
 
 body.exporting-pdf-mode .print-grid-cols-2 {
   display: grid !important;
   grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-  gap: 10px !important;
+  gap: 6px !important;
   width: 100% !important;
 }
 

@@ -1748,42 +1748,42 @@ export function BoosterChlorinePumpsTab({ operator, stationName, setErrorMessage
           logoUrl={logoUrl}
         >
           {/* Printable Chlorine & Booster Inventory */}
-          <div className="hidden print:block mb-3">
+          <div className="hidden print:block mb-1.5">
             {(() => {
               const totalGasKg = chlorineCylinders.reduce((s, c) => s + (c.currentGasWeightKg || 0), 0);
               const cylStatusLabel = (s: ChlorineCylinder['status']) =>
                 s === 'in_service' ? 'في الخدمة' : s === 'full' ? 'ممتلئة' : s === 'standby' ? 'احتياطي' : s === 'empty' ? 'فارغة' : 'صيانة';
               return (
-                <div className="space-y-3 mb-3">
+                <div className="space-y-1.5 mb-1.5">
                   <div className="border-2 border-sky-950 border-t-[3px] border-t-amber-700 divide-x divide-x-reverse divide-slate-500 grid grid-cols-4 print-grid-cols-4 text-center tabular-nums bg-white">
-                    <div className="p-2">
-                      <span className="text-[10.5px] text-sky-950 font-black block">طلمبات البوستر</span>
-                      <span className="text-sm font-black text-emerald-800">
+                    <div className="p-1.5">
+                      <span className="text-[10px] text-sky-950 font-black block">طلمبات البوستر</span>
+                      <span className="text-[13px] font-black text-emerald-800">
                         {boosterPumps.filter(p => p.status === 'running').length} / {boosterPumps.length} عاملة
                       </span>
                     </div>
-                    <div className="p-2">
-                      <span className="text-[10.5px] text-sky-950 font-black block">أجهزة حقن الكلور</span>
-                      <span className="text-sm font-black text-blue-900">
+                    <div className="p-1.5">
+                      <span className="text-[10px] text-sky-950 font-black block">أجهزة حقن الكلور</span>
+                      <span className="text-[13px] font-black text-blue-900">
                         {boosterInjectors.filter(i => i.status === 'running').length} / {boosterInjectors.length} تعمل
                       </span>
                     </div>
-                    <div className="p-2">
-                      <span className="text-[10.5px] text-sky-950 font-black block">اسطوانات وبراميل الكلور</span>
-                      <span className="text-sm font-black text-amber-800">
+                    <div className="p-1.5">
+                      <span className="text-[10px] text-sky-950 font-black block">اسطوانات وبراميل الكلور</span>
+                      <span className="text-[13px] font-black text-amber-800">
                         {chlorineCylinders.filter(c => c.status === 'in_service').length} بالخدمة / {chlorineCylinders.length} إجمالي
                       </span>
                     </div>
-                    <div className="p-2">
-                      <span className="text-[10.5px] text-sky-950 font-black block">إجمالي رصيد غاز الكلور</span>
-                      <span className="text-sm font-black text-purple-800">{totalGasKg.toLocaleString()} كجم</span>
+                    <div className="p-1.5">
+                      <span className="text-[10px] text-sky-950 font-black block">إجمالي رصيد غاز الكلور</span>
+                      <span className="text-[13px] font-black text-purple-800">{totalGasKg.toLocaleString()} كجم</span>
                     </div>
                   </div>
 
                   {/* Booster Pumps & Injectors Tables */}
-                  <div className="grid grid-cols-2 print-grid-cols-2 gap-3 text-right">
+                  <div className="grid grid-cols-2 print-grid-cols-2 gap-2 text-right">
                     <div>
-                      <h4 className="text-[12.5px] font-black text-amber-950 border-b-2 border-amber-700 pb-1 mb-1.5">أولاً: بيان طلمبات بوستر الكلور</h4>
+                      <h4 className="text-[11.5px] font-black text-amber-950 border-b-2 border-amber-700 pb-0.5 mb-1">أولاً: بيان طلمبات بوستر الكلور</h4>
                       <table className="w-full text-[10.5px] text-center border-collapse border-2 border-sky-950 bg-white">
                         <thead className="font-black">
                           <tr>
@@ -1806,7 +1806,7 @@ export function BoosterChlorinePumpsTab({ operator, stationName, setErrorMessage
                       </table>
                     </div>
                     <div>
-                      <h4 className="text-[12.5px] font-black text-blue-950 border-b-2 border-blue-700 pb-1 mb-1.5">ثانياً: بيان أجهزة حقن الكلور</h4>
+                      <h4 className="text-[11.5px] font-black text-blue-950 border-b-2 border-blue-700 pb-0.5 mb-1">ثانياً: بيان أجهزة حقن الكلور</h4>
                       <table className="w-full text-[10.5px] text-center border-collapse border-2 border-sky-950 bg-white">
                         <thead className="font-black">
                           <tr>
@@ -1832,7 +1832,7 @@ export function BoosterChlorinePumpsTab({ operator, stationName, setErrorMessage
 
                   {/* Chlorine Cylinders Safety & Inventory Table */}
                   <div className="text-right">
-                    <h4 className="text-[12.5px] font-black text-amber-950 border-b-2 border-amber-700 pb-1 mb-1.5">ثالثاً: جرد وسلامة اسطوانات وبراميل الكلور</h4>
+                    <h4 className="text-[11.5px] font-black text-amber-950 border-b-2 border-amber-700 pb-0.5 mb-1">ثالثاً: جرد وسلامة اسطوانات وبراميل الكلور</h4>
                     <table className="w-full text-[10.5px] text-center border-collapse border-2 border-sky-950 bg-white">
                       <thead className="font-black">
                         <tr>
@@ -1867,7 +1867,7 @@ export function BoosterChlorinePumpsTab({ operator, stationName, setErrorMessage
                     </table>
                   </div>
 
-                  <h4 className="text-[12.5px] font-black text-amber-950 border-b-2 border-amber-700 pb-1 pt-1 text-right">
+                  <h4 className="text-[11.5px] font-black text-amber-950 border-b-2 border-amber-700 pb-0.5 pt-0.5 text-right">
                     رابعاً: سجل القراءات والجرعات الساعي للبوستر وأجهزة الحقن (٢٤ ساعة)
                   </h4>
                 </div>
@@ -2020,11 +2020,11 @@ export function BoosterChlorinePumpsTab({ operator, stationName, setErrorMessage
             </table>
           </div>
 
-          {/* Print & PDF Auto-Split Hourly Tables (Max 4 booster pumps per block; injects continuation table when pumps+injectors exceed printable width, preserving Fixed + Electrical Panel columns on every block) */}
-          <div className="hidden print:block space-y-4" dir="rtl">
+          {/* Print & PDF Auto-Split Hourly Tables (Max 5 booster pumps per block; injects continuation table when pumps+injectors exceed printable width, preserving Fixed + Electrical Panel columns on every block) */}
+          <div className="hidden print:block space-y-2" dir="rtl">
             {(() => {
-              const PUMP_CHUNK_SIZE = 4;
-              const INJECTOR_CHUNK_SIZE = 6;
+              const PUMP_CHUNK_SIZE = 5;
+              const INJECTOR_CHUNK_SIZE = 7;
               const pumpChunks: Pump[][] = boosterPumps.length === 0
                 ? [[]]
                 : Array.from({ length: Math.ceil(boosterPumps.length / PUMP_CHUNK_SIZE) }, (_, i) =>
@@ -2033,7 +2033,7 @@ export function BoosterChlorinePumpsTab({ operator, stationName, setErrorMessage
 
               const lastPumpCols = (pumpChunks[pumpChunks.length - 1].length || 1) * 2;
               const fitInjectorsOnLastPumpChunk =
-                boosterInjectors.length === 0 || (lastPumpCols + boosterInjectors.length) <= 8;
+                boosterInjectors.length === 0 || (lastPumpCols + boosterInjectors.length) <= 10;
 
               const injectorChunks: ChlorineInjector[][] = fitInjectorsOnLastPumpChunk
                 ? []
@@ -2053,7 +2053,7 @@ export function BoosterChlorinePumpsTab({ operator, stationName, setErrorMessage
                     return (
                       <div key={`booster-print-chunk-${chunkIdx}`}>
                         {totalBlocks > 1 && (
-                          <div className="flex items-center justify-between border-b-2 border-amber-800 pb-0.5 mb-1.5 text-[10.5px] font-black text-amber-950">
+                          <div className="flex items-center justify-between border-b-2 border-amber-800 pb-0.5 mb-1 text-[10px] font-black text-amber-950">
                             <span>
                               تابع سجل البوستر والكلور — الجزء ({chunkIdx + 1} من {totalBlocks}):{' '}
                               {pumpChunk.length > 0 ? pumpChunk.map((p) => p.name).join('، ') : 'طلمبات البوستر'}
@@ -2160,7 +2160,7 @@ export function BoosterChlorinePumpsTab({ operator, stationName, setErrorMessage
                                   );
                                 })}
                                 {includeNotesHere && (
-                                  <td className="text-right font-semibold text-slate-900 whitespace-normal break-words max-w-[140px]">
+                                  <td className="text-right font-semibold text-slate-900 whitespace-normal break-words min-w-[110px]">
                                     {row.notes || '-'}
                                   </td>
                                 )}
@@ -2245,7 +2245,7 @@ export function BoosterChlorinePumpsTab({ operator, stationName, setErrorMessage
                                   );
                                 })}
                                 {isLastInjChunk && (
-                                  <td className="text-right font-semibold text-slate-900 whitespace-normal break-words max-w-[140px]">
+                                  <td className="text-right font-semibold text-slate-900 whitespace-normal break-words min-w-[110px]">
                                     {row.notes || '-'}
                                   </td>
                                 )}
@@ -2272,8 +2272,8 @@ export function BoosterChlorinePumpsTab({ operator, stationName, setErrorMessage
           </div>
 
           {/* Printable Booster/Chlorine Day Events & Signatures */}
-          <div className="hidden print:block mt-4 text-right">
-            <h3 className="text-[13px] font-black text-amber-950 border-b-2 border-amber-700 pb-1 mb-2">
+          <div className="hidden print:block mt-2 text-right">
+            <h3 className="text-[12px] font-black text-amber-950 border-b-2 border-amber-700 pb-0.5 mb-1">
               خامساً: سجل أحداث البوستر ومنظومة الكلور بتاريخ {selectedBoosterDate}
             </h3>
             {(() => {

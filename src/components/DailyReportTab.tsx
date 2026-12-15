@@ -1346,7 +1346,7 @@ export function DailyReportTab({
           </div>
 
           {/* KPI Cards across ALL services */}
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-2.5 mb-5 print-grid-cols-6 print:gap-2 print:mb-4">
+          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-2.5 mb-5 print-grid-cols-6 print:gap-1.5 print:mb-2">
             {/* Produced raw water */}
             <div className="bg-gradient-to-b from-sky-50/85 via-white to-white border border-sky-200 border-t-2 border-t-sky-600 rounded-xl p-2.5 flex items-center gap-2.5 shadow-2xs print:rounded-none print:border-sky-800 print:border-t-2 print:border-t-sky-700 print:bg-none print:bg-transparent print:shadow-none print:p-2">
               <div className="bg-sky-600 text-white p-1.5 rounded-lg print:hidden shrink-0 shadow-2xs">
@@ -1430,28 +1430,28 @@ export function DailyReportTab({
           </div>
 
           {/* 0. Daily Shifts Schedule segment */}
-          <div className="mb-4 border border-sky-200/80 border-t-[3px] border-t-sky-600 rounded-xl p-3 bg-gradient-to-b from-sky-50/40 via-white to-white print:rounded-none print:border-sky-900 print:border-t-2 print:border-t-sky-700 print:bg-none print:bg-transparent">
-            <h3 className="text-xs font-extrabold text-sky-900 mb-2.5 flex items-center gap-1.5 border-b border-sky-200/70 pb-1.5 print:border-sky-700">
+          <div className="mb-4 border border-sky-200/80 border-t-[3px] border-t-sky-600 rounded-xl p-3 bg-gradient-to-b from-sky-50/40 via-white to-white print:rounded-none print:border-sky-900 print:border-t-2 print:border-t-sky-700 print:bg-none print:bg-transparent print:p-2 print:mb-2">
+            <h3 className="text-xs font-extrabold text-sky-900 mb-2 flex items-center gap-1.5 border-b border-sky-200/70 pb-1 print:border-sky-700 print:mb-1.5">
               <Users className="w-3.5 h-3.5 text-sky-700 print:hidden" />
               طاقم التشغيل والورديات المعين لليوم
             </h3>
             {dayShift ? (
               <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5 print-grid-cols-3 text-center">
-                <div className="bg-gradient-to-b from-sky-50/85 via-white to-white border border-sky-200 border-t-2 border-t-sky-600 rounded-lg p-2 print:rounded-none print:border-sky-800 print:border-t-2 print:bg-none print:bg-transparent">
+                <div className="bg-gradient-to-b from-sky-50/85 via-white to-white border border-sky-200 border-t-2 border-t-sky-600 rounded-lg p-2 print:rounded-none print:border-sky-800 print:border-t-2 print:bg-none print:bg-transparent print:p-1.5">
                   <div className="flex justify-center items-center gap-1 text-[11px] font-extrabold text-sky-900 mb-0.5">
                     <Sun className="w-3.5 h-3.5 text-sky-700 print:hidden" />
                     <span>الوردية الأولى (٢٤ ساعة)</span>
                   </div>
                   <p className="text-xs text-slate-900 font-bold">{dayShift.morning || '—'}</p>
                 </div>
-                <div className="bg-gradient-to-b from-emerald-50/85 via-white to-white border border-emerald-200 border-t-2 border-t-emerald-600 rounded-lg p-2 print:rounded-none print:border-emerald-800 print:border-t-2 print:bg-none print:bg-transparent">
+                <div className="bg-gradient-to-b from-emerald-50/85 via-white to-white border border-emerald-200 border-t-2 border-t-emerald-600 rounded-lg p-2 print:rounded-none print:border-emerald-800 print:border-t-2 print:bg-none print:bg-transparent print:p-1.5">
                   <div className="flex justify-center items-center gap-1 text-[11px] font-extrabold text-emerald-900 mb-0.5">
                     <Coffee className="w-3.5 h-3.5 text-emerald-700 print:hidden" />
                     <span>الوردية الثانية (٢٤ ساعة)</span>
                   </div>
                   <p className="text-xs text-slate-900 font-bold">{dayShift.afternoon || '—'}</p>
                 </div>
-                <div className="bg-gradient-to-b from-amber-50/85 via-white to-white border border-amber-200 border-t-2 border-t-amber-500 rounded-lg p-2 print:rounded-none print:border-amber-700 print:border-t-2 print:bg-none print:bg-transparent">
+                <div className="bg-gradient-to-b from-amber-50/85 via-white to-white border border-amber-200 border-t-2 border-t-amber-500 rounded-lg p-2 print:rounded-none print:border-amber-700 print:border-t-2 print:bg-none print:bg-transparent print:p-1.5">
                   <div className="flex justify-center items-center gap-1 text-[11px] font-extrabold text-amber-900 mb-0.5">
                     <Moon className="w-3.5 h-3.5 text-amber-700 print:hidden" />
                     <span>الوردية الثالثة (٢٤ ساعة)</span>
@@ -1468,8 +1468,8 @@ export function DailyReportTab({
           {(() => {
             const downtimeStats = calculateDailyDowntimeStats();
             return (
-              <div className="mb-5 border border-rose-200/80 border-t-[3px] border-t-rose-600 rounded-xl p-3.5 bg-gradient-to-b from-rose-50/35 via-white to-white print:rounded-none print:border-rose-800 print:border-t-2 print:border-t-rose-700 print:bg-none print:bg-transparent page-break-inside-avoid">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3 border-b border-rose-200/70 pb-2 print:border-rose-700">
+              <div className="mb-5 border border-rose-200/80 border-t-[3px] border-t-rose-600 rounded-xl p-3.5 bg-gradient-to-b from-rose-50/35 via-white to-white print:rounded-none print:border-rose-800 print:border-t-2 print:border-t-rose-700 print:bg-none print:bg-transparent print:p-2 print:mb-2 page-break-inside-avoid">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3 border-b border-rose-200/70 pb-2 print:border-rose-700 print:mb-1.5 print:pb-1">
                   <h3 className="text-xs font-extrabold text-rose-800 flex items-center gap-1.5">
                     <ShieldAlert className="w-4 h-4 text-rose-700 print:hidden" />
                     بطاقة وسجل ساعات التوقف وتصنيف الأسباب (Daily Downtime &amp; Categorization)
@@ -1543,8 +1543,8 @@ export function DailyReportTab({
           })()}
 
           {/* 1. RAW WATER PUMPS SECTION */}
-          <div className="mb-6 border-t-2 border-slate-300 pt-4 print:border-sky-900">
-            <div className="flex items-center justify-between mb-2.5 border-b-2 border-sky-800 pb-1.5">
+          <div className="mb-6 border-t-2 border-slate-300 pt-4 print:border-sky-900 print:mb-2.5 print:pt-2">
+            <div className="flex items-center justify-between mb-2.5 border-b-2 border-sky-800 pb-1.5 print:mb-1.5 print:pb-1">
               <h3 className="text-[13px] font-black text-sky-950 flex items-center gap-1.5">
                 <Droplet className="w-3.5 h-3.5 text-sky-700 print:hidden" />
                 {isMahallaAbuAliStation(stationName) 
@@ -1647,8 +1647,8 @@ export function DailyReportTab({
           </div>
 
           {/* 1.5. FILTERED WATER PUMPS SECTION */}
-          <div className="mb-6 border-t-2 border-slate-300 pt-4 print:border-emerald-900 page-break">
-            <div className="flex items-center justify-between mb-2.5 border-b-2 border-emerald-700 pb-1.5">
+          <div className="mb-6 border-t-2 border-slate-300 pt-4 print:border-emerald-900 print:mb-2.5 print:pt-2">
+            <div className="flex items-center justify-between mb-2.5 border-b-2 border-emerald-700 pb-1.5 print:mb-1.5 print:pb-1">
               <h3 className="text-[13px] font-black text-emerald-900 flex items-center gap-1.5">
                 <Droplet className="w-3.5 h-3.5 text-emerald-700 print:hidden" />
                 ثانياً: منظومة الطلمبات المرشحة (Filtered Water Pumps)
@@ -1752,8 +1752,8 @@ export function DailyReportTab({
 
 
           {/* 2. WASH PUMPS & BLOWERS SECTION */}
-          <div className="mb-6 border-t-2 border-slate-300 pt-4 print:border-cyan-900 page-break">
-            <div className="flex items-center justify-between mb-3 border-b-2 border-cyan-700 pb-1.5">
+          <div className="mb-6 border-t-2 border-slate-300 pt-4 print:border-cyan-900 print:mb-2.5 print:pt-2">
+            <div className="flex items-center justify-between mb-3 border-b-2 border-cyan-700 pb-1.5 print:mb-1.5 print:pb-1">
               <h3 className="text-[13px] font-black text-cyan-900 flex items-center gap-1.5">
                 <Zap className="w-4 h-4 print:hidden" />
                 ثالثاً: منظومة طلمبات غسيل المرشحات والبلاورات (Wash Pumps &amp; Blowers)
@@ -1856,8 +1856,8 @@ export function DailyReportTab({
 
 
           {/* 3. BOOSTER CHLORINE PUMPS & INJECTORS SECTION */}
-          <div className="mb-6 border-t-2 border-slate-300 pt-4 print:border-amber-800 page-break">
-            <div className="flex items-center justify-between mb-3 border-b-2 border-amber-700 pb-1.5">
+          <div className="mb-6 border-t-2 border-slate-300 pt-4 print:border-amber-800 print:mb-2.5 print:pt-2">
+            <div className="flex items-center justify-between mb-3 border-b-2 border-amber-700 pb-1.5 print:mb-1.5 print:pb-1">
               <h3 className="text-[13px] font-black text-amber-900 flex items-center gap-1.5">
                 <Gauge className="w-4 h-4 print:hidden" />
                 رابعاً: منظومة حقن الكلور وطلمبات بوستر المروق (Booster Pumps &amp; Injectors)
@@ -1982,8 +1982,8 @@ export function DailyReportTab({
 
 
           {/* 3.5. TREATMENT UNITS STATUS & METRICS SECTION */}
-          <div className="mb-6 border-t-2 border-slate-300 pt-4 print:border-sky-900 page-break">
-            <div className="flex items-center justify-between mb-3 border-b-2 border-sky-800 pb-1.5">
+          <div className="mb-6 border-t-2 border-slate-300 pt-4 print:border-sky-900 print:mb-2.5 print:pt-2">
+            <div className="flex items-center justify-between mb-3 border-b-2 border-sky-800 pb-1.5 print:mb-1.5 print:pb-1">
               <h3 className="text-[13px] font-black text-sky-950 flex items-center gap-1.5">
                 <Droplet className="w-4 h-4 print:hidden" />
                 خامساً: بيان تشغيل وكفاءة وحدات المعالجة والترشيح (الفلاتر والمروبات)
@@ -1992,7 +1992,7 @@ export function DailyReportTab({
             </div>
 
             {/* Treatment Units KPI Summary */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 mb-3 print-grid-cols-4 print:gap-2 tabular-nums">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 mb-3 print-grid-cols-4 print:gap-1.5 print:mb-2 tabular-nums">
               <div className="bg-slate-50 border border-slate-200 rounded-lg p-2 text-center print:rounded-none print:border-2 print:border-sky-900 print:border-t-[3px] print:border-t-sky-700 print:bg-transparent">
                 <p className="text-[10.5px] font-extrabold text-slate-700 mb-0.5">إجمالي الوحدات</p>
                 <p className="text-sm font-black text-sky-900">{treatmentUnits.length}</p>
@@ -2233,8 +2233,8 @@ export function DailyReportTab({
 
 
           {/* 3.8. ALUM HOUSE SECTION */}
-          <div className="mb-6 border-t-2 border-slate-300 pt-4 print:border-teal-900 page-break">
-            <div className="flex items-center justify-between mb-3 border-b-2 border-teal-700 pb-1.5">
+          <div className="mb-6 border-t-2 border-slate-300 pt-4 print:border-teal-900 print:mb-2.5 print:pt-2">
+            <div className="flex items-center justify-between mb-3 border-b-2 border-teal-700 pb-1.5 print:mb-1.5 print:pb-1">
               <h3 className="text-[13px] font-black text-teal-900 flex items-center gap-1.5">
                 <FlaskConical className="w-4 h-4 print:hidden" />
                 سادساً: بيان منظومة عنبر الشبة والمحلول (Alum House)
@@ -2242,7 +2242,7 @@ export function DailyReportTab({
               <span className="text-[11px] font-bold text-slate-700">طلمبات الحقن والرفع وأرصدة الشبة الخام والمحاليل</span>
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 mb-3 print-grid-cols-4 print:gap-2 tabular-nums">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 mb-3 print-grid-cols-4 print:gap-1.5 print:mb-2 tabular-nums">
               <div className="bg-slate-50 border border-slate-200 rounded-lg p-2 text-center print:rounded-none print:border-2 print:border-teal-900 print:border-t-[3px] print:border-t-teal-700 print:bg-transparent">
                 <p className="text-[10.5px] font-extrabold text-slate-700 mb-0.5">طلمبات حقن الشبة العاملة</p>
                 <p className="text-sm font-black text-teal-800">
@@ -2351,17 +2351,17 @@ export function DailyReportTab({
           </div>
 
           {/* 4. CONSOLIDATED GENERAL NOTES */}
-          <div className="mb-6 border-t border-slate-200 pt-4 print:border-amber-700 page-break">
-            <h3 className="text-xs font-black text-amber-800 mb-2.5 flex items-center gap-1.5 pb-1.5 border-b-2 border-slate-200 print:border-amber-600 font-sans">
+          <div className="mb-6 border-t border-slate-200 pt-4 print:border-amber-700 print:mb-2 print:pt-2">
+            <h3 className="text-xs font-black text-amber-800 mb-2.5 flex items-center gap-1.5 pb-1.5 border-b-2 border-slate-200 print:border-amber-600 print:mb-1.5 print:pb-1 font-sans">
               سابعاً: الملاحظات والوقائع الفنية المجمعة لجميع المنظومات (٢٤ ساعة)
             </h3>
             {getUnifiedNotesByHour().length === 0 ? (
-              <p className="text-slate-500 text-xs py-3 text-center font-sans">لم يتم تدوين أي ملاحظات فنية في أي قسم خلال هذا اليوم.</p>
+              <p className="text-slate-500 text-xs py-1.5 text-center font-sans">لم يتم تدوين أي ملاحظات فنية في أي قسم خلال هذا اليوم.</p>
             ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 print-grid-cols-2">
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 print-grid-cols-3">
                 {getUnifiedNotesByHour().map((item, idx) => (
-                  <div key={idx} className="bg-slate-50 border border-slate-200 rounded-lg p-2.5 print:rounded-none print:bg-transparent print:border-sky-800 print:p-2 avoid-break">
-                    <span className="text-[10px] font-black text-sky-800 bg-sky-100 border border-sky-200 print:rounded-none print:bg-transparent print:border-sky-700 px-2 py-0.5 rounded-md inline-block mb-1.5 font-mono tabular-nums">
+                  <div key={idx} className="bg-slate-50 border border-slate-200 rounded-lg p-2.5 print:rounded-none print:bg-transparent print:border-sky-800 print:p-1.5 avoid-break">
+                    <span className="text-[10px] font-black text-sky-800 bg-sky-100 border border-sky-200 print:rounded-none print:bg-transparent print:border-sky-700 px-2 py-0.5 rounded-md inline-block mb-1 font-mono tabular-nums">
                       الساعة: {item.hour}
                     </span>
                     <div className="space-y-1 text-xs text-slate-800 font-medium leading-relaxed font-sans">

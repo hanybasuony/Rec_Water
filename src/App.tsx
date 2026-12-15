@@ -2580,7 +2580,7 @@ export default function App() {
                   logoUrl={logoUrl}
                 >
                   {/* Printable Raw Pumps Summary */}
-                  <div className="hidden print:block mb-3">
+                  <div className="hidden print:block mb-1.5">
                     {(() => {
                       const isNilePump = (p: Pump) => p.category === 'nile_intake' || p.isNileIntake || p.name.includes('مأخذ النيل') || p.name.includes('مأخذ نيل') || p.name.includes('نيل');
                       const nileCount = pumps.filter(isNilePump).length;
@@ -2594,27 +2594,27 @@ export default function App() {
                         });
                       }
                       return (
-                        <div className="space-y-3 mb-3">
+                        <div className="space-y-1.5 mb-1.5">
                           <div className="border-2 border-sky-950 border-t-[3px] border-t-sky-700 divide-x divide-x-reverse divide-slate-500 grid grid-cols-4 print-grid-cols-4 text-center tabular-nums bg-white">
-                            <div className="p-2">
-                              <span className="text-[10.5px] text-sky-950 font-black block">إجمالي الطلمبات العكرة</span>
-                              <span className="text-sm font-black text-sky-900">{pumps.length} ({nileCount} مأخذ / {mainCount} رئيسية)</span>
+                            <div className="p-1.5">
+                              <span className="text-[10px] text-sky-950 font-black block">إجمالي الطلمبات العكرة</span>
+                              <span className="text-[13px] font-black text-sky-900">{pumps.length} ({nileCount} مأخذ / {mainCount} رئيسية)</span>
                             </div>
-                            <div className="p-2">
-                              <span className="text-[10.5px] text-sky-950 font-black block">حالة التشغيل الآن</span>
-                              <span className="text-sm font-black text-emerald-800">{runningCount} عاملة · <span className="text-slate-700">{pumps.length - runningCount} متوقفة</span></span>
+                            <div className="p-1.5">
+                              <span className="text-[10px] text-sky-950 font-black block">حالة التشغيل الآن</span>
+                              <span className="text-[13px] font-black text-emerald-800">{runningCount} عاملة · <span className="text-slate-700">{pumps.length - runningCount} متوقفة</span></span>
                             </div>
-                            <div className="p-2">
-                              <span className="text-[10.5px] text-sky-950 font-black block">إجمالي السحب اليومي المقدر</span>
-                              <span className="text-sm font-black text-indigo-800">{Math.round(totalDailyM3).toLocaleString()} م³</span>
+                            <div className="p-1.5">
+                              <span className="text-[10px] text-sky-950 font-black block">إجمالي السحب اليومي المقدر</span>
+                              <span className="text-[13px] font-black text-indigo-800">{Math.round(totalDailyM3).toLocaleString()} م³</span>
                             </div>
-                            <div className="p-2">
-                              <span className="text-[10.5px] text-sky-950 font-black block">أحداث التشغيل المسجلة باليوم</span>
-                              <span className="text-sm font-black text-amber-800">{events.filter(e => isTimestampOnSelectedDate(e.timestamp, selectedDate)).length} حدث</span>
+                            <div className="p-1.5">
+                              <span className="text-[10px] text-sky-950 font-black block">أحداث التشغيل المسجلة باليوم</span>
+                              <span className="text-[13px] font-black text-amber-800">{events.filter(e => isTimestampOnSelectedDate(e.timestamp, selectedDate)).length} حدث</span>
                             </div>
                           </div>
                           <div>
-                            <h3 className="text-[13px] font-black text-sky-950 border-b-2 border-sky-800 pb-1 mb-1.5 text-right">
+                            <h3 className="text-[12px] font-black text-sky-950 border-b-2 border-sky-800 pb-0.5 mb-1 text-right">
                               أولاً: بيان كفاءة ومواصفات طلمبات المأخذ العكر ({pumps.length} وحدة)
                             </h3>
                             <table className="w-full text-[10.5px] text-center border-collapse border-2 border-sky-950 bg-white">
@@ -2644,7 +2644,7 @@ export default function App() {
                               </tbody>
                             </table>
                           </div>
-                          <h3 className="text-[13px] font-black text-sky-950 border-b-2 border-sky-800 pb-1 pt-1 text-right">
+                          <h3 className="text-[12px] font-black text-sky-950 border-b-2 border-sky-800 pb-0.5 pt-0.5 text-right">
                             ثانياً: سجل القراءات والأحمال الكهربية الساعي (٢٤ ساعة)
                           </h3>
                         </div>
@@ -2766,10 +2766,10 @@ export default function App() {
                     </table>
                   </div>
 
-                  {/* Print & PDF Auto-Split Hourly Tables (Max 4 pumps per block, preserving Fixed + Electrical Panel columns on every continuation table) */}
-                  <div className="hidden print:block space-y-4" dir="rtl">
+                  {/* Print & PDF Auto-Split Hourly Tables (Max 5 pumps per block, preserving Fixed + Electrical Panel columns on every continuation table) */}
+                  <div className="hidden print:block space-y-2" dir="rtl">
                     {(() => {
-                      const CHUNK_SIZE = 4;
+                      const CHUNK_SIZE = 5;
                       const pumpChunks: Pump[][] = pumps.length === 0
                         ? [[]]
                         : Array.from({ length: Math.ceil(pumps.length / CHUNK_SIZE) }, (_, i) =>
@@ -2781,7 +2781,7 @@ export default function App() {
                         return (
                           <div key={`raw-print-chunk-${chunkIdx}`}>
                             {pumpChunks.length > 1 && (
-                              <div className="flex items-center justify-between border-b-2 border-sky-800 pb-0.5 mb-1.5 text-[10.5px] font-black text-sky-950">
+                              <div className="flex items-center justify-between border-b-2 border-sky-800 pb-0.5 mb-1 text-[10px] font-black text-sky-950">
                                 <span>
                                   تابع سجل القراءات الساعي — الجزء ({chunkIdx + 1} من {pumpChunks.length}): {pumpChunk.map((p) => p.name).join('، ')}
                                   {isLastChunk ? ' وملاحظات التشغيل' : ''}
@@ -2867,7 +2867,7 @@ export default function App() {
                                       </>
                                     )}
                                     {isLastChunk && (
-                                      <td className="text-right font-semibold text-slate-900 whitespace-normal break-words max-w-[140px]">
+                                      <td className="text-right font-semibold text-slate-900 whitespace-normal break-words min-w-[110px]">
                                         {row.notes || '-'}
                                       </td>
                                     )}
@@ -2882,8 +2882,8 @@ export default function App() {
                   </div>
 
                   {/* Printable Day Events & Signatures */}
-                  <div className="hidden print:block mt-4 text-right">
-                    <h3 className="text-[13px] font-black text-sky-950 border-b-2 border-sky-800 pb-1 mb-2">
+                  <div className="hidden print:block mt-2 text-right">
+                    <h3 className="text-[12px] font-black text-sky-950 border-b-2 border-sky-800 pb-0.5 mb-1">
                       ثالثاً: ملخص أحداث التشغيل والإيقاف بتاريخ {selectedDate}
                     </h3>
                     <table className="w-full text-[10.5px] text-center border-collapse border-2 border-sky-950 bg-white">
