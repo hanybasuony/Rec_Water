@@ -1,4 +1,5 @@
 import React, { useState, useEffect, Fragment } from 'react';
+import html2pdf from 'html2pdf.js';
 import { 
   Play, 
   Square, 
@@ -126,6 +127,7 @@ export function WashPumpsTab({ operator, stationName, setErrorMessage, selectedS
   const [newWashPumpDischarge, setNewWashPumpDischarge] = useState<string>('');
   const [newWashPumpPressure, setNewWashPumpPressure] = useState<string>('');
   const [newWashPumpAmperage, setNewWashPumpAmperage] = useState<string>('');
+  const [isExportingPdf, setIsExportingPdf] = useState<boolean>(false);
   const [tick, setTick] = useState<number>(0);
 
   const [draggedIndex, setDraggedIndex] = useState<number | null>(null);
@@ -821,13 +823,41 @@ export function WashPumpsTab({ operator, stationName, setErrorMessage, selectedS
     URL.revokeObjectURL(url);
   };
 
+  const handleExportWashPDF = () => {
+    if (!canExport) {
+      setErrorMessage('عذراً، غير مصرح لك بتصدير التقارير.');
+      return;
+    }
+    const original = document.getElementById('washHourlySection');
+    if (!original) return;
+    setIsExportingPdf(true);
+    document.body.classList.add('exporting-pdf-mode');
+    setTimeout(() => {
+      const opt = {
+        margin: [0.2, 0.3, 0.2, 0.3] as [number, number, number, number],
+        filename: `تقرير_الغسيل_والبلاورات_${stationName || 'المحطة'}_${selectedWashDate}.pdf`,
+        image: { type: 'jpeg' as const, quality: 0.98 },
+        html2canvas: { scale: 2.2, useCORS: true, backgroundColor: '#ffffff', logging: false },
+        jsPDF: { unit: 'in' as const, format: 'a4' as const, orientation: 'landscape' as const }
+      };
+      html2pdf().set(opt).from(original).save().then(() => {
+        document.body.classList.remove('exporting-pdf-mode');
+        setIsExportingPdf(false);
+      }).catch(() => {
+        document.body.classList.remove('exporting-pdf-mode');
+        setIsExportingPdf(false);
+        setErrorMessage('⚠️ عذراً، فشل تصدير تقرير الغسيل والبلاورات كملف PDF تلقائياً.');
+      });
+    }, 200);
+  };
+
   const filteredWashEvents = washEvents.filter(e => {
     const matchPump = washFilterPumpId === 'all' || e.pumpId === washFilterPumpId;
     const searchLower = washSearchQuery.toLowerCase();
     const matchSearch = !searchLower ||
-      e.note.toLowerCase().includes(searchLower) ||
-      e.operator.toLowerCase().includes(searchLower) ||
-      e.pumpName.toLowerCase().includes(searchLower);
+      (e.note || '').toLowerCase().includes(searchLower) ||
+      (e.operator || '').toLowerCase().includes(searchLower) ||
+      (e.pumpName || '').toLowerCase().includes(searchLower);
     return matchPump && matchSearch;
   });
 
@@ -1097,21 +1127,31 @@ export function WashPumpsTab({ operator, stationName, setErrorMessage, selectedS
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {canExport && (
-              <button
-                type="button"
-                onClick={() =>
-                  triggerInstitutionalPrint({
-                    isEmbedded,
-                    setErrorMessage,
-                    sectionTitle: 'طلمبات الغسيل والبلاورات',
-                    details: `طباعة التقرير المؤسسي لمعدات الغسيل والبلاورات بتاريخ ${selectedWashDate}`,
-                  })
-                }
-                className="bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-bold px-2.5 py-1 rounded-md cursor-pointer inline-flex items-center gap-1"
-              >
-                <Printer className="w-3.5 h-3.5" />
-                طباعة التقرير المؤسسي
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={() =>
+                    triggerInstitutionalPrint({
+                      isEmbedded,
+                      setErrorMessage,
+                      sectionTitle: 'طلمبات الغسيل والبلاورات',
+                      details: `طباعة التقرير المؤسسي لمعدات الغسيل والبلاورات بتاريخ ${selectedWashDate}`,
+                    })
+                  }
+                  className="bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-bold px-2.5 py-1 rounded-md cursor-pointer inline-flex items-center gap-1"
+                >
+                  <Printer className="w-3.5 h-3.5" />
+                  طباعة التقرير المؤسسي
+                </button>
+                <button
+                  type="button"
+                  onClick={handleExportWashPDF}
+                  disabled={isExportingPdf}
+                  className={`bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 text-[11px] font-bold px-2.5 py-1 rounded-md cursor-pointer ${isExportingPdf ? 'opacity-50 cursor-wait' : ''}`}
+                >
+                  {isExportingPdf ? 'جاري التصدير...' : 'تصدير PDF'}
+                </button>
+              </>
             )}
             <span className="text-[11px] font-bold text-slate-600">التاريخ:</span>
             <input
@@ -1203,7 +1243,7 @@ export function WashPumpsTab({ operator, stationName, setErrorMessage, selectedS
             })()}
           </div>
 
-          <div className="overflow-x-auto rounded-lg border border-slate-300 print:rounded-none print:border-0" dir="rtl">
+          <div className="overflow-x-auto rounded-lg border border-slate-300 print:hidden no-pdf" dir="rtl">
             <table className="w-full text-[11px] text-center border-collapse tabular-nums">
               <thead className="bg-sky-50 text-slate-900 border-b border-slate-300 font-sans select-none print:bg-transparent">
                 <tr className="border-b border-slate-300">
@@ -1318,6 +1358,131 @@ export function WashPumpsTab({ operator, stationName, setErrorMessage, selectedS
               </tbody>
             </table>
           </div>
+
+          {/* Print & PDF Auto-Split Hourly Tables (Max 4 units per block, preserving Fixed + Electrical Panel columns on every continuation table) */}
+          <div className="hidden print:block space-y-4" dir="rtl">
+            {(() => {
+              const CHUNK_SIZE = 4;
+              const pumpChunks: Pump[][] = washPumps.length === 0
+                ? [[]]
+                : Array.from({ length: Math.ceil(washPumps.length / CHUNK_SIZE) }, (_, i) =>
+                    washPumps.slice(i * CHUNK_SIZE, (i + 1) * CHUNK_SIZE)
+                  );
+
+              return pumpChunks.map((pumpChunk, chunkIdx) => {
+                const isLastChunk = chunkIdx === pumpChunks.length - 1;
+                return (
+                  <div key={`wash-print-chunk-${chunkIdx}`}>
+                    {pumpChunks.length > 1 && (
+                      <div className="flex items-center justify-between border-b border-cyan-700/50 pb-0.5 mb-1.5 text-[9.5px] font-black text-cyan-900">
+                        <span>
+                          تابع سجل الغسيل والبلاورات — الجزء ({chunkIdx + 1} من {pumpChunks.length}): {pumpChunk.map((p) => p.name).join('، ')}
+                          {isLastChunk ? ' وملاحظات التشغيل' : ''}
+                        </span>
+                        <span className="text-[8.5px] font-bold text-slate-600">
+                          الأعمدة الثابتة واللوحة الكهربية متكررة لسهولة المطابقة
+                        </span>
+                      </div>
+                    )}
+                    <table className="w-full text-[9px] text-center border-collapse tabular-nums">
+                      <thead>
+                        <tr>
+                          <th rowSpan={3} className="text-center align-middle font-black text-sky-950">الساعة</th>
+                          <th rowSpan={3} className="text-center align-middle font-black text-sky-950">التصرف الكلي (ل/ث)</th>
+                          <th colSpan={4} className="text-center align-middle font-black text-sky-950">اللوحة الكهربية</th>
+                          {pumpChunk.map((pump) => (
+                            <th key={pump.id} colSpan={2} className="text-center align-middle font-extrabold">
+                              <div className="font-black text-sky-900">{pump.name}</div>
+                              <div className="flex flex-wrap justify-center items-center gap-x-1 text-[7.5px] text-cyan-700 font-bold">
+                                {pump.discharge !== undefined && pump.discharge !== null && <span>({pump.discharge} ل/ث)</span>}
+                                {pump.pressure !== undefined && pump.pressure !== null && <span>({pump.pressure} بار)</span>}
+                                {pump.amperage !== undefined && pump.amperage !== null && <span>({pump.amperage} أ)</span>}
+                              </div>
+                            </th>
+                          ))}
+                          {pumpChunk.length === 0 && (
+                            <th colSpan={2} className="text-center align-middle font-bold italic text-red-700">
+                              لا توجد معدات مضافة
+                            </th>
+                          )}
+                          {isLastChunk && (
+                            <th rowSpan={3} className="text-center align-middle font-black text-sky-950">ملاحظات التشغيل</th>
+                          )}
+                        </tr>
+                        <tr>
+                          <th rowSpan={2} className="text-center align-middle font-bold">فولت (V)</th>
+                          <th colSpan={3} className="text-center align-middle font-bold">الأمبير</th>
+                          {pumpChunk.map((pump) => (
+                            <Fragment key={pump.id}>
+                              <th rowSpan={2} className="text-center align-middle font-bold">تصرف (ل/ث)</th>
+                              <th rowSpan={2} className="text-center align-middle font-bold">أمبير (A)</th>
+                            </Fragment>
+                          ))}
+                          {pumpChunk.length === 0 && (
+                            <>
+                              <th rowSpan={2} className="text-center align-middle opacity-50">-</th>
+                              <th rowSpan={2} className="text-center align-middle opacity-50">-</th>
+                            </>
+                          )}
+                        </tr>
+                        <tr>
+                          <th className="text-center align-middle font-bold">وجه ١</th>
+                          <th className="text-center align-middle font-bold">وجه ٢</th>
+                          <th className="text-center align-middle font-bold">وجه ٣</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {washDailySheet?.rows.map((row, rowIndex) => (
+                          <tr key={rowIndex}>
+                            <td className="font-black text-sky-900 whitespace-nowrap">{row.hourLabel}</td>
+                            <td className="font-mono font-extrabold text-cyan-800">{getWashRowTotalFlow(row)}</td>
+                            <td className="font-mono font-bold text-slate-800">{row.voltage || '-'}</td>
+                            <td className="font-mono font-bold text-amber-700">{getWashRowTotalAmps(row)}</td>
+                            <td className="font-mono font-bold text-amber-700">{getWashRowTotalAmps(row)}</td>
+                            <td className="font-mono font-bold text-amber-700">{getWashRowTotalAmps(row)}</td>
+                            {pumpChunk.map((pump) => {
+                              const { flow, amps, wasRunning } = getWashPumpDisplayValues(row, pump);
+                              return (
+                                <Fragment key={pump.id}>
+                                  <td className={`font-mono ${wasRunning ? 'font-extrabold text-cyan-800' : 'text-slate-400'}`}>
+                                    {flow || '-'}
+                                  </td>
+                                  <td className={`font-mono ${wasRunning ? 'font-extrabold text-amber-700' : 'text-slate-400'}`}>
+                                    {amps || '-'}
+                                  </td>
+                                </Fragment>
+                              );
+                            })}
+                            {pumpChunk.length === 0 && (
+                              <>
+                                <td className="text-slate-400">-</td>
+                                <td className="text-slate-400">-</td>
+                              </>
+                            )}
+                            {isLastChunk && (
+                              <td className="text-right text-slate-700 whitespace-normal break-words max-w-[140px]">
+                                {row.notes || '-'}
+                              </td>
+                            )}
+                          </tr>
+                        ))}
+                        {(!washDailySheet || washDailySheet.rows.length === 0) && (
+                          <tr>
+                            <td
+                              colSpan={6 + (pumpChunk.length > 0 ? pumpChunk.length * 2 : 2) + (isLastChunk ? 1 : 0)}
+                              className="py-4 text-center text-slate-500"
+                            >
+                              لا توجد قراءات مسجلة لهذا التاريخ
+                            </td>
+                          </tr>
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                );
+              });
+            })()}
+          </div>
           <p className="text-[11px] text-sky-700 mt-2.5 no-print">يتم حفظ البيانات تلقائياً بمجرد الانتقال بين الخلايا أو الضغط خارج الخلية.</p>
 
           {/* Printable Wash Day Events & Official Signatures */}
@@ -1349,7 +1514,7 @@ export function WashPumpsTab({ operator, stationName, setErrorMessage, selectedS
                       return (
                         <tr key={ev.id}>
                           <td className="p-1 border border-slate-300 text-right font-bold text-slate-900">{ev.pumpName}</td>
-                          <td className={`p-1 border border-slate-300 font-bold ${ev.type === 'start' ? 'text-emerald-700' : 'text-rose-700'}`}>{ev.type === 'start' ? 'تشغيل' : ev.type === 'stop' ? 'إيقاف' : ev.type}</td>
+                          <td className={`p-1 border border-slate-300 font-bold ${ev.type === 'start' || ev.type === 'add' ? 'text-emerald-700' : 'text-rose-700'}`}>{ev.type === 'start' ? 'تشغيل' : ev.type === 'stop' ? 'إيقاف' : ev.type === 'add' ? 'إضافة' : 'إزالة'}</td>
                           <td className="p-1 border border-slate-300 font-mono text-slate-700">{d.startTime}</td>
                           <td className="p-1 border border-slate-300 font-mono text-slate-700">{d.stopTime}</td>
                           <td className="p-1 border border-slate-300 font-mono font-bold text-cyan-800">{d.duration}</td>

@@ -1,4 +1,5 @@
 import { useState, useEffect, Fragment } from 'react';
+import html2pdf from 'html2pdf.js';
 import { 
   Play, 
   Square, 
@@ -129,6 +130,7 @@ export function BoosterChlorinePumpsTab({ operator, stationName, setErrorMessage
   const [newCylinderPosition, setNewCylinderPosition] = useState<string>('قاعدة 1');
   const [deleteCylinderModal, setDeleteCylinderModal] = useState<{ id: string; code: string } | null>(null);
 
+  const [isExportingPdf, setIsExportingPdf] = useState<boolean>(false);
   const [tick, setTick] = useState<number>(0);
 
   // Live timer tick for active pumps
@@ -357,7 +359,7 @@ export function BoosterChlorinePumpsTab({ operator, stationName, setErrorMessage
   };
 
   const getBoosterPumpLiveSeconds = (pump: Pump) => {
-    let total = pump.totalSeconds;
+    let total = pump.totalSeconds || 0;
     if (pump.status === 'running' && pump.currentStart) {
       total += (Date.now() - pump.currentStart) / 1000;
     }
@@ -365,7 +367,7 @@ export function BoosterChlorinePumpsTab({ operator, stationName, setErrorMessage
   };
 
   const getBoosterInjectorLiveSeconds = (inj: ChlorineInjector) => {
-    let total = inj.totalSeconds;
+    let total = inj.totalSeconds || 0;
     if (inj.status === 'running' && inj.currentStart) {
       total += (Date.now() - inj.currentStart) / 1000;
     }
@@ -1093,13 +1095,41 @@ export function BoosterChlorinePumpsTab({ operator, stationName, setErrorMessage
     URL.revokeObjectURL(url);
   };
 
+  const handleExportBoosterPDF = () => {
+    if (!canExport) {
+      setErrorMessage('ليس لديك صلاحية لتصدير البيانات');
+      return;
+    }
+    const original = document.getElementById('boosterHourlySection');
+    if (!original) return;
+    setIsExportingPdf(true);
+    document.body.classList.add('exporting-pdf-mode');
+    setTimeout(() => {
+      const opt = {
+        margin: [0.2, 0.3, 0.2, 0.3] as [number, number, number, number],
+        filename: `تقرير_بوستر_الكلور_${stationName || 'المحطة'}_${selectedBoosterDate}.pdf`,
+        image: { type: 'jpeg' as const, quality: 0.98 },
+        html2canvas: { scale: 2.2, useCORS: true, backgroundColor: '#ffffff', logging: false },
+        jsPDF: { unit: 'in' as const, format: 'a4' as const, orientation: 'landscape' as const }
+      };
+      html2pdf().set(opt).from(original).save().then(() => {
+        document.body.classList.remove('exporting-pdf-mode');
+        setIsExportingPdf(false);
+      }).catch(() => {
+        document.body.classList.remove('exporting-pdf-mode');
+        setIsExportingPdf(false);
+        setErrorMessage('⚠️ عذراً، فشل تصدير تقرير طلمبات البوستر ومنظومة الكلور كملف PDF تلقائياً.');
+      });
+    }, 200);
+  };
+
   const filteredBoosterEvents = boosterEvents.filter(e => {
     const matchPump = boosterFilterPumpId === 'all' || e.pumpId === boosterFilterPumpId;
     const searchLower = boosterSearchQuery.toLowerCase();
     const matchSearch = !searchLower ||
-      e.note.toLowerCase().includes(searchLower) ||
-      e.operator.toLowerCase().includes(searchLower) ||
-      e.pumpName.toLowerCase().includes(searchLower);
+      (e.note || '').toLowerCase().includes(searchLower) ||
+      (e.operator || '').toLowerCase().includes(searchLower) ||
+      (e.pumpName || '').toLowerCase().includes(searchLower);
     return matchPump && matchSearch;
   });
 
@@ -1672,21 +1702,31 @@ export function BoosterChlorinePumpsTab({ operator, stationName, setErrorMessage
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {canExport && (
-              <button
-                type="button"
-                onClick={() =>
-                  triggerInstitutionalPrint({
-                    isEmbedded,
-                    setErrorMessage,
-                    sectionTitle: 'طلمبات البوستر وعنبر الكلور',
-                    details: `طباعة التقرير المؤسسي لطلمبات البوستر وعنبر الكلور بتاريخ ${selectedBoosterDate}`,
-                  })
-                }
-                className="bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold px-3 py-1 rounded-lg cursor-pointer inline-flex items-center gap-1.5"
-              >
-                <Printer className="w-3.5 h-3.5" />
-                طباعة التقرير المؤسسي
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={() =>
+                    triggerInstitutionalPrint({
+                      isEmbedded,
+                      setErrorMessage,
+                      sectionTitle: 'طلمبات البوستر وعنبر الكلور',
+                      details: `طباعة التقرير المؤسسي لطلمبات البوستر وعنبر الكلور بتاريخ ${selectedBoosterDate}`,
+                    })
+                  }
+                  className="bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold px-3 py-1 rounded-lg cursor-pointer inline-flex items-center gap-1.5"
+                >
+                  <Printer className="w-3.5 h-3.5" />
+                  طباعة التقرير المؤسسي
+                </button>
+                <button
+                  type="button"
+                  onClick={handleExportBoosterPDF}
+                  disabled={isExportingPdf}
+                  className={`bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 text-xs font-bold px-3 py-1 rounded-lg cursor-pointer ${isExportingPdf ? 'opacity-50 cursor-wait' : ''}`}
+                >
+                  {isExportingPdf ? 'جاري التصدير...' : 'تصدير PDF'}
+                </button>
+              </>
             )}
             <span className="text-xs font-bold text-slate-600">تاريخ البيان:</span>
             <input
@@ -1835,7 +1875,7 @@ export function BoosterChlorinePumpsTab({ operator, stationName, setErrorMessage
             })()}
           </div>
 
-          <div className="overflow-x-auto rounded-lg border border-slate-200 print:rounded-none print:border-0" dir="rtl">
+          <div className="overflow-x-auto rounded-lg border border-slate-200 print:hidden no-pdf" dir="rtl">
             <table className="w-full text-xs text-center border-collapse tabular-nums">
               <thead className="bg-sky-50 text-slate-900 border-b border-slate-300 font-sans select-none print:bg-transparent">
                 <tr className="border-b border-slate-300">
@@ -1945,6 +1985,12 @@ export function BoosterChlorinePumpsTab({ operator, stationName, setErrorMessage
                         </Fragment>
                       );
                     })}
+                    {boosterPumps.length === 0 && (
+                      <>
+                        <td className="p-0 border-l border-slate-200 h-8 bg-slate-50 text-slate-400 text-center">-</td>
+                        <td className="p-0 border-l border-slate-200 h-8 bg-slate-50 text-slate-400 text-center">-</td>
+                      </>
+                    )}
                     {boosterInjectors.map((inj) => {
                       const { dose, activeMins, wasRunning } = getBoosterInjectorDisplayValues(row, inj);
                       const cellBg = wasRunning ? 'bg-blue-50/70 border-b-2 border-b-blue-500 print:bg-transparent print:border-b-0' : '';
@@ -1963,8 +2009,266 @@ export function BoosterChlorinePumpsTab({ operator, stationName, setErrorMessage
                     </td>
                   </tr>
                 ))}
+                {(!boosterDailySheet || boosterDailySheet.rows.length === 0) && (
+                  <tr>
+                    <td colSpan={7 + (boosterPumps.length > 0 ? boosterPumps.length * 2 : 2) + boosterInjectors.length} className="py-6 text-center text-slate-500 text-xs">
+                      جاري تحميل مخطط التشغيل اليومي...
+                    </td>
+                  </tr>
+                )}
               </tbody>
             </table>
+          </div>
+
+          {/* Print & PDF Auto-Split Hourly Tables (Max 4 booster pumps per block; injects continuation table when pumps+injectors exceed printable width, preserving Fixed + Electrical Panel columns on every block) */}
+          <div className="hidden print:block space-y-4" dir="rtl">
+            {(() => {
+              const PUMP_CHUNK_SIZE = 4;
+              const INJECTOR_CHUNK_SIZE = 6;
+              const pumpChunks: Pump[][] = boosterPumps.length === 0
+                ? [[]]
+                : Array.from({ length: Math.ceil(boosterPumps.length / PUMP_CHUNK_SIZE) }, (_, i) =>
+                    boosterPumps.slice(i * PUMP_CHUNK_SIZE, (i + 1) * PUMP_CHUNK_SIZE)
+                  );
+
+              const lastPumpCols = (pumpChunks[pumpChunks.length - 1].length || 1) * 2;
+              const fitInjectorsOnLastPumpChunk =
+                boosterInjectors.length === 0 || (lastPumpCols + boosterInjectors.length) <= 8;
+
+              const injectorChunks: ChlorineInjector[][] = fitInjectorsOnLastPumpChunk
+                ? []
+                : Array.from({ length: Math.ceil(boosterInjectors.length / INJECTOR_CHUNK_SIZE) }, (_, i) =>
+                    boosterInjectors.slice(i * INJECTOR_CHUNK_SIZE, (i + 1) * INJECTOR_CHUNK_SIZE)
+                  );
+
+              const totalBlocks = pumpChunks.length + injectorChunks.length;
+
+              return (
+                <>
+                  {pumpChunks.map((pumpChunk, chunkIdx) => {
+                    const isLastPumpChunk = chunkIdx === pumpChunks.length - 1;
+                    const includeInjectorsHere = isLastPumpChunk && fitInjectorsOnLastPumpChunk && boosterInjectors.length > 0;
+                    const includeNotesHere = isLastPumpChunk && fitInjectorsOnLastPumpChunk;
+
+                    return (
+                      <div key={`booster-print-chunk-${chunkIdx}`}>
+                        {totalBlocks > 1 && (
+                          <div className="flex items-center justify-between border-b border-amber-700/50 pb-0.5 mb-1.5 text-[9.5px] font-black text-amber-900">
+                            <span>
+                              تابع سجل البوستر والكلور — الجزء ({chunkIdx + 1} من {totalBlocks}):{' '}
+                              {pumpChunk.length > 0 ? pumpChunk.map((p) => p.name).join('، ') : 'طلمبات البوستر'}
+                              {includeInjectorsHere ? ` وأجهزة الحقن (${boosterInjectors.map((inj) => inj.name).join('، ')})` : ''}
+                              {includeNotesHere ? ' وملاحظات التشغيل' : ''}
+                            </span>
+                            <span className="text-[8.5px] font-bold text-slate-600">
+                              الأعمدة الثابتة واللوحة الكهربية متكررة لسهولة المطابقة
+                            </span>
+                          </div>
+                        )}
+                        <table className="w-full text-[9px] text-center border-collapse tabular-nums">
+                          <thead>
+                            <tr>
+                              <th rowSpan={3} className="text-center align-middle font-black text-sky-950">الساعة</th>
+                              <th rowSpan={3} className="text-center align-middle font-black text-sky-950">التصرف الكلي (ل/ث)</th>
+                              <th colSpan={4} className="text-center align-middle font-black text-sky-950">اللوحة الكهربية</th>
+                              {pumpChunk.map((pump) => (
+                                <th key={pump.id} colSpan={2} className="text-center align-middle font-extrabold">
+                                  <div className="font-black text-sky-900">{pump.name}</div>
+                                  <div className="flex flex-wrap justify-center items-center gap-x-1 text-[7.5px] text-sky-700 font-bold">
+                                    {pump.discharge !== undefined && pump.discharge !== null && <span>({pump.discharge} ل/ث)</span>}
+                                    {pump.pressure !== undefined && pump.pressure !== null && <span>({pump.pressure} بار)</span>}
+                                    {pump.amperage !== undefined && pump.amperage !== null && <span>({pump.amperage} أ)</span>}
+                                  </div>
+                                </th>
+                              ))}
+                              {pumpChunk.length === 0 && (
+                                <th colSpan={2} className="text-center align-middle font-bold italic text-red-700">
+                                  لا توجد طلمبات بوستر مضافة بعد
+                                </th>
+                              )}
+                              {includeInjectorsHere && boosterInjectors.map((inj) => (
+                                <th key={inj.id} colSpan={1} className="text-center align-middle font-extrabold text-blue-900">
+                                  <div className="font-black text-blue-900">{inj.name}</div>
+                                  {inj.dose !== undefined && inj.dose !== null && (
+                                    <div className="text-[7.5px] text-blue-700 font-bold">(المقرر: {inj.dose} كجم/س)</div>
+                                  )}
+                                </th>
+                              ))}
+                              {includeNotesHere && (
+                                <th rowSpan={3} className="text-center align-middle font-black text-sky-950">ملاحظات التشغيل الفنية</th>
+                              )}
+                            </tr>
+                            <tr>
+                              <th rowSpan={2} className="text-center align-middle font-bold">فولت (V)</th>
+                              <th colSpan={3} className="text-center align-middle font-bold">الأمبير</th>
+                              {pumpChunk.map((pump) => (
+                                <Fragment key={pump.id}>
+                                  <th rowSpan={2} className="text-center align-middle font-bold">تصرف (ل/ث)</th>
+                                  <th rowSpan={2} className="text-center align-middle font-bold">أمبير (A)</th>
+                                </Fragment>
+                              ))}
+                              {pumpChunk.length === 0 && (
+                                <>
+                                  <th rowSpan={2} className="text-center align-middle opacity-50">-</th>
+                                  <th rowSpan={2} className="text-center align-middle opacity-50">-</th>
+                                </>
+                              )}
+                              {includeInjectorsHere && boosterInjectors.map((inj) => (
+                                <th key={inj.id} rowSpan={2} className="text-center align-middle font-bold text-blue-900">جرعة (كجم/س)</th>
+                              ))}
+                            </tr>
+                            <tr>
+                              <th className="text-center align-middle font-bold">وجه ١</th>
+                              <th className="text-center align-middle font-bold">وجه ٢</th>
+                              <th className="text-center align-middle font-bold">وجه ٣</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {boosterDailySheet?.rows.map((row, rowIndex) => (
+                              <tr key={rowIndex}>
+                                <td className="font-black text-sky-900 whitespace-nowrap">{row.hourLabel}</td>
+                                <td className="font-mono font-extrabold text-sky-800">{getBoosterRowTotalFlow(row)}</td>
+                                <td className="font-mono font-bold text-slate-800">{row.voltage || '-'}</td>
+                                <td className="font-mono font-bold text-amber-700">{getBoosterRowTotalAmps(row)}</td>
+                                <td className="font-mono font-bold text-amber-700">{getBoosterRowTotalAmps(row)}</td>
+                                <td className="font-mono font-bold text-amber-700">{getBoosterRowTotalAmps(row)}</td>
+                                {pumpChunk.map((pump) => {
+                                  const { flow, amps, wasRunning } = getBoosterPumpDisplayValues(row, pump);
+                                  return (
+                                    <Fragment key={pump.id}>
+                                      <td className={`font-mono ${wasRunning ? 'font-extrabold text-sky-800' : 'text-slate-400'}`}>
+                                        {flow || '-'}
+                                      </td>
+                                      <td className={`font-mono ${wasRunning ? 'font-extrabold text-amber-700' : 'text-slate-400'}`}>
+                                        {amps || '-'}
+                                      </td>
+                                    </Fragment>
+                                  );
+                                })}
+                                {pumpChunk.length === 0 && (
+                                  <>
+                                    <td className="text-slate-400">-</td>
+                                    <td className="text-slate-400">-</td>
+                                  </>
+                                )}
+                                {includeInjectorsHere && boosterInjectors.map((inj) => {
+                                  const { dose, wasRunning } = getBoosterInjectorDisplayValues(row, inj);
+                                  return (
+                                    <td key={inj.id} className={`font-mono ${wasRunning ? 'font-extrabold text-blue-800' : 'text-slate-400'}`}>
+                                      {dose || '-'}
+                                    </td>
+                                  );
+                                })}
+                                {includeNotesHere && (
+                                  <td className="text-right text-slate-700 whitespace-normal break-words max-w-[140px]">
+                                    {row.notes || '-'}
+                                  </td>
+                                )}
+                              </tr>
+                            ))}
+                            {(!boosterDailySheet || boosterDailySheet.rows.length === 0) && (
+                              <tr>
+                                <td
+                                  colSpan={6 + (pumpChunk.length > 0 ? pumpChunk.length * 2 : 2) + (includeInjectorsHere ? boosterInjectors.length : 0) + (includeNotesHere ? 1 : 0)}
+                                  className="py-4 text-center text-slate-500"
+                                >
+                                  لا توجد قراءات مسجلة لهذا التاريخ
+                                </td>
+                              </tr>
+                            )}
+                          </tbody>
+                        </table>
+                      </div>
+                    );
+                  })}
+
+                  {injectorChunks.map((injChunk, injIdx) => {
+                    const blockNum = pumpChunks.length + injIdx + 1;
+                    const isLastInjChunk = injIdx === injectorChunks.length - 1;
+                    return (
+                      <div key={`booster-inj-print-chunk-${injIdx}`}>
+                        <div className="flex items-center justify-between border-b border-blue-700/50 pb-0.5 mb-1.5 text-[9.5px] font-black text-blue-900">
+                          <span>
+                            تابع سجل البوستر والكلور — الجزء ({blockNum} من {totalBlocks}): أجهزة حقن الكلور ({injChunk.map((i) => i.name).join('، ')})
+                            {isLastInjChunk ? ' وملاحظات التشغيل' : ''}
+                          </span>
+                          <span className="text-[8.5px] font-bold text-slate-600">
+                            الأعمدة الثابتة واللوحة الكهربية متكررة لسهولة المطابقة
+                          </span>
+                        </div>
+                        <table className="w-full text-[9px] text-center border-collapse tabular-nums">
+                          <thead>
+                            <tr>
+                              <th rowSpan={3} className="text-center align-middle font-black text-sky-950">الساعة</th>
+                              <th rowSpan={3} className="text-center align-middle font-black text-sky-950">التصرف الكلي (ل/ث)</th>
+                              <th colSpan={4} className="text-center align-middle font-black text-sky-950">اللوحة الكهربية</th>
+                              {injChunk.map((inj) => (
+                                <th key={inj.id} colSpan={1} className="text-center align-middle font-extrabold text-blue-900">
+                                  <div className="font-black text-blue-900">{inj.name}</div>
+                                  {inj.dose !== undefined && inj.dose !== null && (
+                                    <div className="text-[7.5px] text-blue-700 font-bold">(المقرر: {inj.dose} كجم/س)</div>
+                                  )}
+                                </th>
+                              ))}
+                              {isLastInjChunk && (
+                                <th rowSpan={3} className="text-center align-middle font-black text-sky-950">ملاحظات التشغيل الفنية</th>
+                              )}
+                            </tr>
+                            <tr>
+                              <th rowSpan={2} className="text-center align-middle font-bold">فولت (V)</th>
+                              <th colSpan={3} className="text-center align-middle font-bold">الأمبير</th>
+                              {injChunk.map((inj) => (
+                                <th key={inj.id} rowSpan={2} className="text-center align-middle font-bold text-blue-900">جرعة (كجم/س)</th>
+                              ))}
+                            </tr>
+                            <tr>
+                              <th className="text-center align-middle font-bold">وجه ١</th>
+                              <th className="text-center align-middle font-bold">وجه ٢</th>
+                              <th className="text-center align-middle font-bold">وجه ٣</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {boosterDailySheet?.rows.map((row, rowIndex) => (
+                              <tr key={rowIndex}>
+                                <td className="font-black text-sky-900 whitespace-nowrap">{row.hourLabel}</td>
+                                <td className="font-mono font-extrabold text-sky-800">{getBoosterRowTotalFlow(row)}</td>
+                                <td className="font-mono font-bold text-slate-800">{row.voltage || '-'}</td>
+                                <td className="font-mono font-bold text-amber-700">{getBoosterRowTotalAmps(row)}</td>
+                                <td className="font-mono font-bold text-amber-700">{getBoosterRowTotalAmps(row)}</td>
+                                <td className="font-mono font-bold text-amber-700">{getBoosterRowTotalAmps(row)}</td>
+                                {injChunk.map((inj) => {
+                                  const { dose, wasRunning } = getBoosterInjectorDisplayValues(row, inj);
+                                  return (
+                                    <td key={inj.id} className={`font-mono ${wasRunning ? 'font-extrabold text-blue-800' : 'text-slate-400'}`}>
+                                      {dose || '-'}
+                                    </td>
+                                  );
+                                })}
+                                {isLastInjChunk && (
+                                  <td className="text-right text-slate-700 whitespace-normal break-words max-w-[140px]">
+                                    {row.notes || '-'}
+                                  </td>
+                                )}
+                              </tr>
+                            ))}
+                            {(!boosterDailySheet || boosterDailySheet.rows.length === 0) && (
+                              <tr>
+                                <td
+                                  colSpan={6 + injChunk.length + (isLastInjChunk ? 1 : 0)}
+                                  className="py-4 text-center text-slate-500"
+                                >
+                                  لا توجد قراءات مسجلة لهذا التاريخ
+                                </td>
+                              </tr>
+                            )}
+                          </tbody>
+                        </table>
+                      </div>
+                    );
+                  })}
+                </>
+              );
+            })()}
           </div>
 
           {/* Printable Booster/Chlorine Day Events & Signatures */}
@@ -2111,7 +2415,7 @@ export function BoosterChlorinePumpsTab({ operator, stationName, setErrorMessage
               })}
               {filteredBoosterEvents.length === 0 && (
                 <tr>
-                  <td colSpan={8} className="py-6 text-center text-slate-500 italic">
+                  <td colSpan={canDeleteLogs ? 8 : 7} className="py-6 text-center text-slate-500 italic">
                     لا توجد أحداث مطابقة للبحث أو الفلترة.
                   </td>
                 </tr>
