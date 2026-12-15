@@ -32,7 +32,7 @@ import {
 import { db } from '../firebase';
 import { Pump, PumpEvent, DailySheet, DailySheetRow, ChlorineInjector, ChlorineCylinder, UserPermissions } from '../types';
 import { EditableCell } from './EditableCell';
-import { PrintReportHeader, PrintReportSignatures, triggerInstitutionalPrint } from './PrintReportChrome';
+import { PrintReportLayout, PrintReportSignatures, triggerInstitutionalPrint } from './PrintReportChrome';
 
 const DEFAULT_HOURS = [
   "8:00 ص", "9:00 ص", "10:00 ص", "11:00 ص", "12:00 م", "1:00 م", "2:00 م", "3:00 م",
@@ -1698,320 +1698,322 @@ export function BoosterChlorinePumpsTab({ operator, stationName, setErrorMessage
           </div>
         </div>
 
-        {/* Printable Institutional Header & Chlorine/Booster Inventory */}
-        <div className="hidden print:block mb-4">
-          <PrintReportHeader
-            docCode="WOLS-CHL-01"
-            title="التقرير المؤسسي لتشغيل طلمبات البوستر ومنظومة الكلور والسلامة"
-            subtitle="حالة طلمبات البوستر وأجهزة الحقن وجرد وسلامة اسطوانات وبراميل الكلور"
-            stationName={stationName}
-            reportDate={selectedBoosterDate}
-            preparedBy={operator}
-            logoUrl={logoUrl}
-          />
-          {(() => {
-            const totalGasKg = chlorineCylinders.reduce((s, c) => s + (c.currentGasWeightKg || 0), 0);
-            const cylStatusLabel = (s: ChlorineCylinder['status']) =>
-              s === 'in_service' ? 'في الخدمة' : s === 'full' ? 'ممتلئة' : s === 'standby' ? 'احتياطي' : s === 'empty' ? 'فارغة' : 'صيانة';
-            return (
-              <div className="space-y-3 mb-4">
-                <div className="border border-slate-800 divide-x divide-x-reverse divide-slate-800 grid grid-cols-4 print-grid-cols-4 text-center tabular-nums bg-white">
-                  <div className="p-2">
-                    <span className="text-[10px] text-slate-700 font-bold block">طلمبات البوستر</span>
-                    <span className="text-sm font-black text-slate-900">
-                      {boosterPumps.filter(p => p.status === 'running').length} / {boosterPumps.length} عاملة
-                    </span>
+        <PrintReportLayout
+          docCode="WOLS-CHL-01"
+          title="التقرير المؤسسي لتشغيل طلمبات البوستر ومنظومة الكلور والسلامة"
+          subtitle="حالة طلمبات البوستر وأجهزة الحقن وجرد وسلامة اسطوانات وبراميل الكلور"
+          stationName={stationName}
+          reportDate={selectedBoosterDate}
+          preparedBy={operator}
+          logoUrl={logoUrl}
+        >
+          {/* Printable Chlorine & Booster Inventory */}
+          <div className="hidden print:block mb-3">
+            {(() => {
+              const totalGasKg = chlorineCylinders.reduce((s, c) => s + (c.currentGasWeightKg || 0), 0);
+              const cylStatusLabel = (s: ChlorineCylinder['status']) =>
+                s === 'in_service' ? 'في الخدمة' : s === 'full' ? 'ممتلئة' : s === 'standby' ? 'احتياطي' : s === 'empty' ? 'فارغة' : 'صيانة';
+              return (
+                <div className="space-y-3 mb-3">
+                  <div className="border border-sky-900 border-t-2 border-t-amber-700 divide-x divide-x-reverse divide-slate-300 grid grid-cols-4 print-grid-cols-4 text-center tabular-nums bg-white">
+                    <div className="p-2">
+                      <span className="text-[10px] text-sky-900 font-extrabold block">طلمبات البوستر</span>
+                      <span className="text-sm font-black text-emerald-700">
+                        {boosterPumps.filter(p => p.status === 'running').length} / {boosterPumps.length} عاملة
+                      </span>
+                    </div>
+                    <div className="p-2">
+                      <span className="text-[10px] text-sky-900 font-extrabold block">أجهزة حقن الكلور</span>
+                      <span className="text-sm font-black text-blue-800">
+                        {boosterInjectors.filter(i => i.status === 'running').length} / {boosterInjectors.length} تعمل
+                      </span>
+                    </div>
+                    <div className="p-2">
+                      <span className="text-[10px] text-sky-900 font-extrabold block">اسطوانات وبراميل الكلور</span>
+                      <span className="text-sm font-black text-amber-700">
+                        {chlorineCylinders.filter(c => c.status === 'in_service').length} بالخدمة / {chlorineCylinders.length} إجمالي
+                      </span>
+                    </div>
+                    <div className="p-2">
+                      <span className="text-[10px] text-sky-900 font-extrabold block">إجمالي رصيد غاز الكلور</span>
+                      <span className="text-sm font-black text-purple-700">{totalGasKg.toLocaleString()} كجم</span>
+                    </div>
                   </div>
-                  <div className="p-2">
-                    <span className="text-[10px] text-slate-700 font-bold block">أجهزة حقن الكلور</span>
-                    <span className="text-sm font-black text-slate-900">
-                      {boosterInjectors.filter(i => i.status === 'running').length} / {boosterInjectors.length} تعمل
-                    </span>
-                  </div>
-                  <div className="p-2">
-                    <span className="text-[10px] text-slate-700 font-bold block">اسطوانات وبراميل الكلور</span>
-                    <span className="text-sm font-black text-slate-900">
-                      {chlorineCylinders.filter(c => c.status === 'in_service').length} بالخدمة / {chlorineCylinders.length} إجمالي
-                    </span>
-                  </div>
-                  <div className="p-2">
-                    <span className="text-[10px] text-slate-700 font-bold block">إجمالي رصيد غاز الكلور</span>
-                    <span className="text-sm font-black text-slate-900">{totalGasKg.toLocaleString()} كجم</span>
-                  </div>
-                </div>
 
-                {/* Booster Pumps & Injectors Tables */}
-                <div className="grid grid-cols-2 print-grid-cols-2 gap-3 text-right">
-                  <div>
-                    <h4 className="text-[11px] font-black text-slate-900 border-b-2 border-slate-900 pb-1 mb-1.5">أولاً: بيان طلمبات بوستر الكلور</h4>
-                    <table className="w-full text-[10px] text-center border-collapse border border-slate-700 bg-white">
+                  {/* Booster Pumps & Injectors Tables */}
+                  <div className="grid grid-cols-2 print-grid-cols-2 gap-3 text-right">
+                    <div>
+                      <h4 className="text-[11px] font-black text-amber-900 border-b-2 border-amber-700 pb-1 mb-1.5">أولاً: بيان طلمبات بوستر الكلور</h4>
+                      <table className="w-full text-[10px] text-center border-collapse border border-sky-900 bg-white">
+                        <thead className="font-black">
+                          <tr>
+                            <th className="p-1.5 border border-slate-300 text-right">الطلمبة</th>
+                            <th className="p-1.5 border border-slate-300">الحالة</th>
+                            <th className="p-1.5 border border-slate-300">تصرف/ضغط/أمبير</th>
+                            <th className="p-1.5 border border-slate-300">العداد (س)</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {boosterPumps.map(p => (
+                            <tr key={p.id}>
+                              <td className="p-1 border border-slate-300 text-right font-bold text-slate-900">{p.name}</td>
+                              <td className={`p-1 border border-slate-300 font-extrabold ${p.status === 'running' ? 'text-emerald-700' : 'text-slate-400'}`}>{p.status === 'running' ? 'تعمل' : 'متوقفة'}</td>
+                              <td className="p-1 border border-slate-300 font-mono text-sky-800">{p.discharge ?? '—'} / {p.pressure ?? '—'} / {p.amperage ?? '—'}</td>
+                              <td className="p-1 border border-slate-300 font-mono font-bold text-slate-800">{(getBoosterPumpLiveSeconds(p) / 3600).toFixed(1)}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                    <div>
+                      <h4 className="text-[11px] font-black text-blue-900 border-b-2 border-blue-700 pb-1 mb-1.5">ثانياً: بيان أجهزة حقن الكلور</h4>
+                      <table className="w-full text-[10px] text-center border-collapse border border-sky-900 bg-white">
+                        <thead className="font-black">
+                          <tr>
+                            <th className="p-1.5 border border-slate-300 text-right">الجهاز</th>
+                            <th className="p-1.5 border border-slate-300">الحالة</th>
+                            <th className="p-1.5 border border-slate-300">الجرعة (كجم/س)</th>
+                            <th className="p-1.5 border border-slate-300">العداد (س)</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {boosterInjectors.map(inj => (
+                            <tr key={inj.id}>
+                              <td className="p-1 border border-slate-300 text-right font-bold text-slate-900">{inj.name}</td>
+                              <td className={`p-1 border border-slate-300 font-extrabold ${inj.status === 'running' ? 'text-emerald-700' : 'text-slate-400'}`}>{inj.status === 'running' ? 'يعمل' : 'متوقف'}</td>
+                              <td className="p-1 border border-slate-300 font-mono font-bold text-blue-800">{inj.dose ?? '—'}</td>
+                              <td className="p-1 border border-slate-300 font-mono font-bold text-slate-800">{(getBoosterInjectorLiveSeconds(inj) / 3600).toFixed(1)}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+
+                  {/* Chlorine Cylinders Safety & Inventory Table */}
+                  <div className="text-right">
+                    <h4 className="text-[11px] font-black text-amber-900 border-b-2 border-amber-700 pb-1 mb-1.5">ثالثاً: جرد وسلامة اسطوانات وبراميل الكلور</h4>
+                    <table className="w-full text-[10px] text-center border-collapse border border-sky-900 bg-white">
                       <thead className="font-black">
                         <tr>
-                          <th className="p-1.5 border border-slate-700 text-right">الطلمبة</th>
-                          <th className="p-1.5 border border-slate-700">الحالة</th>
-                          <th className="p-1.5 border border-slate-700">تصرف/ضغط/أمبير</th>
-                          <th className="p-1.5 border border-slate-700">العداد (س)</th>
+                          <th className="p-1.5 border border-slate-300 text-right">الكود / الاسم</th>
+                          <th className="p-1.5 border border-slate-300">الموضع</th>
+                          <th className="p-1.5 border border-slate-300">السعة (كجم)</th>
+                          <th className="p-1.5 border border-slate-300">الغاز المتبقي (كجم)</th>
+                          <th className="p-1.5 border border-slate-300">النسبة</th>
+                          <th className="p-1.5 border border-slate-300">الحالة التشغيلية</th>
+                          <th className="p-1.5 border border-slate-300">فحص التسريب</th>
                         </tr>
                       </thead>
                       <tbody>
-                        {boosterPumps.map(p => (
-                          <tr key={p.id}>
-                            <td className="p-1 border border-slate-600 text-right font-bold">{p.name}</td>
-                            <td className="p-1 border border-slate-600">{p.status === 'running' ? 'تعمل' : 'متوقفة'}</td>
-                            <td className="p-1 border border-slate-600 font-mono">{p.discharge ?? '—'} / {p.pressure ?? '—'} / {p.amperage ?? '—'}</td>
-                            <td className="p-1 border border-slate-600 font-mono">{(getBoosterPumpLiveSeconds(p) / 3600).toFixed(1)}</td>
-                          </tr>
-                        ))}
+                        {chlorineCylinders.map(c => {
+                          const cap = c.capacityKg || 1000;
+                          const gas = c.currentGasWeightKg || 0;
+                          const pct = Math.min(100, Math.max(0, (gas / cap) * 100));
+                          const stColor = c.status === 'in_service' ? 'text-emerald-700' : c.status === 'full' ? 'text-sky-700' : c.status === 'maintenance' ? 'text-amber-700' : 'text-slate-600';
+                          return (
+                            <tr key={c.id}>
+                              <td className="p-1 border border-slate-300 text-right font-bold text-slate-900">{c.code}</td>
+                              <td className="p-1 border border-slate-300 text-slate-700">{c.position || '—'}</td>
+                              <td className="p-1 border border-slate-300 font-mono text-slate-700">{cap}</td>
+                              <td className="p-1 border border-slate-300 font-mono font-bold text-sky-900">{gas}</td>
+                              <td className={`p-1 border border-slate-300 font-mono font-bold ${pct < 20 ? 'text-rose-700' : 'text-emerald-700'}`}>{pct.toFixed(0)}%</td>
+                              <td className={`p-1 border border-slate-300 font-extrabold ${stColor}`}>{cylStatusLabel(c.status)}</td>
+                              <td className={`p-1 border border-slate-300 font-extrabold ${c.leakCheckStatus === 'leak' ? 'text-rose-700' : 'text-emerald-700'}`}>{c.leakCheckStatus === 'leak' ? 'تحذير: يوجد تسريب' : 'سليمة'}</td>
+                            </tr>
+                          );
+                        })}
                       </tbody>
                     </table>
                   </div>
-                  <div>
-                    <h4 className="text-[11px] font-black text-slate-900 border-b-2 border-slate-900 pb-1 mb-1.5">ثانياً: بيان أجهزة حقن الكلور</h4>
-                    <table className="w-full text-[10px] text-center border-collapse border border-slate-700 bg-white">
-                      <thead className="font-black">
-                        <tr>
-                          <th className="p-1.5 border border-slate-700 text-right">الجهاز</th>
-                          <th className="p-1.5 border border-slate-700">الحالة</th>
-                          <th className="p-1.5 border border-slate-700">الجرعة (كجم/س)</th>
-                          <th className="p-1.5 border border-slate-700">العداد (س)</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {boosterInjectors.map(inj => (
-                          <tr key={inj.id}>
-                            <td className="p-1 border border-slate-600 text-right font-bold">{inj.name}</td>
-                            <td className="p-1 border border-slate-600">{inj.status === 'running' ? 'يعمل' : 'متوقف'}</td>
-                            <td className="p-1 border border-slate-600 font-mono">{inj.dose ?? '—'}</td>
-                            <td className="p-1 border border-slate-600 font-mono">{(getBoosterInjectorLiveSeconds(inj) / 3600).toFixed(1)}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
+
+                  <h4 className="text-[11px] font-black text-amber-900 border-b-2 border-amber-700 pb-1 pt-1 text-right">
+                    رابعاً: سجل القراءات والجرعات الساعي للبوستر وأجهزة الحقن (٢٤ ساعة)
+                  </h4>
                 </div>
+              );
+            })()}
+          </div>
 
-                {/* Chlorine Cylinders Safety & Inventory Table */}
-                <div className="text-right">
-                  <h4 className="text-[11px] font-black text-slate-900 border-b-2 border-slate-900 pb-1 mb-1.5">ثالثاً: جرد وسلامة اسطوانات وبراميل الكلور</h4>
-                  <table className="w-full text-[10px] text-center border-collapse border border-slate-700 bg-white">
-                    <thead className="font-black">
-                      <tr>
-                        <th className="p-1.5 border border-slate-700 text-right">الكود / الاسم</th>
-                        <th className="p-1.5 border border-slate-700">الموضع</th>
-                        <th className="p-1.5 border border-slate-700">السعة (كجم)</th>
-                        <th className="p-1.5 border border-slate-700">الغاز المتبقي (كجم)</th>
-                        <th className="p-1.5 border border-slate-700">النسبة</th>
-                        <th className="p-1.5 border border-slate-700">الحالة التشغيلية</th>
-                        <th className="p-1.5 border border-slate-700">فحص التسريب</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {chlorineCylinders.map(c => {
-                        const cap = c.capacityKg || 1000;
-                        const gas = c.currentGasWeightKg || 0;
-                        const pct = Math.min(100, Math.max(0, (gas / cap) * 100));
-                        return (
-                          <tr key={c.id}>
-                            <td className="p-1 border border-slate-600 text-right font-bold">{c.code}</td>
-                            <td className="p-1 border border-slate-600">{c.position || '—'}</td>
-                            <td className="p-1 border border-slate-600 font-mono">{cap}</td>
-                            <td className="p-1 border border-slate-600 font-mono font-bold">{gas}</td>
-                            <td className="p-1 border border-slate-600 font-mono">{pct.toFixed(0)}%</td>
-                            <td className="p-1 border border-slate-600 font-bold">{cylStatusLabel(c.status)}</td>
-                            <td className="p-1 border border-slate-600 font-bold">{c.leakCheckStatus === 'leak' ? 'تحذير: يوجد تسريب' : 'سليمة'}</td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-
-                <h4 className="text-[11px] font-black text-slate-900 border-b-2 border-slate-900 pb-1 pt-1 text-right">
-                  رابعاً: سجل القراءات والجرعات الساعي للبوستر وأجهزة الحقن (٢٤ ساعة)
-                </h4>
-              </div>
-            );
-          })()}
-        </div>
-
-        <div className="overflow-x-auto rounded-lg border border-slate-200 print:rounded-none print:border-slate-700" dir="rtl">
-          <table className="w-full text-xs text-center border-collapse tabular-nums">
-            <thead className="bg-sky-50 text-slate-900 border-b border-slate-300 font-sans select-none print:bg-transparent print:border-slate-900">
-              <tr className="border-b border-slate-300">
-                <th rowSpan={3} className="p-1.5 border-l border-slate-300 text-center align-middle font-bold text-[11px] min-w-[75px] sticky right-0 bg-sky-50 print:bg-transparent z-20">
-                  الساعة
-                </th>
-                <th rowSpan={3} className="p-1.5 border-l border-slate-300 text-center align-middle font-bold text-[11px] min-w-[100px]">
-                  التصرف الكلي (ل/ث)
-                </th>
-                <th colSpan={4} className="p-1.5 border-l border-slate-300 text-center align-middle font-bold text-[11px]">
-                  اللوحة الكهربية
-                </th>
-                {boosterPumps.map((pump) => (
-                  <th key={pump.id} colSpan={2} className="p-1.5 border-l border-slate-300 text-center align-middle font-bold text-[11px] min-w-[130px]">
-                    <div className="flex items-center gap-1 font-bold justify-center">
-                      <span>{pump.name}</span>
-                    </div>
-                    <div className="flex flex-wrap justify-center items-center gap-x-1 text-[9px] text-sky-900 font-bold mt-0.5">
-                      {pump.discharge !== undefined && pump.discharge !== null && <span>({pump.discharge} ل/ث)</span>}
-                      {pump.pressure !== undefined && pump.pressure !== null && <span>({pump.pressure} بار)</span>}
-                      {pump.amperage !== undefined && pump.amperage !== null && <span>({pump.amperage} أ)</span>}
-                    </div>
+          <div className="overflow-x-auto rounded-lg border border-slate-200 print:rounded-none print:border-0" dir="rtl">
+            <table className="w-full text-xs text-center border-collapse tabular-nums">
+              <thead className="bg-sky-50 text-slate-900 border-b border-slate-300 font-sans select-none print:bg-transparent">
+                <tr className="border-b border-slate-300">
+                  <th rowSpan={3} className="p-1.5 border-l border-slate-300 text-center align-middle font-bold text-[11px] min-w-[75px] sticky right-0 bg-sky-50 print:bg-transparent z-20">
+                    الساعة
                   </th>
-                ))}
-                {boosterInjectors.map((inj) => (
-                  <th key={inj.id} colSpan={1} className="p-1.5 border-l border-slate-300 text-center align-middle font-bold text-[11px] min-w-[110px] bg-blue-50 text-blue-900 print:bg-transparent print:text-slate-900">
-                    <div className="flex items-center gap-1 font-bold justify-center">
-                      <span>{inj.name}</span>
-                    </div>
-                    <div className="text-[9px] text-blue-700 print:text-slate-800 font-bold mt-0.5">
-                      {inj.dose !== undefined && inj.dose !== null && <span>(المقرر: {inj.dose} كجم/س)</span>}
-                    </div>
+                  <th rowSpan={3} className="p-1.5 border-l border-slate-300 text-center align-middle font-bold text-[11px] min-w-[100px]">
+                    التصرف الكلي (ل/ث)
                   </th>
-                ))}
-                {boosterPumps.length === 0 && (
-                  <th colSpan={2} className="p-1.5 border-l border-slate-300 text-center align-middle font-bold text-[11px] min-w-[130px] italic text-red-700">
-                    لا توجد طلمبات بوستر مضافة بعد
+                  <th colSpan={4} className="p-1.5 border-l border-slate-300 text-center align-middle font-bold text-[11px]">
+                    اللوحة الكهربية
                   </th>
-                )}
-                <th rowSpan={3} className="p-1.5 text-center align-middle font-bold text-[11px] min-w-[180px]">
-                  ملاحظات التشغيل الفنية
-                </th>
-              </tr>
-              <tr className="border-b border-slate-300">
-                <th rowSpan={2} className="p-1 border-l border-slate-300 text-center align-middle font-bold text-[10px] min-w-[60px]">فولت (V)</th>
-                <th colSpan={3} className="p-1 border-l border-slate-300 text-center align-middle font-bold text-[10px]">الأمبير</th>
-                {boosterPumps.map((pump) => (
-                  <Fragment key={pump.id}>
-                    <th rowSpan={2} className="p-1 border-l border-slate-300 text-center align-middle font-bold text-[10px] min-w-[65px]">تصرف (ل/ث)</th>
-                    <th rowSpan={2} className="p-1 border-l border-slate-300 text-center align-middle font-bold text-[10px] min-w-[65px]">أمبير (A)</th>
-                  </Fragment>
-                ))}
-                {boosterInjectors.map((inj) => (
-                  <th key={inj.id} rowSpan={2} className="p-1 border-l border-slate-300 text-center align-middle font-bold text-[10px] min-w-[90px] bg-blue-50 text-blue-900 print:bg-transparent print:text-slate-900">جرعة (كجم/س)</th>
-                ))}
-                {boosterPumps.length === 0 && (
-                  <>
-                    <th rowSpan={2} className="p-1 border-l border-slate-300 text-center align-middle font-bold text-[10px] min-w-[65px] opacity-50">-</th>
-                    <th rowSpan={2} className="p-1 border-l border-slate-300 text-center align-middle font-bold text-[10px] min-w-[65px] opacity-50">-</th>
-                  </>
-                )}
-              </tr>
-              <tr className="border-b border-slate-300">
-                <th className="p-1 border-l border-slate-300 text-center align-middle font-bold text-[9px] min-w-[45px]">وجه (1)</th>
-                <th className="p-1 border-l border-slate-300 text-center align-middle font-bold text-[9px] min-w-[45px]">وجه (2)</th>
-                <th className="p-1 border-l border-slate-300 text-center align-middle font-bold text-[9px] min-w-[45px]">وجه (3)</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-200">
-              {boosterDailySheet?.rows.map((row, rowIndex) => (
-                <tr key={rowIndex} className="hover:bg-slate-50 transition-colors h-8">
-                  <td className="p-1 border-l border-slate-200 text-center font-bold text-sky-800 bg-slate-50 print:bg-transparent print:text-slate-900 text-[11px] select-none sticky right-0 z-10">
-                    {row.hourLabel}
-                  </td>
-                  <td className="p-0 border-l border-slate-200 h-8 text-center bg-sky-50/40 print:bg-transparent print:text-slate-900 text-sky-800 font-bold text-[11px]">
-                    <div className="w-full h-full flex items-center justify-center">
-                      {getBoosterRowTotalFlow(row)}
-                    </div>
-                  </td>
-                  <td className="p-0 border-l border-slate-200 h-8">
-                    <EditableCell readOnly={!canEditSheets} value={row.voltage} onChange={(val) => handleBoosterCellChange(rowIndex, 'voltage', val)} placeholder="-" />
-                  </td>
-                  <td className="p-0 border-l border-slate-200 h-8 text-center bg-amber-50/40 print:bg-transparent print:text-slate-900 text-amber-800 font-bold text-[11px]">
-                    <div className="w-full h-full flex items-center justify-center">{getBoosterRowTotalAmps(row)}</div>
-                  </td>
-                  <td className="p-0 border-l border-slate-200 h-8 text-center bg-amber-50/40 print:bg-transparent print:text-slate-900 text-amber-800 font-bold text-[11px]">
-                    <div className="w-full h-full flex items-center justify-center">{getBoosterRowTotalAmps(row)}</div>
-                  </td>
-                  <td className="p-0 border-l border-slate-200 h-8 text-center bg-amber-50/40 print:bg-transparent print:text-slate-900 text-amber-800 font-bold text-[11px]">
-                    <div className="w-full h-full flex items-center justify-center">{getBoosterRowTotalAmps(row)}</div>
-                  </td>
-                  {boosterPumps.map((pump) => {
-                    const { flow, amps, activeMins, wasRunning } = getBoosterPumpDisplayValues(row, pump);
-                    const cellBg = wasRunning ? 'bg-sky-50/70 border-b-2 border-b-sky-400 print:bg-transparent print:border-b print:border-slate-700' : '';
-                    const cellTitle = wasRunning
-                      ? `الطلمبة مسجل تشغيلها لمدة ${activeMins} دقيقة خلال هذه الساعة`
-                      : `الطلمبة كانت متوقفة خلال هذه الساعة`;
-                    return (
-                      <Fragment key={pump.id}>
-                        <td className={`p-0 border-l border-slate-200 h-8 relative ${cellBg}`} title={cellTitle}>
-                          <EditableCell readOnly={!canEditSheets} value={flow} onChange={(val) => handleBoosterPumpCellChange(rowIndex, pump.id, 'flow', val)} placeholder="-" />
-                          {wasRunning && <span className="print:hidden print-dot-hide absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-sky-600" title={`تشغيل: ${activeMins} دقيقة`} />}
-                        </td>
-                        <td className={`p-0 border-l border-slate-200 h-8 relative ${cellBg}`} title={cellTitle}>
-                          <EditableCell readOnly={!canEditSheets} value={amps} onChange={(val) => handleBoosterPumpCellChange(rowIndex, pump.id, 'amps', val)} placeholder="-" />
-                        </td>
-                      </Fragment>
-                    );
-                  })}
-                  {boosterInjectors.map((inj) => {
-                    const { dose, activeMins, wasRunning } = getBoosterInjectorDisplayValues(row, inj);
-                    const cellBg = wasRunning ? 'bg-blue-50/70 border-b-2 border-b-blue-500 print:bg-transparent print:border-b print:border-slate-700' : '';
-                    const cellTitle = wasRunning
-                      ? `جهاز الحقن مسجل تشغيله لمدة ${activeMins} دقيقة خلال هذه الساعة`
-                      : `جهاز الحقن كان متوقفاً خلال هذه الساعة`;
-                    return (
-                      <td key={inj.id} className={`p-0 border-l border-slate-200 h-8 relative ${cellBg}`} title={cellTitle}>
-                        <EditableCell readOnly={!canEditSheets} value={dose} onChange={(val) => handleBoosterInjectorCellChange(rowIndex, inj.id, val)} placeholder="-" />
-                        {wasRunning && <span className="print:hidden print-dot-hide absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-blue-600" title={`تشغيل: ${activeMins} دقيقة`} />}
-                      </td>
-                    );
-                  })}
-                  <td className="p-0 h-8">
-                    <EditableCell readOnly={!canEditSheets} value={row.notes} onChange={(val) => handleBoosterCellChange(rowIndex, 'notes', val)} placeholder="ملاحظات..." />
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-
-        {/* Printable Booster/Chlorine Day Events & Signatures */}
-        <div className="hidden print:block mt-4 text-right">
-          <h3 className="text-xs font-black text-slate-900 border-b-2 border-slate-900 pb-1 mb-2">
-            خامساً: سجل أحداث البوستر ومنظومة الكلور بتاريخ {selectedBoosterDate}
-          </h3>
-          {(() => {
-            const dayEvs = boosterEvents.filter(e => {
-              const d = new Date(e.timestamp);
-              const str = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-              return str === selectedBoosterDate;
-            });
-            return (
-              <table className="w-full text-[10px] text-center border-collapse border border-slate-700 bg-white">
-                <thead className="font-black">
-                  <tr>
-                    <th className="p-1.5 border border-slate-700 text-right">المعدة / الجهاز</th>
-                    <th className="p-1.5 border border-slate-700">الحدث</th>
-                    <th className="p-1.5 border border-slate-700">التشغيل</th>
-                    <th className="p-1.5 border border-slate-700">الإيقاف</th>
-                    <th className="p-1.5 border border-slate-700">المدة</th>
-                    <th className="p-1.5 border border-slate-700 text-right">ملاحظات</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {dayEvs.slice(0, 30).map(ev => {
-                    const d = getBoosterEventDetails(ev);
-                    return (
-                      <tr key={ev.id}>
-                        <td className="p-1 border border-slate-600 text-right font-bold">{ev.pumpName}</td>
-                        <td className="p-1 border border-slate-600">{ev.type === 'start' ? 'تشغيل' : ev.type === 'stop' ? 'إيقاف' : ev.type === 'add' ? 'إضافة' : 'إزالة'}</td>
-                        <td className="p-1 border border-slate-600 font-mono">{d.startTime}</td>
-                        <td className="p-1 border border-slate-600 font-mono">{d.stopTime}</td>
-                        <td className="p-1 border border-slate-600 font-mono">{d.duration}</td>
-                        <td className="p-1 border border-slate-600 text-right">{ev.note || '—'}</td>
-                      </tr>
-                    );
-                  })}
-                  {dayEvs.length === 0 && (
-                    <tr><td colSpan={6} className="p-2 text-slate-600">لا توجد أحداث تشغيل مسجلة في هذا التاريخ</td></tr>
+                  {boosterPumps.map((pump) => (
+                    <th key={pump.id} colSpan={2} className="p-1.5 border-l border-slate-300 text-center align-middle font-bold text-[11px] min-w-[130px]">
+                      <div className="flex items-center gap-1 font-bold justify-center text-sky-900">
+                        <span>{pump.name}</span>
+                      </div>
+                      <div className="flex flex-wrap justify-center items-center gap-x-1 text-[9px] text-sky-700 font-bold mt-0.5">
+                        {pump.discharge !== undefined && pump.discharge !== null && <span>({pump.discharge} ل/ث)</span>}
+                        {pump.pressure !== undefined && pump.pressure !== null && <span>({pump.pressure} بار)</span>}
+                        {pump.amperage !== undefined && pump.amperage !== null && <span>({pump.amperage} أ)</span>}
+                      </div>
+                    </th>
+                  ))}
+                  {boosterInjectors.map((inj) => (
+                    <th key={inj.id} colSpan={1} className="p-1.5 border-l border-slate-300 text-center align-middle font-bold text-[11px] min-w-[110px] bg-blue-50 text-blue-900 print:bg-transparent">
+                      <div className="flex items-center gap-1 font-bold justify-center text-blue-900">
+                        <span>{inj.name}</span>
+                      </div>
+                      <div className="text-[9px] text-blue-700 font-bold mt-0.5">
+                        {inj.dose !== undefined && inj.dose !== null && <span>(المقرر: {inj.dose} كجم/س)</span>}
+                      </div>
+                    </th>
+                  ))}
+                  {boosterPumps.length === 0 && (
+                    <th colSpan={2} className="p-1.5 border-l border-slate-300 text-center align-middle font-bold text-[11px] min-w-[130px] italic text-red-700">
+                      لا توجد طلمبات بوستر مضافة بعد
+                    </th>
                   )}
-                </tbody>
-              </table>
-            );
-          })()}
-          <PrintReportSignatures preparedBy={operator} />
-        </div>
+                  <th rowSpan={3} className="p-1.5 text-center align-middle font-bold text-[11px] min-w-[180px]">
+                    ملاحظات التشغيل الفنية
+                  </th>
+                </tr>
+                <tr className="border-b border-slate-300">
+                  <th rowSpan={2} className="p-1 border-l border-slate-300 text-center align-middle font-bold text-[10px] min-w-[60px]">فولت (V)</th>
+                  <th colSpan={3} className="p-1 border-l border-slate-300 text-center align-middle font-bold text-[10px]">الأمبير</th>
+                  {boosterPumps.map((pump) => (
+                    <Fragment key={pump.id}>
+                      <th rowSpan={2} className="p-1 border-l border-slate-300 text-center align-middle font-bold text-[10px] min-w-[65px]">تصرف (ل/ث)</th>
+                      <th rowSpan={2} className="p-1 border-l border-slate-300 text-center align-middle font-bold text-[10px] min-w-[65px]">أمبير (A)</th>
+                    </Fragment>
+                  ))}
+                  {boosterInjectors.map((inj) => (
+                    <th key={inj.id} rowSpan={2} className="p-1 border-l border-slate-300 text-center align-middle font-bold text-[10px] min-w-[90px] bg-blue-50 text-blue-900 print:bg-transparent">جرعة (كجم/س)</th>
+                  ))}
+                  {boosterPumps.length === 0 && (
+                    <>
+                      <th rowSpan={2} className="p-1 border-l border-slate-300 text-center align-middle font-bold text-[10px] min-w-[65px] opacity-50">-</th>
+                      <th rowSpan={2} className="p-1 border-l border-slate-300 text-center align-middle font-bold text-[10px] min-w-[65px] opacity-50">-</th>
+                    </>
+                  )}
+                </tr>
+                <tr className="border-b border-slate-300">
+                  <th className="p-1 border-l border-slate-300 text-center align-middle font-bold text-[9px] min-w-[45px]">وجه (1)</th>
+                  <th className="p-1 border-l border-slate-300 text-center align-middle font-bold text-[9px] min-w-[45px]">وجه (2)</th>
+                  <th className="p-1 border-l border-slate-300 text-center align-middle font-bold text-[9px] min-w-[45px]">وجه (3)</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-200">
+                {boosterDailySheet?.rows.map((row, rowIndex) => (
+                  <tr key={rowIndex} className="hover:bg-slate-50 transition-colors h-8">
+                    <td className="p-1 border-l border-slate-200 text-center font-bold text-sky-800 bg-slate-50 print:bg-transparent text-[11px] select-none sticky right-0 z-10">
+                      {row.hourLabel}
+                    </td>
+                    <td className="p-0 border-l border-slate-200 h-8 text-center bg-sky-50/40 print:bg-transparent text-sky-800 font-bold text-[11px]">
+                      <div className="w-full h-full flex items-center justify-center">
+                        {getBoosterRowTotalFlow(row)}
+                      </div>
+                    </td>
+                    <td className="p-0 border-l border-slate-200 h-8 print:text-slate-700">
+                      <EditableCell readOnly={!canEditSheets} value={row.voltage} onChange={(val) => handleBoosterCellChange(rowIndex, 'voltage', val)} placeholder="-" />
+                    </td>
+                    <td className="p-0 border-l border-slate-200 h-8 text-center bg-amber-50/40 print:bg-transparent text-amber-700 font-bold text-[11px]">
+                      <div className="w-full h-full flex items-center justify-center">{getBoosterRowTotalAmps(row)}</div>
+                    </td>
+                    <td className="p-0 border-l border-slate-200 h-8 text-center bg-amber-50/40 print:bg-transparent text-amber-700 font-bold text-[11px]">
+                      <div className="w-full h-full flex items-center justify-center">{getBoosterRowTotalAmps(row)}</div>
+                    </td>
+                    <td className="p-0 border-l border-slate-200 h-8 text-center bg-amber-50/40 print:bg-transparent text-amber-700 font-bold text-[11px]">
+                      <div className="w-full h-full flex items-center justify-center">{getBoosterRowTotalAmps(row)}</div>
+                    </td>
+                    {boosterPumps.map((pump) => {
+                      const { flow, amps, activeMins, wasRunning } = getBoosterPumpDisplayValues(row, pump);
+                      const cellBg = wasRunning ? 'bg-sky-50/70 border-b-2 border-b-sky-400 print:bg-transparent print:border-b-0' : '';
+                      const cellTitle = wasRunning
+                        ? `الطلمبة مسجل تشغيلها لمدة ${activeMins} دقيقة خلال هذه الساعة`
+                        : `الطلمبة كانت متوقفة خلال هذه الساعة`;
+                      return (
+                        <Fragment key={pump.id}>
+                          <td className={`p-0 border-l border-slate-200 h-8 relative ${cellBg} ${wasRunning ? 'print:text-sky-800 font-bold' : 'print:text-slate-400'}`} title={cellTitle}>
+                            <EditableCell readOnly={!canEditSheets} value={flow} onChange={(val) => handleBoosterPumpCellChange(rowIndex, pump.id, 'flow', val)} placeholder="-" />
+                            {wasRunning && <span className="print:hidden print-dot-hide absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-sky-600" title={`تشغيل: ${activeMins} دقيقة`} />}
+                          </td>
+                          <td className={`p-0 border-l border-slate-200 h-8 relative ${cellBg} ${wasRunning ? 'print:text-amber-700 font-bold' : 'print:text-slate-400'}`} title={cellTitle}>
+                            <EditableCell readOnly={!canEditSheets} value={amps} onChange={(val) => handleBoosterPumpCellChange(rowIndex, pump.id, 'amps', val)} placeholder="-" />
+                          </td>
+                        </Fragment>
+                      );
+                    })}
+                    {boosterInjectors.map((inj) => {
+                      const { dose, activeMins, wasRunning } = getBoosterInjectorDisplayValues(row, inj);
+                      const cellBg = wasRunning ? 'bg-blue-50/70 border-b-2 border-b-blue-500 print:bg-transparent print:border-b-0' : '';
+                      const cellTitle = wasRunning
+                        ? `جهاز الحقن مسجل تشغيله لمدة ${activeMins} دقيقة خلال هذه الساعة`
+                        : `جهاز الحقن كان متوقفاً خلال هذه الساعة`;
+                      return (
+                        <td key={inj.id} className={`p-0 border-l border-slate-200 h-8 relative ${cellBg} ${wasRunning ? 'print:text-blue-800 font-bold' : 'print:text-slate-400'}`} title={cellTitle}>
+                          <EditableCell readOnly={!canEditSheets} value={dose} onChange={(val) => handleBoosterInjectorCellChange(rowIndex, inj.id, val)} placeholder="-" />
+                          {wasRunning && <span className="print:hidden print-dot-hide absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-blue-600" title={`تشغيل: ${activeMins} دقيقة`} />}
+                        </td>
+                      );
+                    })}
+                    <td className="p-0 h-8 print:text-slate-700">
+                      <EditableCell readOnly={!canEditSheets} value={row.notes} onChange={(val) => handleBoosterCellChange(rowIndex, 'notes', val)} placeholder="ملاحظات..." />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          {/* Printable Booster/Chlorine Day Events & Signatures */}
+          <div className="hidden print:block mt-4 text-right">
+            <h3 className="text-xs font-black text-amber-900 border-b-2 border-amber-700 pb-1 mb-2">
+              خامساً: سجل أحداث البوستر ومنظومة الكلور بتاريخ {selectedBoosterDate}
+            </h3>
+            {(() => {
+              const dayEvs = boosterEvents.filter(e => {
+                const d = new Date(e.timestamp);
+                const str = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+                return str === selectedBoosterDate;
+              });
+              return (
+                <table className="w-full text-[10px] text-center border-collapse border border-sky-900 bg-white">
+                  <thead className="font-black">
+                    <tr>
+                      <th className="p-1.5 border border-slate-300 text-right">المعدة / الجهاز</th>
+                      <th className="p-1.5 border border-slate-300">الحدث</th>
+                      <th className="p-1.5 border border-slate-300">التشغيل</th>
+                      <th className="p-1.5 border border-slate-300">الإيقاف</th>
+                      <th className="p-1.5 border border-slate-300">المدة</th>
+                      <th className="p-1.5 border border-slate-300 text-right">ملاحظات</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {dayEvs.slice(0, 30).map(ev => {
+                      const d = getBoosterEventDetails(ev);
+                      return (
+                        <tr key={ev.id}>
+                          <td className="p-1 border border-slate-300 text-right font-bold text-slate-900">{ev.pumpName}</td>
+                          <td className={`p-1 border border-slate-300 font-bold ${ev.type === 'start' || ev.type === 'add' ? 'text-emerald-700' : 'text-rose-700'}`}>{ev.type === 'start' ? 'تشغيل' : ev.type === 'stop' ? 'إيقاف' : ev.type === 'add' ? 'إضافة' : 'إزالة'}</td>
+                          <td className="p-1 border border-slate-300 font-mono text-slate-700">{d.startTime}</td>
+                          <td className="p-1 border border-slate-300 font-mono text-slate-700">{d.stopTime}</td>
+                          <td className="p-1 border border-slate-300 font-mono font-bold text-sky-800">{d.duration}</td>
+                          <td className="p-1 border border-slate-300 text-right text-slate-600">{ev.note || '—'}</td>
+                        </tr>
+                      );
+                    })}
+                    {dayEvs.length === 0 && (
+                      <tr><td colSpan={6} className="p-2 text-slate-500">لا توجد أحداث تشغيل مسجلة في هذا التاريخ</td></tr>
+                    )}
+                  </tbody>
+                </table>
+              );
+            })()}
+            <PrintReportSignatures preparedBy={operator} />
+          </div>
+        </PrintReportLayout>
       </section>
 
       {/* Events Log List */}

@@ -37,7 +37,7 @@ export function EditableCell({
   return (
     <div className="w-full h-full relative flex items-center justify-center">
       {/* Print-only static text representation */}
-      <span className="hidden print:block font-bold text-[9px] text-black text-center w-full truncate px-1">
+      <span className="hidden print:block font-bold text-[9px] text-center w-full truncate px-1">
         {localVal || placeholder}
       </span>
       

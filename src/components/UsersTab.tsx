@@ -25,7 +25,7 @@ import { db } from '../firebase';
 import { AppUser, Station, UserPermissions } from '../types';
 import { countEnabledPermissions, resolveUserPermissions } from '../lib/permissions';
 import { hashPasswordSha256 } from '../lib/crypto';
-import { PrintReportHeader, PrintReportSignatures, triggerInstitutionalPrint } from './PrintReportChrome';
+import { PrintReportLayout, PrintReportSignatures, triggerInstitutionalPrint } from './PrintReportChrome';
 
 interface UsersTabProps {
   selectedStationId: string;
@@ -616,7 +616,7 @@ export function UsersTab({
 
       {/* Printable Institutional Users Directory (No Passwords) */}
       <div id="printableUsersReport" className="hidden print:block printable-report-sheet bg-white text-slate-900 p-0" dir="rtl">
-        <PrintReportHeader
+        <PrintReportLayout
           docCode="WOLS-USR-01"
           title="الدليل المؤسسي لحسابات المستخدمين والمناوبين"
           subtitle="بيان الحسابات المعتمدة وتوزيعها على المحطات وملخص صلاحيات التشغيل (سري — بدون كلمات مرور)"
@@ -624,82 +624,82 @@ export function UsersTab({
           preparedBy={currentUser?.name}
           logoUrl={logoUrl}
           classification="وثيقة أمن وحوكمة الحسابات"
-        />
+        >
+          <div className="border border-sky-900 border-t-2 border-t-indigo-700 divide-x divide-x-reverse divide-slate-300 grid grid-cols-4 print-grid-cols-4 text-center tabular-nums mb-4 bg-white">
+            <div className="p-2">
+              <span className="text-[9.5px] text-sky-900 font-extrabold block">إجمالي الحسابات المسجلة</span>
+              <span className="text-sm font-black text-sky-800">{users.length}</span>
+            </div>
+            <div className="p-2">
+              <span className="text-[9.5px] text-sky-900 font-extrabold block">حسابات الإدارة العليا</span>
+              <span className="text-sm font-black text-amber-700">{users.filter(u => u.role === 'admin').length}</span>
+            </div>
+            <div className="p-2">
+              <span className="text-[9.5px] text-sky-900 font-extrabold block">حسابات مسؤولي الورديات</span>
+              <span className="text-sm font-black text-emerald-700">{users.filter(u => u.role !== 'admin').length}</span>
+            </div>
+            <div className="p-2">
+              <span className="text-[9.5px] text-sky-900 font-extrabold block">المحطات المشمولة بالنظام</span>
+              <span className="text-sm font-black text-indigo-700">{stations.length}</span>
+            </div>
+          </div>
 
-        <div className="border border-slate-800 divide-x divide-x-reverse divide-slate-800 grid grid-cols-4 print-grid-cols-4 text-center tabular-nums mb-4 bg-white">
-          <div className="p-2">
-            <span className="text-[9.5px] text-slate-600 font-bold block">إجمالي الحسابات المسجلة</span>
-            <span className="text-sm font-black text-slate-900">{users.length}</span>
+          <div className="mb-4">
+            <h3 className="text-xs font-black text-sky-900 border-b-2 border-sky-700 pb-1 mb-2">
+              أولاً: بيان الحسابات المعتمدة وصلاحياتها ({users.length} حساب)
+            </h3>
+            <table className="w-full text-center border-collapse border border-sky-900 text-[10px] tabular-nums bg-white">
+              <thead>
+                <tr className="font-black text-sky-950 border-b-2 border-sky-600">
+                  <th className="p-1.5 border border-slate-300 w-8">#</th>
+                  <th className="p-1.5 border border-slate-300 text-right">الاسم بالكامل</th>
+                  <th className="p-1.5 border border-slate-300">اسم المستخدم</th>
+                  <th className="p-1.5 border border-slate-300">المستوى الوظيفي</th>
+                  <th className="p-1.5 border border-slate-300">المحطة المختصة</th>
+                  <th className="p-1.5 border border-slate-300">نطاق الشاشات</th>
+                  <th className="p-1.5 border border-slate-300">نطاق العمليات</th>
+                  <th className="p-1.5 border border-slate-300">تاريخ الإنشاء</th>
+                </tr>
+              </thead>
+              <tbody>
+                {users.map((u, idx) => {
+                  const uPerms = resolveUserPermissions(u);
+                  const uCounts = countEnabledPermissions(uPerms);
+                  const uStation =
+                    u.role === 'admin'
+                      ? 'مدير عام المنطقة'
+                      : u.stationName || stations.find(s => s.id === (u.stationId || selectedStationId))?.name || 'المحطة الرئيسية';
+                  return (
+                    <tr key={`print-user-${u.id}`}>
+                      <td className="p-1.5 border border-slate-300 font-mono text-slate-600">{idx + 1}</td>
+                      <td className="p-1.5 border border-slate-300 text-right font-bold text-slate-900">{u.name}</td>
+                      <td className="p-1.5 border border-slate-300 font-mono text-indigo-800 font-bold" dir="ltr">{u.username}</td>
+                      <td className={`p-1.5 border border-slate-300 font-extrabold ${u.role === 'admin' ? 'text-amber-700' : 'text-sky-800'}`}>
+                        {u.role === 'admin' ? 'مدير النظام' : 'مسؤول وردية'}
+                      </td>
+                      <td className="p-1.5 border border-slate-300 font-semibold text-emerald-800">{uStation}</td>
+                      <td className="p-1.5 border border-slate-300 font-mono font-bold text-sky-800">{uCounts.tabsEnabled} / {uCounts.tabsTotal}</td>
+                      <td className="p-1.5 border border-slate-300 font-mono font-bold text-purple-700">{uCounts.actionsEnabled} / {uCounts.actionsTotal}</td>
+                      <td className="p-1.5 border border-slate-300 font-mono text-slate-600">
+                        {u.createdAt ? new Date(u.createdAt).toLocaleDateString('ar-EG') : '—'}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
           </div>
-          <div className="p-2">
-            <span className="text-[9.5px] text-slate-600 font-bold block">حسابات الإدارة العليا</span>
-            <span className="text-sm font-black text-slate-900">{users.filter(u => u.role === 'admin').length}</span>
-          </div>
-          <div className="p-2">
-            <span className="text-[9.5px] text-slate-600 font-bold block">حسابات مسؤولي الورديات</span>
-            <span className="text-sm font-black text-slate-900">{users.filter(u => u.role !== 'admin').length}</span>
-          </div>
-          <div className="p-2">
-            <span className="text-[9.5px] text-slate-600 font-bold block">المحطات المشمولة بالنظام</span>
-            <span className="text-sm font-black text-slate-900">{stations.length}</span>
-          </div>
-        </div>
 
-        <div className="mb-4">
-          <h3 className="text-xs font-black text-slate-900 border-b-2 border-slate-900 pb-1 mb-2">
-            أولاً: بيان الحسابات المعتمدة وصلاحياتها ({users.length} حساب)
-          </h3>
-          <table className="w-full text-center border-collapse border border-slate-700 text-[10px] tabular-nums bg-white">
-            <thead>
-              <tr className="font-black text-slate-900 border-b-2 border-slate-900">
-                <th className="p-1.5 border border-slate-700 w-8">#</th>
-                <th className="p-1.5 border border-slate-700 text-right">الاسم بالكامل</th>
-                <th className="p-1.5 border border-slate-700">اسم المستخدم</th>
-                <th className="p-1.5 border border-slate-700">المستوى الوظيفي</th>
-                <th className="p-1.5 border border-slate-700">المحطة المختصة</th>
-                <th className="p-1.5 border border-slate-700">نطاق الشاشات</th>
-                <th className="p-1.5 border border-slate-700">نطاق العمليات</th>
-                <th className="p-1.5 border border-slate-700">تاريخ الإنشاء</th>
-              </tr>
-            </thead>
-            <tbody>
-              {users.map((u, idx) => {
-                const uPerms = resolveUserPermissions(u);
-                const uCounts = countEnabledPermissions(uPerms);
-                const uStation =
-                  u.role === 'admin'
-                    ? 'مدير عام المنطقة'
-                    : u.stationName || stations.find(s => s.id === (u.stationId || selectedStationId))?.name || 'المحطة الرئيسية';
-                return (
-                  <tr key={`print-user-${u.id}`}>
-                    <td className="p-1.5 border border-slate-600 font-mono">{idx + 1}</td>
-                    <td className="p-1.5 border border-slate-600 text-right font-bold">{u.name}</td>
-                    <td className="p-1.5 border border-slate-600 font-mono" dir="ltr">{u.username}</td>
-                    <td className="p-1.5 border border-slate-600 font-bold">
-                      {u.role === 'admin' ? 'مدير النظام' : 'مسؤول وردية'}
-                    </td>
-                    <td className="p-1.5 border border-slate-600">{uStation}</td>
-                    <td className="p-1.5 border border-slate-600 font-mono">{uCounts.tabsEnabled} / {uCounts.tabsTotal}</td>
-                    <td className="p-1.5 border border-slate-600 font-mono">{uCounts.actionsEnabled} / {uCounts.actionsTotal}</td>
-                    <td className="p-1.5 border border-slate-600 font-mono">
-                      {u.createdAt ? new Date(u.createdAt).toLocaleDateString('ar-EG') : '—'}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-
-        <PrintReportSignatures
-          preparedBy={currentUser?.name}
-          roles={[
-            'معد بيان الحسابات',
-            'مسؤول أمن المعلومات',
-            'مدير إدارة التشغيل',
-            'اعتماد الإدارة العليا',
-          ]}
-        />
+          <PrintReportSignatures
+            preparedBy={currentUser?.name}
+            roles={[
+              'معد بيان الحسابات',
+              'مسؤول أمن المعلومات',
+              'مدير إدارة التشغيل',
+              'اعتماد الإدارة العليا',
+            ]}
+          />
+        </PrintReportLayout>
       </div>
     </div>
   );

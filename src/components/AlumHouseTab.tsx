@@ -35,7 +35,7 @@ import {
   AlumEvent,
   UserPermissions
 } from '../types';
-import { PrintReportHeader, PrintReportSignatures, triggerInstitutionalPrint } from './PrintReportChrome';
+import { PrintReportLayout, PrintReportSignatures, triggerInstitutionalPrint } from './PrintReportChrome';
 
 function uid(): string {
   return Math.random().toString(36).slice(2, 10);
@@ -1122,191 +1122,191 @@ export function AlumHouseTab({ operator, stationName, setErrorMessage, selectedS
 
       {/* Printable Alum House Institutional Report */}
       <div id="printableAlumReport" className="hidden print:block printable-report-sheet bg-white text-slate-900 p-0 text-right" dir="rtl">
-        <PrintReportHeader
+        <PrintReportLayout
           docCode="WOLS-ALM-01"
           title="التقرير المؤسسي لتشغيل وأرصدة عنبر الشبة"
           subtitle="بيان طلمبات الحقن والرفع وأرصدة خزانات الشبة الخام ومحاليل التحضير"
           stationName={stationName}
           preparedBy={operator}
           logoUrl={logoUrl}
-        />
-
-        <div className="border border-slate-800 divide-x divide-x-reverse divide-slate-800 grid grid-cols-4 print-grid-cols-4 text-center tabular-nums mb-4 bg-white">
-          <div className="p-2">
-            <span className="text-[10px] text-slate-700 font-bold block">طلمبات حقن الشبة بالخدمة</span>
-            <span className="text-sm font-black text-slate-900">{activeDosingCount} / {dosingPumps.length}</span>
-          </div>
-          <div className="p-2">
-            <span className="text-[10px] text-slate-700 font-bold block">طلمبات رفع الشبة بالخدمة</span>
-            <span className="text-sm font-black text-slate-900">{activeLiftingCount} / {liftingPumps.length}</span>
-          </div>
-          <div className="p-2">
-            <span className="text-[10px] text-slate-700 font-bold block">إجمالي رصيد الشبة الخام</span>
-            <span className="text-sm font-black text-slate-900">{totalRawVolume.toFixed(1)} م³</span>
-          </div>
-          <div className="p-2">
-            <span className="text-[10px] text-slate-700 font-bold block">محلول الشبة الجاهز</span>
-            <span className="text-sm font-black text-slate-900">{totalSolutionLiters.toLocaleString('ar-EG')} لتر</span>
-          </div>
-        </div>
-
-        <div className="space-y-3 text-[10px]">
-          <div className="grid grid-cols-2 print-grid-cols-2 gap-3">
-            <div>
-              <h3 className="text-xs font-black border-b-2 border-slate-900 pb-1 mb-1.5">أولاً: طلمبات حقن الشبة</h3>
-              <table className="w-full text-center border-collapse border border-slate-700 tabular-nums bg-white">
-                <thead className="font-black">
-                  <tr>
-                    <th className="p-1.5 border border-slate-700 text-right">الطلمبة</th>
-                    <th className="p-1.5 border border-slate-700">الحالة</th>
-                    <th className="p-1.5 border border-slate-700">الحقن (ل/س)</th>
-                    <th className="p-1.5 border border-slate-700">الشوط %</th>
-                    <th className="p-1.5 border border-slate-700">الضغط (بار)</th>
-                    <th className="p-1.5 border border-slate-700">العداد (س)</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {dosingPumps.map(p => {
-                    const sec = (p.totalSeconds || 0) + (p.status === 'running' && p.currentStart ? (Date.now() - p.currentStart) / 1000 : 0);
-                    return (
-                      <tr key={p.id}>
-                        <td className="p-1 border border-slate-600 text-right font-bold">{p.name}</td>
-                        <td className="p-1 border border-slate-600">{p.status === 'running' ? 'تحقن' : 'متوقفة'}</td>
-                        <td className="p-1 border border-slate-600 font-mono">{p.doseLh ?? 0}</td>
-                        <td className="p-1 border border-slate-600 font-mono">{p.strokePercent ?? 0}%</td>
-                        <td className="p-1 border border-slate-600 font-mono">{p.pressureBar ?? 0}</td>
-                        <td className="p-1 border border-slate-600 font-mono">{(sec / 3600).toFixed(1)}</td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
+        >
+          <div className="border border-sky-900 border-t-2 border-t-teal-700 divide-x divide-x-reverse divide-slate-300 grid grid-cols-4 print-grid-cols-4 text-center tabular-nums mb-4 bg-white">
+            <div className="p-2">
+              <span className="text-[10px] text-sky-900 font-extrabold block">طلمبات حقن الشبة بالخدمة</span>
+              <span className="text-sm font-black text-teal-700">{activeDosingCount} / {dosingPumps.length}</span>
             </div>
-
-            <div>
-              <h3 className="text-xs font-black border-b-2 border-slate-900 pb-1 mb-1.5">ثانياً: طلمبات رفع الشبة</h3>
-              <table className="w-full text-center border-collapse border border-slate-700 tabular-nums bg-white">
-                <thead className="font-black">
-                  <tr>
-                    <th className="p-1.5 border border-slate-700 text-right">الطلمبة</th>
-                    <th className="p-1.5 border border-slate-700">الحالة</th>
-                    <th className="p-1.5 border border-slate-700">التصرف (م³/س)</th>
-                    <th className="p-1.5 border border-slate-700">الضغط (بار)</th>
-                    <th className="p-1.5 border border-slate-700">الأمبير</th>
-                    <th className="p-1.5 border border-slate-700">العداد (س)</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {liftingPumps.map(p => {
-                    const sec = (p.totalSeconds || 0) + (p.status === 'running' && p.currentStart ? (Date.now() - p.currentStart) / 1000 : 0);
-                    return (
-                      <tr key={p.id}>
-                        <td className="p-1 border border-slate-600 text-right font-bold">{p.name}</td>
-                        <td className="p-1 border border-slate-600">{p.status === 'running' ? 'تعمل' : 'متوقفة'}</td>
-                        <td className="p-1 border border-slate-600 font-mono">{p.flowM3h ?? 0}</td>
-                        <td className="p-1 border border-slate-600 font-mono">{p.pressureBar ?? 0}</td>
-                        <td className="p-1 border border-slate-600 font-mono">{p.amperage ?? 0}</td>
-                        <td className="p-1 border border-slate-600 font-mono">{(sec / 3600).toFixed(1)}</td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
+            <div className="p-2">
+              <span className="text-[10px] text-sky-900 font-extrabold block">طلمبات رفع الشبة بالخدمة</span>
+              <span className="text-sm font-black text-sky-800">{activeLiftingCount} / {liftingPumps.length}</span>
+            </div>
+            <div className="p-2">
+              <span className="text-[10px] text-sky-900 font-extrabold block">إجمالي رصيد الشبة الخام</span>
+              <span className="text-sm font-black text-amber-700">{totalRawVolume.toFixed(1)} م³</span>
+            </div>
+            <div className="p-2">
+              <span className="text-[10px] text-sky-900 font-extrabold block">محلول الشبة الجاهز</span>
+              <span className="text-sm font-black text-emerald-700">{totalSolutionLiters.toLocaleString('ar-EG')} لتر</span>
             </div>
           </div>
 
-          <div className="grid grid-cols-2 print-grid-cols-2 gap-3">
-            <div>
-              <h3 className="text-xs font-black border-b-2 border-slate-900 pb-1 mb-1.5">ثالثاً: خزانات الشبة الخام</h3>
-              <table className="w-full text-center border-collapse border border-slate-700 tabular-nums bg-white">
-                <thead className="font-black">
-                  <tr>
-                    <th className="p-1.5 border border-slate-700 text-right">الخزان</th>
-                    <th className="p-1.5 border border-slate-700">السعة (م³)</th>
-                    <th className="p-1.5 border border-slate-700">المتاح (م³)</th>
-                    <th className="p-1.5 border border-slate-700">الامتلاء</th>
-                    <th className="p-1.5 border border-slate-700">التركيز</th>
-                    <th className="p-1.5 border border-slate-700 text-right">ملاحظات</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {rawTanks.map(t => {
-                    const cap = t.capacityM3 || 25;
-                    const cur = t.currentVolumeM3 || 0;
-                    const pct = Math.min(100, Math.max(0, (cur / cap) * 100));
-                    return (
+          <div className="space-y-3 text-[10px]">
+            <div className="grid grid-cols-2 print-grid-cols-2 gap-3">
+              <div>
+                <h3 className="text-xs font-black text-teal-900 border-b-2 border-teal-700 pb-1 mb-1.5">أولاً: طلمبات حقن الشبة</h3>
+                <table className="w-full text-center border-collapse border border-sky-900 tabular-nums bg-white">
+                  <thead className="font-black">
+                    <tr>
+                      <th className="p-1.5 border border-slate-300 text-right">الطلمبة</th>
+                      <th className="p-1.5 border border-slate-300">الحالة</th>
+                      <th className="p-1.5 border border-slate-300">الحقن (ل/س)</th>
+                      <th className="p-1.5 border border-slate-300">الشوط %</th>
+                      <th className="p-1.5 border border-slate-300">الضغط (بار)</th>
+                      <th className="p-1.5 border border-slate-300">العداد (س)</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {dosingPumps.map(p => {
+                      const sec = (p.totalSeconds || 0) + (p.status === 'running' && p.currentStart ? (Date.now() - p.currentStart) / 1000 : 0);
+                      return (
+                        <tr key={p.id}>
+                          <td className="p-1 border border-slate-300 text-right font-bold text-slate-900">{p.name}</td>
+                          <td className={`p-1 border border-slate-300 font-extrabold ${p.status === 'running' ? 'text-emerald-700' : 'text-slate-400'}`}>{p.status === 'running' ? 'تحقن' : 'متوقفة'}</td>
+                          <td className="p-1 border border-slate-300 font-mono font-bold text-teal-700">{p.doseLh ?? 0}</td>
+                          <td className="p-1 border border-slate-300 font-mono text-indigo-700">{p.strokePercent ?? 0}%</td>
+                          <td className="p-1 border border-slate-300 font-mono text-sky-800">{p.pressureBar ?? 0}</td>
+                          <td className="p-1 border border-slate-300 font-mono font-bold text-slate-800">{(sec / 3600).toFixed(1)}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+
+              <div>
+                <h3 className="text-xs font-black text-teal-900 border-b-2 border-teal-700 pb-1 mb-1.5">ثانياً: طلمبات رفع الشبة</h3>
+                <table className="w-full text-center border-collapse border border-sky-900 tabular-nums bg-white">
+                  <thead className="font-black">
+                    <tr>
+                      <th className="p-1.5 border border-slate-300 text-right">الطلمبة</th>
+                      <th className="p-1.5 border border-slate-300">الحالة</th>
+                      <th className="p-1.5 border border-slate-300">التصرف (م³/س)</th>
+                      <th className="p-1.5 border border-slate-300">الضغط (بار)</th>
+                      <th className="p-1.5 border border-slate-300">الأمبير</th>
+                      <th className="p-1.5 border border-slate-300">العداد (س)</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {liftingPumps.map(p => {
+                      const sec = (p.totalSeconds || 0) + (p.status === 'running' && p.currentStart ? (Date.now() - p.currentStart) / 1000 : 0);
+                      return (
+                        <tr key={p.id}>
+                          <td className="p-1 border border-slate-300 text-right font-bold text-slate-900">{p.name}</td>
+                          <td className={`p-1 border border-slate-300 font-extrabold ${p.status === 'running' ? 'text-emerald-700' : 'text-slate-400'}`}>{p.status === 'running' ? 'تعمل' : 'متوقفة'}</td>
+                          <td className="p-1 border border-slate-300 font-mono font-bold text-sky-800">{p.flowM3h ?? 0}</td>
+                          <td className="p-1 border border-slate-300 font-mono text-indigo-700">{p.pressureBar ?? 0}</td>
+                          <td className="p-1 border border-slate-300 font-mono text-amber-700">{p.amperage ?? 0}</td>
+                          <td className="p-1 border border-slate-300 font-mono font-bold text-slate-800">{(sec / 3600).toFixed(1)}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 print-grid-cols-2 gap-3">
+              <div>
+                <h3 className="text-xs font-black text-teal-900 border-b-2 border-teal-700 pb-1 mb-1.5">ثالثاً: خزانات الشبة الخام</h3>
+                <table className="w-full text-center border-collapse border border-sky-900 tabular-nums bg-white">
+                  <thead className="font-black">
+                    <tr>
+                      <th className="p-1.5 border border-slate-300 text-right">الخزان</th>
+                      <th className="p-1.5 border border-slate-300">السعة (م³)</th>
+                      <th className="p-1.5 border border-slate-300">المتاح (م³)</th>
+                      <th className="p-1.5 border border-slate-300">الامتلاء</th>
+                      <th className="p-1.5 border border-slate-300">التركيز</th>
+                      <th className="p-1.5 border border-slate-300 text-right">ملاحظات</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {rawTanks.map(t => {
+                      const cap = t.capacityM3 || 25;
+                      const cur = t.currentVolumeM3 || 0;
+                      const pct = Math.min(100, Math.max(0, (cur / cap) * 100));
+                      return (
+                        <tr key={t.id}>
+                          <td className="p-1 border border-slate-300 text-right font-bold text-slate-900">{t.name}</td>
+                          <td className="p-1 border border-slate-300 font-mono text-slate-700">{cap}</td>
+                          <td className="p-1 border border-slate-300 font-mono font-bold text-amber-700">{cur.toFixed(1)}</td>
+                          <td className={`p-1 border border-slate-300 font-mono font-bold ${pct < 25 ? 'text-rose-700' : 'text-emerald-700'}`}>{pct.toFixed(0)}%</td>
+                          <td className="p-1 border border-slate-300 font-mono text-indigo-700">{t.concentrationPercent ?? 48}%</td>
+                          <td className="p-1 border border-slate-300 text-right text-slate-600">{t.notes || '—'}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+
+              <div>
+                <h3 className="text-xs font-black text-teal-900 border-b-2 border-teal-700 pb-1 mb-1.5">رابعاً: خزانات محلول الشبة</h3>
+                <table className="w-full text-center border-collapse border border-sky-900 tabular-nums bg-white">
+                  <thead className="font-black">
+                    <tr>
+                      <th className="p-1.5 border border-slate-300 text-right">الخزان</th>
+                      <th className="p-1.5 border border-slate-300">الحالي / السعة (لتر)</th>
+                      <th className="p-1.5 border border-slate-300">التركيز</th>
+                      <th className="p-1.5 border border-slate-300">الخلاط</th>
+                      <th className="p-1.5 border border-slate-300">الحالة</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {solutionTanks.map(t => (
                       <tr key={t.id}>
-                        <td className="p-1 border border-slate-600 text-right font-bold">{t.name}</td>
-                        <td className="p-1 border border-slate-600 font-mono">{cap}</td>
-                        <td className="p-1 border border-slate-600 font-mono font-bold">{cur.toFixed(1)}</td>
-                        <td className="p-1 border border-slate-600 font-mono">{pct.toFixed(0)}%</td>
-                        <td className="p-1 border border-slate-600 font-mono">{t.concentrationPercent ?? 48}%</td>
-                        <td className="p-1 border border-slate-600 text-right">{t.notes || '—'}</td>
+                        <td className="p-1 border border-slate-300 text-right font-bold text-slate-900">{t.name}</td>
+                        <td className="p-1 border border-slate-300 font-mono font-bold text-teal-700">{(t.currentLiters || 0).toLocaleString()} / {(t.capacityLiters || 5000).toLocaleString()}</td>
+                        <td className="p-1 border border-slate-300 font-mono text-indigo-700">{t.concentrationPercent ?? 8}%</td>
+                        <td className={`p-1 border border-slate-300 font-bold ${t.mixerStatus === 'running' ? 'text-emerald-700' : 'text-slate-400'}`}>{t.mixerStatus === 'running' ? 'يعمل' : 'متوقف'}</td>
+                        <td className={`p-1 border border-slate-300 font-extrabold ${t.status === 'dosing' ? 'text-emerald-700' : t.status === 'preparing' ? 'text-amber-700' : 'text-sky-700'}`}>{t.status === 'dosing' ? 'في خدمة الحقن' : t.status === 'preparing' ? 'تحضير' : 'جاهز'}</td>
                       </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </div>
 
             <div>
-              <h3 className="text-xs font-black border-b-2 border-slate-900 pb-1 mb-1.5">رابعاً: خزانات محلول الشبة</h3>
-              <table className="w-full text-center border-collapse border border-slate-700 tabular-nums bg-white">
+              <h3 className="text-xs font-black text-teal-900 border-b-2 border-teal-700 pb-1 mb-1.5">خامساً: أحدث أحداث عنبر الشبة</h3>
+              <table className="w-full text-center border-collapse border border-sky-900 tabular-nums bg-white">
                 <thead className="font-black">
                   <tr>
-                    <th className="p-1.5 border border-slate-700 text-right">الخزان</th>
-                    <th className="p-1.5 border border-slate-700">الحالي / السعة (لتر)</th>
-                    <th className="p-1.5 border border-slate-700">التركيز</th>
-                    <th className="p-1.5 border border-slate-700">الخلاط</th>
-                    <th className="p-1.5 border border-slate-700">الحالة</th>
+                    <th className="p-1.5 border border-slate-300">التوقيت</th>
+                    <th className="p-1.5 border border-slate-300 text-right">الوحدة / الخزان</th>
+                    <th className="p-1.5 border border-slate-300">العملية</th>
+                    <th className="p-1.5 border border-slate-300">المسؤول</th>
+                    <th className="p-1.5 border border-slate-300 text-right">التفاصيل</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {solutionTanks.map(t => (
-                    <tr key={t.id}>
-                      <td className="p-1 border border-slate-600 text-right font-bold">{t.name}</td>
-                      <td className="p-1 border border-slate-600 font-mono">{(t.currentLiters || 0).toLocaleString()} / {(t.capacityLiters || 5000).toLocaleString()}</td>
-                      <td className="p-1 border border-slate-600 font-mono">{t.concentrationPercent ?? 8}%</td>
-                      <td className="p-1 border border-slate-600">{t.mixerStatus === 'running' ? 'يعمل' : 'متوقف'}</td>
-                      <td className="p-1 border border-slate-600">{t.status === 'dosing' ? 'في خدمة الحقن' : t.status === 'preparing' ? 'تحضير' : 'جاهز'}</td>
+                  {events.slice(0, 25).map(evt => (
+                    <tr key={evt.id}>
+                      <td className="p-1 border border-slate-300 font-mono text-slate-700">{new Date(evt.timestamp).toLocaleString('ar-EG')}</td>
+                      <td className="p-1 border border-slate-300 text-right font-bold text-slate-900">{evt.unitName}</td>
+                      <td className={`p-1 border border-slate-300 font-bold ${evt.type === 'start' || evt.type === 'mix_start' ? 'text-emerald-700' : evt.type === 'stop' || evt.type === 'mix_stop' ? 'text-rose-700' : 'text-sky-800'}`}>{evt.type === 'start' ? 'تشغيل' : evt.type === 'stop' ? 'إيقاف' : evt.type === 'mix_start' ? 'بدء الخلاط' : evt.type === 'mix_stop' ? 'إيقاف الخلاط' : 'تحديث'}</td>
+                      <td className="p-1 border border-slate-300 font-semibold text-indigo-800">{evt.operator}</td>
+                      <td className="p-1 border border-slate-300 text-right text-slate-600">{evt.note}</td>
                     </tr>
                   ))}
+                  {events.length === 0 && (
+                    <tr><td colSpan={5} className="p-2 text-slate-500">لا توجد أحداث مسجلة</td></tr>
+                  )}
                 </tbody>
               </table>
             </div>
           </div>
 
-          <div>
-            <h3 className="text-xs font-black border-b-2 border-slate-900 pb-1 mb-1.5">خامساً: أحدث أحداث عنبر الشبة</h3>
-            <table className="w-full text-center border-collapse border border-slate-700 tabular-nums bg-white">
-              <thead className="font-black">
-                <tr>
-                  <th className="p-1.5 border border-slate-700">التوقيت</th>
-                  <th className="p-1.5 border border-slate-700 text-right">الوحدة / الخزان</th>
-                  <th className="p-1.5 border border-slate-700">العملية</th>
-                  <th className="p-1.5 border border-slate-700">المسؤول</th>
-                  <th className="p-1.5 border border-slate-700 text-right">التفاصيل</th>
-                </tr>
-              </thead>
-              <tbody>
-                {events.slice(0, 25).map(evt => (
-                  <tr key={evt.id}>
-                    <td className="p-1 border border-slate-600 font-mono">{new Date(evt.timestamp).toLocaleString('ar-EG')}</td>
-                    <td className="p-1 border border-slate-600 text-right font-bold">{evt.unitName}</td>
-                    <td className="p-1 border border-slate-600">{evt.type === 'start' ? 'تشغيل' : evt.type === 'stop' ? 'إيقاف' : evt.type === 'mix_start' ? 'بدء الخلاط' : evt.type === 'mix_stop' ? 'إيقاف الخلاط' : 'تحديث'}</td>
-                    <td className="p-1 border border-slate-600">{evt.operator}</td>
-                    <td className="p-1 border border-slate-600 text-right">{evt.note}</td>
-                  </tr>
-                ))}
-                {events.length === 0 && (
-                  <tr><td colSpan={5} className="p-2 text-slate-600">لا توجد أحداث مسجلة</td></tr>
-                )}
-              </tbody>
-            </table>
-          </div>
-        </div>
-
-        <PrintReportSignatures preparedBy={operator} />
+          <PrintReportSignatures preparedBy={operator} />
+        </PrintReportLayout>
       </div>
 
       {/* Add Modal */}

@@ -23,7 +23,7 @@ import {
 } from 'firebase/firestore';
 import { db } from '../firebase';
 import { Station, UserPermissions } from '../types';
-import { PrintReportHeader, PrintReportSignatures, triggerInstitutionalPrint } from './PrintReportChrome';
+import { PrintReportLayout, PrintReportSignatures, triggerInstitutionalPrint } from './PrintReportChrome';
 
 interface BackupRestoreTabProps {
   selectedStationId: string;
@@ -696,7 +696,7 @@ export function BackupRestoreTab({
 
       {/* Printable Database Inventory & Backup Audit Report */}
       <div id="printableBackupReport" className="hidden print:block printable-report-sheet bg-white text-slate-900 p-0" dir="rtl">
-        <PrintReportHeader
+        <PrintReportLayout
           docCode="WOLS-BKP-01"
           title="تقرير جرد قواعد البيانات وحالة النسخ الاحتياطي للمحطة"
           subtitle="إحصاء حي للمجموعات الفرعية الـ ٢٣ وحجم السجلات السحابية المعتمدة"
@@ -704,83 +704,83 @@ export function BackupRestoreTab({
           preparedBy={currentUser?.name || 'مسؤول النظام'}
           logoUrl={logoUrl}
           classification="وثيقة أرشفة وسلامة البيانات"
-        />
-
-        <div className="border border-slate-800 divide-x divide-x-reverse divide-slate-800 grid grid-cols-3 print-grid-cols-3 text-center tabular-nums mb-4 bg-white">
-          <div className="p-2">
-            <span className="text-[9.5px] text-slate-600 font-bold block">عدد مجموعات البيانات</span>
-            <span className="text-sm font-black text-slate-900">{SUB_COLLECTIONS.length} مجموعة</span>
+        >
+          <div className="border border-sky-900 border-t-2 border-t-teal-700 divide-x divide-x-reverse divide-slate-300 grid grid-cols-3 print-grid-cols-3 text-center tabular-nums mb-4 bg-white">
+            <div className="p-2">
+              <span className="text-[9.5px] text-sky-900 font-extrabold block">عدد مجموعات البيانات</span>
+              <span className="text-sm font-black text-sky-800">{SUB_COLLECTIONS.length} مجموعة</span>
+            </div>
+            <div className="p-2">
+              <span className="text-[9.5px] text-sky-900 font-extrabold block">إجمالي السجلات المرصودة</span>
+              <span className="text-sm font-black text-emerald-700">
+                {collectionCounts
+                  ? (Object.values(collectionCounts) as number[]).reduce((acc, v) => acc + v, 0).toLocaleString('ar-EG')
+                  : '—'}{' '}
+                سجل
+              </span>
+            </div>
+            <div className="p-2">
+              <span className="text-[9.5px] text-sky-900 font-extrabold block">إجمالي المحطات بالمنظومة</span>
+              <span className="text-sm font-black text-indigo-700">{stations.length} محطة</span>
+            </div>
           </div>
-          <div className="p-2">
-            <span className="text-[9.5px] text-slate-600 font-bold block">إجمالي السجلات المرصودة</span>
-            <span className="text-sm font-black text-slate-900">
-              {collectionCounts
-                ? (Object.values(collectionCounts) as number[]).reduce((acc, v) => acc + v, 0).toLocaleString('ar-EG')
-                : '—'}{' '}
-              سجل
-            </span>
-          </div>
-          <div className="p-2">
-            <span className="text-[9.5px] text-slate-600 font-bold block">إجمالي المحطات بالمنظومة</span>
-            <span className="text-sm font-black text-slate-900">{stations.length} محطة</span>
-          </div>
-        </div>
 
-        <div className="mb-4">
-          <h3 className="text-xs font-black text-slate-900 border-b-2 border-slate-900 pb-1 mb-2">
-            أولاً: جرد المجموعات الفرعية والسجلات السحابية ({SUB_COLLECTIONS.length} مجموعة)
-          </h3>
-          <table className="w-full text-center border-collapse border border-slate-700 text-[10px] tabular-nums bg-white">
-            <thead>
-              <tr className="font-black text-slate-900 border-b-2 border-slate-900">
-                <th className="p-1.5 border border-slate-700 w-10">#</th>
-                <th className="p-1.5 border border-slate-700 text-right">اسم المجموعة التشغيلية</th>
-                <th className="p-1.5 border border-slate-700">المعرف الفني</th>
-                <th className="p-1.5 border border-slate-700">عدد السجلات الفعلي</th>
-                <th className="p-1.5 border border-slate-700">حالة الأرشفة</th>
-              </tr>
-            </thead>
-            <tbody>
-              {SUB_COLLECTIONS.map((sub, idx) => {
-                const count = collectionCounts ? collectionCounts[sub.id] ?? 0 : null;
-                return (
-                  <tr key={`bkp-row-${sub.id}`}>
-                    <td className="p-1 border border-slate-600 font-mono">{idx + 1}</td>
-                    <td className="p-1 border border-slate-600 text-right font-bold">{sub.name}</td>
-                    <td className="p-1 border border-slate-600 font-mono" dir="ltr">{sub.id}</td>
-                    <td className="p-1 border border-slate-600 font-mono font-bold">
-                      {count !== null ? count.toLocaleString('ar-EG') : '—'}
-                    </td>
-                    <td className="p-1 border border-slate-600">
-                      {count === null ? 'غير ممسوح' : count > 0 ? 'مفعلة وتحتوي بيانات' : 'فارغة حالياً'}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-
-        {backupPreview && (
-          <div className="border border-slate-800 p-2.5 bg-white text-[10px] mb-4 avoid-break">
-            <h4 className="font-black text-xs text-slate-900 border-b border-slate-800 pb-1 mb-1">بيانات ملف النسخة الاحتياطية المحمل للفحص:</h4>
-            <p>
-              تاريخ التصدير: <strong className="font-mono">{new Date(backupPreview.backupDate).toLocaleString('ar-EG')}</strong> |
-              المُصدّر: <strong>{backupPreview.exportedBy || 'مجهول'}</strong> |
-              عدد المحطات بالملف: <strong className="font-mono">{backupPreview.stations?.length || 0}</strong>
-            </p>
+          <div className="mb-4">
+            <h3 className="text-xs font-black text-teal-900 border-b-2 border-teal-700 pb-1 mb-2">
+              أولاً: جرد المجموعات الفرعية والسجلات السحابية ({SUB_COLLECTIONS.length} مجموعة)
+            </h3>
+            <table className="w-full text-center border-collapse border border-sky-900 text-[10px] tabular-nums bg-white">
+              <thead>
+                <tr className="font-black text-sky-950 border-b-2 border-sky-600">
+                  <th className="p-1.5 border border-slate-300 w-10">#</th>
+                  <th className="p-1.5 border border-slate-300 text-right">اسم المجموعة التشغيلية</th>
+                  <th className="p-1.5 border border-slate-300">المعرف الفني</th>
+                  <th className="p-1.5 border border-slate-300">عدد السجلات الفعلي</th>
+                  <th className="p-1.5 border border-slate-300">حالة الأرشفة</th>
+                </tr>
+              </thead>
+              <tbody>
+                {SUB_COLLECTIONS.map((sub, idx) => {
+                  const count = collectionCounts ? collectionCounts[sub.id] ?? 0 : null;
+                  return (
+                    <tr key={`bkp-row-${sub.id}`}>
+                      <td className="p-1 border border-slate-300 font-mono text-slate-600">{idx + 1}</td>
+                      <td className="p-1 border border-slate-300 text-right font-bold text-slate-900">{sub.name}</td>
+                      <td className="p-1 border border-slate-300 font-mono text-indigo-800" dir="ltr">{sub.id}</td>
+                      <td className={`p-1 border border-slate-300 font-mono font-bold ${count !== null && count > 0 ? 'text-sky-800' : 'text-slate-400'}`}>
+                        {count !== null ? count.toLocaleString('ar-EG') : '—'}
+                      </td>
+                      <td className={`p-1 border border-slate-300 font-bold ${count === null ? 'text-amber-700' : count > 0 ? 'text-emerald-700' : 'text-slate-400'}`}>
+                        {count === null ? 'غير ممسوح' : count > 0 ? 'مفعلة وتحتوي بيانات' : 'فارغة حالياً'}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
           </div>
-        )}
 
-        <PrintReportSignatures
-          preparedBy={currentUser?.name}
-          roles={[
-            'مسؤول قواعد البيانات',
-            'مدير المحطة',
-            'مهندس تكنولوجيا المعلومات',
-            'اعتماد مدير عام التشغيل',
-          ]}
-        />
+          {backupPreview && (
+            <div className="border border-sky-900 border-t-2 border-t-indigo-700 p-2.5 bg-white text-[10px] mb-4 avoid-break">
+              <h4 className="font-black text-xs text-indigo-900 border-b border-slate-300 pb-1 mb-1">بيانات ملف النسخة الاحتياطية المحمل للفحص:</h4>
+              <p className="text-slate-700">
+                تاريخ التصدير: <strong className="font-mono text-sky-800">{new Date(backupPreview.backupDate).toLocaleString('ar-EG')}</strong> |
+                المُصدّر: <strong className="text-emerald-800">{backupPreview.exportedBy || 'مجهول'}</strong> |
+                عدد المحطات بالملف: <strong className="font-mono text-indigo-800">{backupPreview.stations?.length || 0}</strong>
+              </p>
+            </div>
+          )}
+
+          <PrintReportSignatures
+            preparedBy={currentUser?.name}
+            roles={[
+              'مسؤول قواعد البيانات',
+              'مدير المحطة',
+              'مهندس تكنولوجيا المعلومات',
+              'اعتماد مدير عام التشغيل',
+            ]}
+          />
+        </PrintReportLayout>
       </div>
     </div>
   );

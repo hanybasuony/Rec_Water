@@ -35,7 +35,7 @@ import { db } from '../firebase';
 import { Pump, PumpEvent, DailySheet, DailySheetRow, UserPermissions } from '../types';
 import { EditableCell } from './EditableCell';
 import { AnalyticsDashboard } from './AnalyticsDashboard';
-import { PrintReportHeader, PrintReportSignatures, triggerInstitutionalPrint } from './PrintReportChrome';
+import { PrintReportLayout, PrintReportSignatures, triggerInstitutionalPrint } from './PrintReportChrome';
 
 const DEFAULT_HOURS = [
   "8:00 ص", "9:00 ص", "10:00 ص", "11:00 ص", "12:00 م", "1:00 م", "2:00 م", "3:00 م",
@@ -1053,234 +1053,235 @@ export function FilteredPumpsTab({
           </div>
         </div>
 
-        {/* Printable Institutional Header & Filtered Pumps Summary */}
-        <div className="hidden print:block mb-4">
-          <PrintReportHeader
-            docCode="WOLS-FLT-01"
-            title="التقرير المؤسسي لتشغيل الطلمبات المرشحة وضخ الشبكة"
-            subtitle="حالة وحدات الضخ المرشحة ومعدلات التصرف والأحمال الكهربية على مدار ٢٤ ساعة"
-            stationName={stationName}
-            reportDate={selectedDate}
-            preparedBy={operator}
-            logoUrl={logoUrl}
-          />
-          {(() => {
-            const runningCount = pumps.filter(p => p.status === 'running').length;
-            let totalDailyM3 = 0;
-            if (dailySheet?.rows) {
-              dailySheet.rows.forEach(r => {
-                totalDailyM3 += (parseFloat(getRowTotalFlow(r)) || 0) * 3.6;
-              });
-            }
-            const dayEventsCount = events.filter(e => isTimestampOnSelectedDate(e.timestamp, selectedDate)).length;
-            return (
-              <div className="space-y-3 mb-4">
-                <div className="border border-slate-800 divide-x divide-x-reverse divide-slate-800 grid grid-cols-4 print-grid-cols-4 text-center tabular-nums bg-white">
-                  <div className="p-2">
-                    <span className="text-[10px] text-slate-700 font-bold block">إجمالي الطلمبات المرشحة</span>
-                    <span className="text-sm font-black text-slate-900">{pumps.length} وحدة</span>
-                  </div>
-                  <div className="p-2">
-                    <span className="text-[10px] text-slate-700 font-bold block">حالة التشغيل الحالية</span>
-                    <span className="text-sm font-black text-slate-900">{runningCount} عاملة · {pumps.length - runningCount} متوقفة</span>
-                  </div>
-                  <div className="p-2">
-                    <span className="text-[10px] text-slate-700 font-bold block">إجمالي الضخ اليومي للشبكة</span>
-                    <span className="text-sm font-black text-slate-900">{Math.round(totalDailyM3).toLocaleString()} م³</span>
-                  </div>
-                  <div className="p-2">
-                    <span className="text-[10px] text-slate-700 font-bold block">أحداث اليوم المسجلة</span>
-                    <span className="text-sm font-black text-slate-900">{dayEventsCount} حدث</span>
-                  </div>
-                </div>
-                <div>
-                  <h3 className="text-xs font-black text-slate-900 border-b-2 border-slate-900 pb-1 mb-1.5 text-right">
-                    أولاً: بيان كفاءة ومواصفات الطلمبات المرشحة ({pumps.length} وحدة)
-                  </h3>
-                  <table className="w-full text-[10px] text-center border-collapse border border-slate-700 bg-white">
-                    <thead className="font-black">
-                      <tr>
-                        <th className="p-1.5 border border-slate-700 text-right">اسم الطلمبة</th>
-                        <th className="p-1.5 border border-slate-700">الحالة</th>
-                        <th className="p-1.5 border border-slate-700">التصرف (ل/ث)</th>
-                        <th className="p-1.5 border border-slate-700">الضغط (بار)</th>
-                        <th className="p-1.5 border border-slate-700">الأمبير (أ)</th>
-                        <th className="p-1.5 border border-slate-700">العداد التراكمي (ساعة)</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {pumps.map(p => (
-                        <tr key={p.id}>
-                          <td className="p-1 border border-slate-600 text-right font-bold">{p.name}</td>
-                          <td className="p-1 border border-slate-600 font-bold">{p.status === 'running' ? 'تعمل' : 'متوقفة'}</td>
-                          <td className="p-1 border border-slate-600 font-mono">{p.discharge ?? '—'}</td>
-                          <td className="p-1 border border-slate-600 font-mono">{p.pressure ?? '—'}</td>
-                          <td className="p-1 border border-slate-600 font-mono">{p.amperage ?? '—'}</td>
-                          <td className="p-1 border border-slate-600 font-mono">{(getPumpLiveSeconds(p) / 3600).toFixed(1)}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-                <h3 className="text-xs font-black text-slate-900 border-b-2 border-slate-900 pb-1 pt-1 text-right">
-                  ثانياً: سجل القراءات والأحمال الكهربية الساعي للطلمبات المرشحة (٢٤ ساعة)
-                </h3>
-              </div>
-            );
-          })()}
-        </div>
-
-        <div className="overflow-x-auto rounded-lg border border-slate-300 print:rounded-none print:border-slate-700" dir="rtl">
-          <table className="w-full text-[11px] text-center border-collapse tabular-nums">
-            <thead className="bg-sky-50 text-slate-900 border-b border-slate-300 font-sans select-none print:bg-transparent print:border-slate-900">
-              <tr className="border-b border-slate-300">
-                <th rowSpan={3} className="p-1.5 border-l border-slate-300 text-center align-middle font-extrabold text-[11px] min-w-[72px] sticky right-0 bg-sky-50 print:bg-transparent z-20">
-                  الساعة
-                </th>
-                <th rowSpan={3} className="p-1.5 border-l border-slate-300 text-center align-middle font-extrabold text-[11px] min-w-[100px]">
-                  التصرف الكلي (ل/ث)
-                </th>
-                <th colSpan={4} className="p-1.5 border-l border-slate-300 text-center align-middle font-extrabold text-[11px]">
-                  اللوحة الكهربية
-                </th>
-                {pumps.map((pump) => (
-                  <th key={pump.id} colSpan={2} className="p-1.5 border-l border-slate-300 text-center align-middle font-extrabold text-[11px] min-w-[130px]">
-                    <div className="font-extrabold">{pump.name}</div>
-                    <div className="flex flex-wrap justify-center items-center gap-x-1.5 text-[9.5px] text-sky-800 font-bold mt-0.5">
-                      {pump.discharge !== undefined && pump.discharge !== null && <span>({pump.discharge} ل/ث)</span>}
-                      {pump.pressure !== undefined && pump.pressure !== null && <span>({pump.pressure} بار)</span>}
-                      {pump.amperage !== undefined && pump.amperage !== null && <span>({pump.amperage} أ)</span>}
+        <PrintReportLayout
+          docCode="WOLS-FLT-01"
+          title="التقرير المؤسسي لتشغيل الطلمبات المرشحة وضخ الشبكة"
+          subtitle="حالة وحدات الضخ المرشحة ومعدلات التصرف والأحمال الكهربية على مدار ٢٤ ساعة"
+          stationName={stationName}
+          reportDate={selectedDate}
+          preparedBy={operator}
+          logoUrl={logoUrl}
+        >
+          {/* Printable Institutional Summary */}
+          <div className="hidden print:block mb-3">
+            {(() => {
+              const runningCount = pumps.filter(p => p.status === 'running').length;
+              let totalDailyM3 = 0;
+              if (dailySheet?.rows) {
+                dailySheet.rows.forEach(r => {
+                  totalDailyM3 += (parseFloat(getRowTotalFlow(r)) || 0) * 3.6;
+                });
+              }
+              const dayEventsCount = events.filter(e => isTimestampOnSelectedDate(e.timestamp, selectedDate)).length;
+              return (
+                <div className="space-y-3 mb-3">
+                  <div className="border border-sky-900 border-t-2 border-t-emerald-700 divide-x divide-x-reverse divide-slate-300 grid grid-cols-4 print-grid-cols-4 text-center tabular-nums bg-white">
+                    <div className="p-2">
+                      <span className="text-[10px] text-sky-900 font-extrabold block">إجمالي الطلمبات المرشحة</span>
+                      <span className="text-sm font-black text-sky-900">{pumps.length} وحدة</span>
                     </div>
+                    <div className="p-2">
+                      <span className="text-[10px] text-sky-900 font-extrabold block">حالة التشغيل الحالية</span>
+                      <span className="text-sm font-black text-emerald-700">{runningCount} عاملة · <span className="text-slate-500">{pumps.length - runningCount} متوقفة</span></span>
+                    </div>
+                    <div className="p-2">
+                      <span className="text-[10px] text-sky-900 font-extrabold block">إجمالي الضخ اليومي للشبكة</span>
+                      <span className="text-sm font-black text-indigo-700">{Math.round(totalDailyM3).toLocaleString()} م³</span>
+                    </div>
+                    <div className="p-2">
+                      <span className="text-[10px] text-sky-900 font-extrabold block">أحداث اليوم المسجلة</span>
+                      <span className="text-sm font-black text-amber-700">{dayEventsCount} حدث</span>
+                    </div>
+                  </div>
+                  <div>
+                    <h3 className="text-xs font-black text-emerald-800 border-b-2 border-emerald-600 pb-1 mb-1.5 text-right">
+                      أولاً: بيان كفاءة ومواصفات الطلمبات المرشحة ({pumps.length} وحدة)
+                    </h3>
+                    <table className="w-full text-[10px] text-center border-collapse border border-sky-900 bg-white">
+                      <thead className="font-black">
+                        <tr>
+                          <th className="p-1.5 border border-slate-300 text-right">اسم الطلمبة</th>
+                          <th className="p-1.5 border border-slate-300">الحالة</th>
+                          <th className="p-1.5 border border-slate-300">التصرف (ل/ث)</th>
+                          <th className="p-1.5 border border-slate-300">الضغط (بار)</th>
+                          <th className="p-1.5 border border-slate-300">الأمبير (أ)</th>
+                          <th className="p-1.5 border border-slate-300">العداد التراكمي (ساعة)</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {pumps.map(p => (
+                          <tr key={p.id}>
+                            <td className="p-1 border border-slate-300 text-right font-bold text-slate-900">{p.name}</td>
+                            <td className={`p-1 border border-slate-300 font-extrabold ${p.status === 'running' ? 'text-emerald-700' : 'text-slate-400'}`}>{p.status === 'running' ? 'تعمل' : 'متوقفة'}</td>
+                            <td className="p-1 border border-slate-300 font-mono font-bold text-emerald-700">{p.discharge ?? '—'}</td>
+                            <td className="p-1 border border-slate-300 font-mono text-indigo-700">{p.pressure ?? '—'}</td>
+                            <td className="p-1 border border-slate-300 font-mono text-amber-700">{p.amperage ?? '—'}</td>
+                            <td className="p-1 border border-slate-300 font-mono font-bold text-slate-800">{(getPumpLiveSeconds(p) / 3600).toFixed(1)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                  <h3 className="text-xs font-black text-emerald-800 border-b-2 border-emerald-600 pb-1 pt-1 text-right">
+                    ثانياً: سجل القراءات والأحمال الكهربية الساعي للطلمبات المرشحة (٢٤ ساعة)
+                  </h3>
+                </div>
+              );
+            })()}
+          </div>
+
+          <div className="overflow-x-auto rounded-lg border border-slate-300 print:rounded-none print:border-0" dir="rtl">
+            <table className="w-full text-[11px] text-center border-collapse tabular-nums">
+              <thead className="bg-sky-50 text-slate-900 border-b border-slate-300 font-sans select-none print:bg-transparent">
+                <tr className="border-b border-slate-300">
+                  <th rowSpan={3} className="p-1.5 border-l border-slate-300 text-center align-middle font-extrabold text-[11px] min-w-[72px] sticky right-0 bg-sky-50 print:bg-transparent z-20">
+                    الساعة
                   </th>
-                ))}
-                {pumps.length === 0 && (
-                  <th colSpan={2} className="p-1.5 border-l border-slate-300 text-center align-middle font-bold text-[11px] min-w-[130px] text-red-700">
-                    لا توجد طلمبات مرشحة مضافة
+                  <th rowSpan={3} className="p-1.5 border-l border-slate-300 text-center align-middle font-extrabold text-[11px] min-w-[100px]">
+                    التصرف الكلي (ل/ث)
                   </th>
-                )}
-                <th rowSpan={3} className="p-1.5 text-center align-middle font-extrabold text-[11px] min-w-[180px]">
-                  ملاحظات التشغيل
-                </th>
-              </tr>
-              <tr className="border-b border-slate-300">
-                <th rowSpan={2} className="p-1 border-l border-slate-300 text-center align-middle font-bold text-[10px] min-w-[60px]">فولت (V)</th>
-                <th colSpan={3} className="p-1 border-l border-slate-300 text-center align-middle font-bold text-[10px]">الأمبير</th>
-                {pumps.map((pump) => (
-                  <Fragment key={pump.id}>
-                    <th rowSpan={2} className="p-1 border-l border-slate-300 text-center align-middle font-bold text-[10px] min-w-[65px]">تصرف (ل/ث)</th>
-                    <th rowSpan={2} className="p-1 border-l border-slate-300 text-center align-middle font-bold text-[10px] min-w-[65px]">أمبير (A)</th>
-                  </Fragment>
-                ))}
-                {pumps.length === 0 && (
-                  <>
-                    <th rowSpan={2} className="p-1 border-l border-slate-300 text-center align-middle font-bold text-[10px] min-w-[65px] opacity-50">-</th>
-                    <th rowSpan={2} className="p-1 border-l border-slate-300 text-center align-middle font-bold text-[10px] min-w-[65px] opacity-50">-</th>
-                  </>
-                )}
-              </tr>
-              <tr className="border-b border-slate-300">
-                <th className="p-1 border-l border-slate-300 text-center align-middle font-bold text-[9px] min-w-[44px]">وجه ١</th>
-                <th className="p-1 border-l border-slate-300 text-center align-middle font-bold text-[9px] min-w-[44px]">وجه ٢</th>
-                <th className="p-1 border-l border-slate-300 text-center align-middle font-bold text-[9px] min-w-[44px]">وجه ٣</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-200 bg-white">
-              {dailySheet?.rows.map((row, rowIndex) => (
-                <tr key={rowIndex} className="hover:bg-slate-50 transition-colors h-8">
-                  <td className="px-1.5 py-1 border-l border-slate-200 text-center font-bold text-sky-800 bg-slate-50 print:bg-transparent print:text-slate-900 text-[11px] select-none sticky right-0 z-10">
-                    {row.hourLabel}
-                  </td>
-                  <td className="p-0 border-l border-slate-200 h-8 text-center bg-sky-50/40 print:bg-transparent print:text-slate-900 text-sky-800 font-extrabold text-[11px]">
-                    <div className="w-full h-full flex items-center justify-center">{getRowTotalFlow(row)}</div>
-                  </td>
-                  <td className="p-0 border-l border-slate-200 h-8">
-                    <EditableCell readOnly={!canEditSheets} value={row.voltage} onChange={(val) => handleCellChange(rowIndex, 'voltage', val)} placeholder="-" />
-                  </td>
-                  <td className="p-0 border-l border-slate-200 h-8 text-center bg-amber-50/30 print:bg-transparent print:text-slate-900 text-amber-800 font-bold text-[11px]">
-                    <div className="w-full h-full flex items-center justify-center">{getRowTotalAmps(row)}</div>
-                  </td>
-                  <td className="p-0 border-l border-slate-200 h-8 text-center bg-amber-50/30 print:bg-transparent print:text-slate-900 text-amber-800 font-bold text-[11px]">
-                    <div className="w-full h-full flex items-center justify-center">{getRowTotalAmps(row)}</div>
-                  </td>
-                  <td className="p-0 border-l border-slate-200 h-8 text-center bg-amber-50/30 print:bg-transparent print:text-slate-900 text-amber-800 font-bold text-[11px]">
-                    <div className="w-full h-full flex items-center justify-center">{getRowTotalAmps(row)}</div>
-                  </td>
-                  {pumps.map((pump) => {
-                    const { flow, amps, activeMins, wasRunning } = getPumpDisplayValues(row, pump);
-                    const cellBg = wasRunning ? 'bg-sky-50/70 border-b-2 border-b-sky-300 print:bg-transparent print:border-b print:border-slate-700' : '';
-                    const cellTitle = wasRunning
-                      ? `الطلمبة مسجل تشغيلها لمدة ${activeMins} دقيقة خلال هذه الساعة`
-                      : `الطلمبة كانت متوقفة خلال هذه الساعة`;
-                    return (
-                      <Fragment key={pump.id}>
-                        <td className={`p-0 border-l border-slate-200 h-8 relative ${cellBg}`} title={cellTitle}>
-                          <EditableCell readOnly={!canEditSheets} value={flow} onChange={(val) => handlePumpCellChange(rowIndex, pump.id, 'flow', val)} placeholder="-" />
-                          {wasRunning && <span className="print:hidden print-dot-hide absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-sky-600" title={`تشغيل: ${activeMins} دقيقة`} />}
-                        </td>
-                        <td className={`p-0 border-l border-slate-200 h-8 relative ${cellBg}`} title={cellTitle}>
-                          <EditableCell readOnly={!canEditSheets} value={amps} onChange={(val) => handlePumpCellChange(rowIndex, pump.id, 'amps', val)} placeholder="-" />
-                          {wasRunning && <span className="print:hidden print-dot-hide absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-sky-600" title={`تشغيل: ${activeMins} دقيقة`} />}
-                        </td>
-                      </Fragment>
-                    );
-                  })}
+                  <th colSpan={4} className="p-1.5 border-l border-slate-300 text-center align-middle font-extrabold text-[11px]">
+                    اللوحة الكهربية
+                  </th>
+                  {pumps.map((pump) => (
+                    <th key={pump.id} colSpan={2} className="p-1.5 border-l border-slate-300 text-center align-middle font-extrabold text-[11px] min-w-[130px]">
+                      <div className="font-extrabold text-sky-900">{pump.name}</div>
+                      <div className="flex flex-wrap justify-center items-center gap-x-1.5 text-[9.5px] text-emerald-700 font-bold mt-0.5">
+                        {pump.discharge !== undefined && pump.discharge !== null && <span>({pump.discharge} ل/ث)</span>}
+                        {pump.pressure !== undefined && pump.pressure !== null && <span>({pump.pressure} بار)</span>}
+                        {pump.amperage !== undefined && pump.amperage !== null && <span>({pump.amperage} أ)</span>}
+                      </div>
+                    </th>
+                  ))}
+                  {pumps.length === 0 && (
+                    <th colSpan={2} className="p-1.5 border-l border-slate-300 text-center align-middle font-bold text-[11px] min-w-[130px] text-red-700">
+                      لا توجد طلمبات مرشحة مضافة
+                    </th>
+                  )}
+                  <th rowSpan={3} className="p-1.5 text-center align-middle font-extrabold text-[11px] min-w-[180px]">
+                    ملاحظات التشغيل
+                  </th>
+                </tr>
+                <tr className="border-b border-slate-300">
+                  <th rowSpan={2} className="p-1 border-l border-slate-300 text-center align-middle font-bold text-[10px] min-w-[60px]">فولت (V)</th>
+                  <th colSpan={3} className="p-1 border-l border-slate-300 text-center align-middle font-bold text-[10px]">الأمبير</th>
+                  {pumps.map((pump) => (
+                    <Fragment key={pump.id}>
+                      <th rowSpan={2} className="p-1 border-l border-slate-300 text-center align-middle font-bold text-[10px] min-w-[65px]">تصرف (ل/ث)</th>
+                      <th rowSpan={2} className="p-1 border-l border-slate-300 text-center align-middle font-bold text-[10px] min-w-[65px]">أمبير (A)</th>
+                    </Fragment>
+                  ))}
                   {pumps.length === 0 && (
                     <>
-                      <td className="p-0 border-l border-slate-200 h-8 bg-slate-50 text-slate-400 text-center">-</td>
-                      <td className="p-0 border-l border-slate-200 h-8 bg-slate-50 text-slate-400 text-center">-</td>
+                      <th rowSpan={2} className="p-1 border-l border-slate-300 text-center align-middle font-bold text-[10px] min-w-[65px] opacity-50">-</th>
+                      <th rowSpan={2} className="p-1 border-l border-slate-300 text-center align-middle font-bold text-[10px] min-w-[65px] opacity-50">-</th>
                     </>
                   )}
-                  <td className="p-0 h-8">
-                    <EditableCell readOnly={!canEditSheets} value={row.notes} onChange={(val) => handleCellChange(rowIndex, 'notes', val)} placeholder="أضف ملاحظات..." className="text-right px-2" />
-                  </td>
                 </tr>
-              ))}
-              {(!dailySheet || dailySheet.rows.length === 0) && (
-                <tr>
-                  <td colSpan={7 + (pumps.length > 0 ? pumps.length * 2 : 2)} className="py-6 text-center text-slate-500 text-xs">جاري تحميل مخطط التشغيل اليومي...</td>
+                <tr className="border-b border-slate-300">
+                  <th className="p-1 border-l border-slate-300 text-center align-middle font-bold text-[9px] min-w-[44px]">وجه ١</th>
+                  <th className="p-1 border-l border-slate-300 text-center align-middle font-bold text-[9px] min-w-[44px]">وجه ٢</th>
+                  <th className="p-1 border-l border-slate-300 text-center align-middle font-bold text-[9px] min-w-[44px]">وجه ٣</th>
                 </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-
-        {/* Printable Day Events & Official Signatures */}
-        <div className="hidden print:block mt-4 text-right">
-          <h3 className="text-xs font-black text-slate-900 border-b-2 border-slate-900 pb-1 mb-2">
-            ثالثاً: ملخص أحداث تشغيل الطلمبات المرشحة بتاريخ {selectedDate}
-          </h3>
-          <table className="w-full text-[10px] text-center border-collapse border border-slate-700 bg-white">
-            <thead className="font-black">
-              <tr>
-                <th className="p-1.5 border border-slate-700 text-right">الطلمبة</th>
-                <th className="p-1.5 border border-slate-700">الحدث</th>
-                <th className="p-1.5 border border-slate-700">التشغيل</th>
-                <th className="p-1.5 border border-slate-700">الإيقاف</th>
-                <th className="p-1.5 border border-slate-700">المدة</th>
-                <th className="p-1.5 border border-slate-700 text-right">ملاحظات</th>
-              </tr>
-            </thead>
-            <tbody>
-              {events.filter(e => isTimestampOnSelectedDate(e.timestamp, selectedDate)).slice(0, 30).map(ev => {
-                const d = getEventDetails(ev);
-                return (
-                  <tr key={ev.id}>
-                    <td className="p-1 border border-slate-600 text-right font-bold">{ev.pumpName}</td>
-                    <td className="p-1 border border-slate-600">{ev.type === 'start' ? 'تشغيل' : ev.type === 'stop' ? 'إيقاف' : ev.type}</td>
-                    <td className="p-1 border border-slate-600 font-mono">{d.startTime}</td>
-                    <td className="p-1 border border-slate-600 font-mono">{d.stopTime}</td>
-                    <td className="p-1 border border-slate-600 font-mono">{d.duration}</td>
-                    <td className="p-1 border border-slate-600 text-right">{ev.note || '—'}</td>
+              </thead>
+              <tbody className="divide-y divide-slate-200 bg-white">
+                {dailySheet?.rows.map((row, rowIndex) => (
+                  <tr key={rowIndex} className="hover:bg-slate-50 transition-colors h-8">
+                    <td className="px-1.5 py-1 border-l border-slate-200 text-center font-bold text-sky-800 bg-slate-50 print:bg-transparent text-[11px] select-none sticky right-0 z-10">
+                      {row.hourLabel}
+                    </td>
+                    <td className="p-0 border-l border-slate-200 h-8 text-center bg-sky-50/40 print:bg-transparent text-emerald-700 font-extrabold text-[11px]">
+                      <div className="w-full h-full flex items-center justify-center">{getRowTotalFlow(row)}</div>
+                    </td>
+                    <td className="p-0 border-l border-slate-200 h-8 print:text-slate-700">
+                      <EditableCell readOnly={!canEditSheets} value={row.voltage} onChange={(val) => handleCellChange(rowIndex, 'voltage', val)} placeholder="-" />
+                    </td>
+                    <td className="p-0 border-l border-slate-200 h-8 text-center bg-amber-50/30 print:bg-transparent text-amber-700 font-bold text-[11px]">
+                      <div className="w-full h-full flex items-center justify-center">{getRowTotalAmps(row)}</div>
+                    </td>
+                    <td className="p-0 border-l border-slate-200 h-8 text-center bg-amber-50/30 print:bg-transparent text-amber-700 font-bold text-[11px]">
+                      <div className="w-full h-full flex items-center justify-center">{getRowTotalAmps(row)}</div>
+                    </td>
+                    <td className="p-0 border-l border-slate-200 h-8 text-center bg-amber-50/30 print:bg-transparent text-amber-700 font-bold text-[11px]">
+                      <div className="w-full h-full flex items-center justify-center">{getRowTotalAmps(row)}</div>
+                    </td>
+                    {pumps.map((pump) => {
+                      const { flow, amps, activeMins, wasRunning } = getPumpDisplayValues(row, pump);
+                      const cellBg = wasRunning ? 'bg-sky-50/70 border-b-2 border-b-sky-300 print:bg-transparent print:border-b-0' : '';
+                      const cellTitle = wasRunning
+                        ? `الطلمبة مسجل تشغيلها لمدة ${activeMins} دقيقة خلال هذه الساعة`
+                        : `الطلمبة كانت متوقفة خلال هذه الساعة`;
+                      return (
+                        <Fragment key={pump.id}>
+                          <td className={`p-0 border-l border-slate-200 h-8 relative ${cellBg} ${wasRunning ? 'print:text-emerald-700 font-bold' : 'print:text-slate-400'}`} title={cellTitle}>
+                            <EditableCell readOnly={!canEditSheets} value={flow} onChange={(val) => handlePumpCellChange(rowIndex, pump.id, 'flow', val)} placeholder="-" />
+                            {wasRunning && <span className="print:hidden print-dot-hide absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-sky-600" title={`تشغيل: ${activeMins} دقيقة`} />}
+                          </td>
+                          <td className={`p-0 border-l border-slate-200 h-8 relative ${cellBg} ${wasRunning ? 'print:text-amber-700 font-bold' : 'print:text-slate-400'}`} title={cellTitle}>
+                            <EditableCell readOnly={!canEditSheets} value={amps} onChange={(val) => handlePumpCellChange(rowIndex, pump.id, 'amps', val)} placeholder="-" />
+                            {wasRunning && <span className="print:hidden print-dot-hide absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-sky-600" title={`تشغيل: ${activeMins} دقيقة`} />}
+                          </td>
+                        </Fragment>
+                      );
+                    })}
+                    {pumps.length === 0 && (
+                      <>
+                        <td className="p-0 border-l border-slate-200 h-8 bg-slate-50 text-slate-400 text-center">-</td>
+                        <td className="p-0 border-l border-slate-200 h-8 bg-slate-50 text-slate-400 text-center">-</td>
+                      </>
+                    )}
+                    <td className="p-0 h-8 print:text-slate-700">
+                      <EditableCell readOnly={!canEditSheets} value={row.notes} onChange={(val) => handleCellChange(rowIndex, 'notes', val)} placeholder="أضف ملاحظات..." className="text-right px-2" />
+                    </td>
                   </tr>
-                );
-              })}
-              {events.filter(e => isTimestampOnSelectedDate(e.timestamp, selectedDate)).length === 0 && (
-                <tr><td colSpan={6} className="p-2 text-slate-600">لا توجد أحداث تشغيل/إيقاف مسجلة في هذا التاريخ</td></tr>
-              )}
-            </tbody>
-          </table>
-          <PrintReportSignatures preparedBy={operator} />
-        </div>
+                ))}
+                {(!dailySheet || dailySheet.rows.length === 0) && (
+                  <tr>
+                    <td colSpan={7 + (pumps.length > 0 ? pumps.length * 2 : 2)} className="py-6 text-center text-slate-500 text-xs">جاري تحميل مخطط التشغيل اليومي...</td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+
+          {/* Printable Day Events & Official Signatures */}
+          <div className="hidden print:block mt-4 text-right">
+            <h3 className="text-xs font-black text-emerald-800 border-b-2 border-emerald-600 pb-1 mb-2">
+              ثالثاً: ملخص أحداث تشغيل الطلمبات المرشحة بتاريخ {selectedDate}
+            </h3>
+            <table className="w-full text-[10px] text-center border-collapse border border-sky-900 bg-white">
+              <thead className="font-black">
+                <tr>
+                  <th className="p-1.5 border border-slate-300 text-right">الطلمبة</th>
+                  <th className="p-1.5 border border-slate-300">الحدث</th>
+                  <th className="p-1.5 border border-slate-300">التشغيل</th>
+                  <th className="p-1.5 border border-slate-300">الإيقاف</th>
+                  <th className="p-1.5 border border-slate-300">المدة</th>
+                  <th className="p-1.5 border border-slate-300 text-right">ملاحظات</th>
+                </tr>
+              </thead>
+              <tbody>
+                {events.filter(e => isTimestampOnSelectedDate(e.timestamp, selectedDate)).slice(0, 30).map(ev => {
+                  const d = getEventDetails(ev);
+                  return (
+                    <tr key={ev.id}>
+                      <td className="p-1 border border-slate-300 text-right font-bold text-slate-900">{ev.pumpName}</td>
+                      <td className={`p-1 border border-slate-300 font-bold ${ev.type === 'start' ? 'text-emerald-700' : 'text-rose-700'}`}>{ev.type === 'start' ? 'تشغيل' : ev.type === 'stop' ? 'إيقاف' : ev.type}</td>
+                      <td className="p-1 border border-slate-300 font-mono text-slate-700">{d.startTime}</td>
+                      <td className="p-1 border border-slate-300 font-mono text-slate-700">{d.stopTime}</td>
+                      <td className="p-1 border border-slate-300 font-mono font-bold text-sky-800">{d.duration}</td>
+                      <td className="p-1 border border-slate-300 text-right text-slate-600">{ev.note || '—'}</td>
+                    </tr>
+                  );
+                })}
+                {events.filter(e => isTimestampOnSelectedDate(e.timestamp, selectedDate)).length === 0 && (
+                  <tr><td colSpan={6} className="p-2 text-slate-500">لا توجد أحداث تشغيل/إيقاف مسجلة في هذا التاريخ</td></tr>
+                )}
+              </tbody>
+            </table>
+            <PrintReportSignatures preparedBy={operator} />
+          </div>
+        </PrintReportLayout>
       </section>
 
       {/* Events Log List */}
