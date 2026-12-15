@@ -58,7 +58,7 @@ export function PrintReportHeader({
     new Date().toLocaleDateString('en-CA');
 
   return (
-    <header className="border-t-[3.5px] border-t-sky-900 border-b-[2.5px] border-b-sky-950 py-2.5 mb-1.5 text-right avoid-break bg-white font-normal" dir="rtl">
+    <header className="border-b border-slate-400 py-2 mb-2 text-right avoid-break bg-white font-normal" dir="rtl">
       <div className="flex flex-wrap justify-between items-stretch gap-4">
         <div className="flex-1 min-w-[280px] flex flex-col justify-between gap-1.5">
           <BrandMark
